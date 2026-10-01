@@ -117,6 +117,9 @@ func parentAppValues(cfg *files.RootConfig, csBom *bom.Config, vaultSecretName s
 	}
 
 	merged := values.MergeOverride(built, cfg.CsApps)
+	if cfg.Codesphere.TokenAlgorithm != "" {
+		merged = values.MergeOverride(merged, map[string]any{"global": map[string]any{"authentication": map[string]any{"tokenAlgorithm": cfg.Codesphere.TokenAlgorithm}}})
+	}
 
 	// Set after the csApps merge, which must not undo them.
 	return values.MergeOverride(merged, map[string]any{

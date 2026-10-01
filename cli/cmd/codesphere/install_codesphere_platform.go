@@ -19,6 +19,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/csapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/postgres"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/system"
 	"github.com/spf13/cobra"
@@ -64,7 +65,7 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 	// We use ESO with `refreshPolicy: OnChange` which would result in a long lived drift between source and target secret which might be confusing for debugging and could cause problems if we ever switch the refreshPolicy or trigger a manual sync.
 	codesphereSkipped := installer.IsStepSkipped(cfg, opts.SkipSteps, installer.CodesphereStep)
 	if !codesphereSkipped && !cfg.InCluster() {
-		err := syncPlatformVault(ctx, opts, cfg)
+		err := syncPlatformVault(ctx, opts, &cfg)
 		if err != nil {
 			return err
 		}
@@ -187,8 +188,8 @@ func newKubeClient(opts *InstallCodesphereOpts, cfg files.RootConfig) (client.Cl
 
 // syncPlatformVault publishes the vault and tells the charts to refresh their ExternalSecrets.
 // The platform phase can use a separate Secret from the one created by the dependencies phase.
-func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig) error {
-	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg *files.RootConfig) error {
+	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, *cfg)
 	if err != nil {
 		return fmt.Errorf("failed to load vault and Kubernetes config: %w", err)
 	}
@@ -198,7 +199,7 @@ func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 		return fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 
-	if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
+	if cfg.InCluster() && shouldProvisionMasterdata(*cfg) {
 		db := postgres.Database{Context: ctx, KubeClient: kubeClient}
 
 		password, err := db.ReadSuperuserPassword()
@@ -211,6 +212,11 @@ func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 		}
 	}
 
+	cfg.Codesphere.TokenAlgorithm, err = secrets.ResolveTokenAlgorithm(installVault, cfg)
+	if err != nil {
+		return fmt.Errorf("resolve token signing algorithm: %w", err)
+	}
+
 	creator := vault.NewVaultSecretCreator(kubeClient)
 
 	err = creator.CreateSecretFromVault(ctx, installVault, vault.VaultSecretNamespace, opts.VaultSecretName)
@@ -218,7 +224,7 @@ func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 		return fmt.Errorf("failed to write vault secret %q: %w", opts.VaultSecretName, err)
 	}
 
-	err = vault.WriteVaultValuesToConfig(opts.ConfigPath, opts.VaultSecretName, rand.Text())
+	err = vault.WriteVaultValuesToConfig(opts.ConfigPath, opts.VaultSecretName, rand.Text(), cfg.Codesphere.TokenAlgorithm)
 	if err != nil {
 		return fmt.Errorf("pass the vault Secret to the chart: %w", err)
 	}
