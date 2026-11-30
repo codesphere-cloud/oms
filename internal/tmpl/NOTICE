@@ -299,9 +299,9 @@ License URL: https://github.com/cloudnative-pg/machinery/blob/v0.5.0/LICENSE
  
 ----------
 Module: github.com/codesphere-cloud/cs-go
-Version: v1.70.0
+Version: v1.74.0
 License: Apache-2.0
-License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.70.0/LICENSE
+License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.74.0/LICENSE
    
 ----------
 Module: github.com/codesphere-cloud/oms/internal/tmpl
@@ -839,9 +839,9 @@ License URL: https://github.com/jbenet/go-context/blob/d14ea06fba99/LICENSE
  
 ----------
 Module: github.com/jedib0t/go-pretty/v6
-Version: v6.9.2
+Version: v6.9.3
 License: MIT
-License URL: https://github.com/jedib0t/go-pretty/blob/v6.9.2/LICENSE
+License URL: https://github.com/jedib0t/go-pretty/blob/v6.9.3/LICENSE
  
 ----------
 Module: github.com/jmoiron/sqlx
@@ -1115,9 +1115,9 @@ License URL: https://github.com/pkg/errors/blob/v0.9.1/LICENSE
  
 ----------
 Module: github.com/pkg/sftp
-Version: v1.13.12
+Version: v1.13.13
 License: BSD-2-Clause
-License URL: https://github.com/pkg/sftp/blob/v1.13.12/LICENSE
+License URL: https://github.com/pkg/sftp/blob/v1.13.13/LICENSE
  
 ----------
 Module: github.com/pmezard/go-difflib/difflib
@@ -1475,9 +1475,9 @@ License URL: https://cs.opensource.google/go/x/mod/+/v0.43.0:LICENSE
  
 ----------
 Module: golang.org/x/net
-Version: v0.62.0
+Version: v0.63.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE
+License URL: https://cs.opensource.google/go/x/net/+/v0.63.0:LICENSE
  
 ----------
 Module: golang.org/x/oauth2
@@ -1523,15 +1523,15 @@ License URL: https://github.com/gomodules/jsonpatch/blob/v2.5.0/v2/LICENSE
  
 ----------
 Module: google.golang.org/api
-Version: v0.316.0
+Version: v0.317.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.316.0/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.317.0/LICENSE
  
 ----------
 Module: google.golang.org/api/internal/third_party/uritemplates
-Version: v0.316.0
+Version: v0.317.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.316.0/internal/third_party/uritemplates/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.317.0/internal/third_party/uritemplates/LICENSE
  
 ----------
 Module: google.golang.org/genproto/googleapis
@@ -1547,9 +1547,9 @@ License URL: https://github.com/googleapis/go-genproto/blob/4341edf3f941/googlea
  
 ----------
 Module: google.golang.org/genproto/googleapis/rpc
-Version: v0.0.0-20261104224025-d1e00e9f33ab
+Version: v0.0.0-20261118221215-c8830f628b3f
 License: Apache-2.0
-License URL: https://github.com/googleapis/go-genproto/blob/d1e00e9f33ab/googleapis/rpc/LICENSE
+License URL: https://github.com/googleapis/go-genproto/blob/c8830f628b3f/googleapis/rpc/LICENSE
  
 ----------
 Module: google.golang.org/grpc
