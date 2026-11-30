@@ -49,7 +49,7 @@ require (
 	github.com/onsi/ginkgo/v2 v2.34.0
 	github.com/onsi/gomega v1.44.0
 	github.com/pkg/sftp v1.13.13
-	github.com/rook/rook/pkg/apis v0.0.0-20261117155431-d2b7705e6526
+	github.com/rook/rook/pkg/apis v0.0.0-20261127121450-99836e578bd8
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.yaml.in/yaml/v3 v3.0.6
