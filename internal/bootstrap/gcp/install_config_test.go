@@ -545,6 +545,32 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 				Expect(bs.Env.InstallConfig.Datacenter.Name).To(Equal("staging"))
 			})
+			It("uses the ClickHouse schema version v0 for releases before the marketplace rename", func() {
+				csEnv.InstallVersion = "codesphere-v1.118.0"
+
+				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v0"}))
+			})
+			It("uses the ClickHouse schema version v1beta1 for releases with the marketplace rename", func() {
+				csEnv.InstallVersion = "codesphere-v1.119.0"
+
+				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v1beta1"}))
+			})
 			It("keeps configured SSH proxy annotations next to the reserved IP", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"
 				csEnv.InstallConfig.Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{

@@ -880,7 +880,21 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 	}
 }
 
-const clickhouseMinInstallVersion = "v1.117.0"
+const (
+	clickhouseMinInstallVersion = "v1.117.0"
+	// The marketplace renamed the ClickHouse provider schema from v0 to v1beta1 after
+	// codesphere-v1.118.0. Older marketplaces have no defaults for v1beta1 and crash on startup.
+	clickhouseV1beta1MinInstallVersion = "v1.119.0"
+)
+
+// clickhouseSchemaVersion returns the ClickHouse provider schema version the marketplace
+// of the given Codesphere version knows.
+func clickhouseSchemaVersion(installVersion string) string {
+	if util.InstallVersionAtLeast(installVersion, clickhouseV1beta1MinInstallVersion) {
+		return "v1beta1"
+	}
+	return "v0"
+}
 
 func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
 	if dc.InstallConfig.Codesphere.ManagedServices == nil {
@@ -900,7 +914,7 @@ func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter)
 		}
 
 		if util.InstallVersionAtLeast(b.Env.InstallVersion, clickhouseMinInstallVersion) {
-			ms = append(ms, files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v1beta1"})
+			ms = append(ms, files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: clickhouseSchemaVersion(b.Env.InstallVersion)})
 		}
 
 		dc.InstallConfig.Codesphere.ManagedServices = ms
