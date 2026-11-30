@@ -545,7 +545,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 				Expect(bs.Env.InstallConfig.Datacenter.Name).To(Equal("staging"))
 			})
-			It("uses the ClickHouse schema version v0 for releases before the marketplace rename", func() {
+			It("does not enable ClickHouse for releases before v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.118.0"
 
 				icg.EXPECT().GenerateSecrets().Return(nil)
@@ -556,9 +556,10 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 				Expect(bs.UpdateInstallConfig()).To(Succeed())
 
-				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v0"}))
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).NotTo(ContainElement(HaveField("Name", "clickhouse")))
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).NotTo(HaveKey("ms-backend-clickhouse"))
 			})
-			It("uses the ClickHouse schema version v1beta1 for releases with the marketplace rename", func() {
+			It("enables ClickHouse with schema version v1beta1 from v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.119.0"
 
 				icg.EXPECT().GenerateSecrets().Return(nil)
