@@ -893,6 +893,7 @@ func clickhouseSchemaVersion(installVersion string) string {
 	if util.InstallVersionAtLeast(installVersion, clickhouseV1beta1MinInstallVersion) {
 		return "v1beta1"
 	}
+
 	return "v0"
 }
 
