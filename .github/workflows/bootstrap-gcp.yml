@@ -49,6 +49,8 @@ concurrency:
 jobs:
   bootstrap-gcp:
     name: Bootstrap Codesphere on GCP
+    # Skip PR runs triggered by the auto-update docs & licenses commit (pushed as CodesphereBot).
+    if: github.event_name != 'pull_request' || github.actor != 'CodesphereBot'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
