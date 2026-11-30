@@ -880,8 +880,6 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 	}
 }
 
-// clickhouseMinInstallVersion is the first release whose marketplace knows the ClickHouse
-// provider schema v1beta1. Older marketplaces have no defaults for it and crash on startup.
 const clickhouseMinInstallVersion = "v1.119.0"
 
 func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
