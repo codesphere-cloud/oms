@@ -896,8 +896,6 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 
 const clickhouseMinInstallVersion = "v1.119.0"
 
-// The documentdb v1beta1 provider is not in codesphere-v1.118.0; enabling it there
-// would crash the marketplace on startup.
 const documentdbMinInstallVersion = "v1.119.0"
 
 func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
