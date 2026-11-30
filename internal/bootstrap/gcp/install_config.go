@@ -880,7 +880,7 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 	}
 }
 
-const clickhouseMinInstallVersion = "v1.117.0"
+const clickhouseMinInstallVersion = "v1.119.0"
 
 func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
 	if dc.InstallConfig.Codesphere.ManagedServices == nil {
