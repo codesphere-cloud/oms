@@ -29,7 +29,7 @@ caller's repository. An OMS build from source therefore comes from the caller as
 
 Pin the workflow to the commit SHA of an OMS release with the tag in a comment, as with
 actions, so Renovate's `github-actions` manager bumps it. Don't call it at `@main`: a change
-would reach every caller untested. Pin `oms-version` to the same tag, and let Renovate bump
+would reach every caller unversioned. Pin `oms-version` to the same tag, and let Renovate bump
 it with a custom manager in the caller's `renovate.json`:
 
 ```json
@@ -76,7 +76,8 @@ would skip the cleanup. If the project already exists, the workflow installs on 
 with `--recover-config`. To test an update, install the first version with `prevent-destroy`
 and the second under the same `name` with `require-existing-project`, so a deleted project
 fails the run instead of silently becoming a fresh install. Kept or leaked projects are
-deleted when their TTL expires.
+deleted when their TTL expires, as long as they are in the PC testing GCP folder
+(`PC_INSTALLER_TEST_GCP_FOLDER`), which the scheduled cleanup scans.
 
 To test a change to the workflow, open a pull request here (`bootstrap-gcp-trigger-testing.yml` runs
 it) or point a job in another repository at `bootstrap-gcp.yml@<branch>`.
