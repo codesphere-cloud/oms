@@ -328,6 +328,7 @@ func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues
 		return nil, fmt.Errorf("configuring falco-deployment application: %w", err)
 	}
 
+	publicGatewayValues := pcapps.PublicGatewayPcAppsValues(&i.cfg.Config, bomConfig)
 	openFGAppValues := pcapps.OpenFgaPcAppsValues(&i.cfg.Config, i.cfg.Vault)
 	rookCephAppValues := pcapps.RookCephPcAppsValues(&i.cfg.Config)
 	installerChartValues := pcapps.InstallerChartsPcAppsValues(&i.cfg.Config)
@@ -341,6 +342,7 @@ func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues
 	values = util.DeepMergeMaps(values, installerChartValues)
 	values = util.DeepMergeMaps(values, pcapps.ImagePrePullPcAppsValues(&i.cfg.Config, bomConfig))
 	values = util.DeepMergeMaps(values, errorPageServerValues)
+	values = util.DeepMergeMaps(values, publicGatewayValues)
 	values = util.DeepMergeMaps(values, i.cfg.Config.PcApps)
 
 	return values, nil

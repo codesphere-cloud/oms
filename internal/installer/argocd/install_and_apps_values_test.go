@@ -83,5 +83,6 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		config.Operations = &files.OperationsConfig{Skip: []string{installer.SetUpClusterStep, installer.MsBackendsStep}}
 
 		Expect(pcAppsValues()).To(Equal(values))
+		Expect(application("public-gateway")).To(HaveKeyWithValue("enabled", true))
 	})
 })
