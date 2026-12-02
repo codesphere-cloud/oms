@@ -6,7 +6,6 @@ package pcapps
 import (
 	"strings"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -34,9 +33,9 @@ const registryPullSecretName = "docker-regcred"
 // workspace-reverse-proxy pull secret the installer listed twice. Images are the chart defaults,
 // like for the other pc-applications. cluster.publicGateway.override is merged last.
 //
-// When the set-up-cluster step is skipped, the application is turned off like the charts in
-// InstallerChartsPcAppsValues. ArgoCD then deletes the Application but none of its resources.
-func PublicGatewayPcAppsValues(config *files.RootConfig, packageBOM *bom.Config, skipSteps []string) files.ChartValues {
+// Skipping the set-up-cluster step does not turn the application off: that would remove
+// public-gateway from the desired state, while the PC installer only skipped reinstalling it.
+func PublicGatewayPcAppsValues(config *files.RootConfig, packageBOM *bom.Config) files.ChartValues {
 	if packageBOM == nil {
 		return nil
 	}
@@ -45,18 +44,10 @@ func PublicGatewayPcAppsValues(config *files.RootConfig, packageBOM *bom.Config,
 		return nil
 	}
 
-	if installer.IsStepSkipped(*config, skipSteps, installer.SetUpClusterStep) {
-		return publicGatewayApplication(files.ChartValues{"enabled": false})
-	}
-
-	return publicGatewayApplication(files.ChartValues{
+	return files.ChartValues{"applications": files.ChartValues{PublicGateway: files.ChartValues{
 		"enabled":      true,
 		"valuesObject": util.DeepMergeMaps(publicGatewayValues(config), config.Cluster.PublicGateway.Override),
-	})
-}
-
-func publicGatewayApplication(app files.ChartValues) files.ChartValues {
-	return files.ChartValues{"applications": files.ChartValues{PublicGateway: app}}
+	}}}
 }
 
 func publicGatewayValues(config *files.RootConfig) files.ChartValues {

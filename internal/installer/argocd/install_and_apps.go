@@ -328,7 +328,7 @@ func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues
 		return nil, fmt.Errorf("configuring falco-deployment application: %w", err)
 	}
 
-	publicGatewayValues := pcapps.PublicGatewayPcAppsValues(&i.cfg.Config, bomConfig, i.cfg.SkipSteps)
+	publicGatewayValues := pcapps.PublicGatewayPcAppsValues(&i.cfg.Config, bomConfig)
 	openFGAppValues := pcapps.OpenFgaPcAppsValues(&i.cfg.Config, i.cfg.Vault)
 	rookCephAppValues := pcapps.RookCephPcAppsValues(&i.cfg.Config)
 	installerChartValues := pcapps.InstallerChartsPcAppsValues(&i.cfg.Config)

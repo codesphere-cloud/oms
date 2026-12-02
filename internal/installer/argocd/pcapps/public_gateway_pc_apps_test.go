@@ -7,7 +7,6 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
@@ -59,8 +58,8 @@ var _ = Describe("PublicGatewayPcAppsValues", func() {
 		return vo
 	}
 
-	render := func(b *bom.Config, skipSteps ...string) files.ChartValues {
-		return pcapps.PublicGatewayPcAppsValues(config, b, skipSteps)
+	render := func(b *bom.Config) files.ChartValues {
+		return pcapps.PublicGatewayPcAppsValues(config, b)
 	}
 
 	proxy := func(values files.ChartValues) files.ChartValues {
@@ -77,11 +76,6 @@ var _ = Describe("PublicGatewayPcAppsValues", func() {
 
 	It("package without the chart -> enables the application", func() {
 		Expect(application(render(packageBOM()))).To(HaveKeyWithValue("enabled", true))
-	})
-
-	It("set-up-cluster skipped -> turns the application off", func() {
-		Expect(application(render(packageBOM(), installer.SetUpClusterStep))).
-			To(Equal(files.ChartValues{"enabled": false}))
 	})
 
 	It("keeps the external Service of the PC installer", func() {
