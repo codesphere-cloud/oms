@@ -52,6 +52,10 @@ on:
         description: Re-install only Codesphere into an existing project, leaving k0s, Postgres, Ceph and the other dependencies untouched.
         type: boolean
         default: false
+      codesphere-via-argocd:
+        description: Deploy Codesphere through the cs-applications ArgoCD app of apps instead of Helm (--codesphere-via-argocd).
+        type: boolean
+        default: false
       airgapped:
         description: Bootstrap an airgapped installation (--airgapped), with a self-signed ingress CA instead of ACME.
         type: boolean
@@ -386,6 +390,7 @@ jobs:
           DC_ID: ${{ inputs.datacenter-id }}
           DC_NAME: ${{ steps.project.outputs.datacenter-name }}
           CODESPHERE_ONLY: ${{ inputs.codesphere-only }}
+          CODESPHERE_VIA_ARGOCD: ${{ inputs.codesphere-via-argocd }}
           AIRGAPPED: ${{ inputs.airgapped }}
           HOST_OS: ${{ inputs.os }}
           GITHUB_TEAM_ORG: ${{ inputs.github-team-org }}
@@ -488,6 +493,9 @@ jobs:
           fi
           if [ "$CODESPHERE_ONLY" = true ]; then
             args+=(--install-codesphere-only)
+          fi
+          if [ "$CODESPHERE_VIA_ARGOCD" = true ]; then
+            args+=(--codesphere-via-argocd)
           fi
 
           oms beta bootstrap-gcp "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/bootstrap-gcp.log"
