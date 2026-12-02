@@ -7,7 +7,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	. "github.com/onsi/ginkgo/v2"
@@ -36,11 +35,8 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 		return &files.ManagedServiceBackendsConfig{S3: s3}
 	}
 
-	valuesOf := func(config *files.RootConfig, skipped ...string) files.ChartValues {
-		return pcapps.InstallerChartsPcAppsValues(config, skipped)
-	}
 	application := func(config *files.RootConfig, chart string) files.ChartValues {
-		applications, _ := valuesOf(config)["applications"].(files.ChartValues)
+		applications, _ := pcapps.InstallerChartsPcAppsValues(config)["applications"].(files.ChartValues)
 		app, _ := applications[chart].(files.ChartValues)
 
 		return app
@@ -49,8 +45,8 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 		return application(config, chart)["valuesObject"]
 	}
 	// turnedOff lists the charts the values switch off with `enabled: false`.
-	turnedOff := func(config *files.RootConfig, skipped ...string) []string {
-		applications, _ := valuesOf(config, skipped...)["applications"].(files.ChartValues)
+	turnedOff := func(config *files.RootConfig) []string {
+		applications, _ := pcapps.InstallerChartsPcAppsValues(config)["applications"].(files.ChartValues)
 		off := []string{}
 
 		for name, app := range applications {
@@ -64,15 +60,15 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 		return off
 	}
 	writesEnabledTrue := func(config *files.RootConfig) bool {
-		applications, _ := valuesOf(config)["applications"].(files.ChartValues)
+		applications, _ := pcapps.InstallerChartsPcAppsValues(config)["applications"].(files.ChartValues)
 
 		return slices.ContainsFunc(slices.Collect(maps.Values(applications)), func(app any) bool {
 			return app.(files.ChartValues)["enabled"] == true
 		})
 	}
 	// wanted lists the charts the values leave to the pc-applications default.
-	wanted := func(config *files.RootConfig, skipped ...string) []string {
-		off := turnedOff(config, skipped...)
+	wanted := func(config *files.RootConfig) []string {
+		off := turnedOff(config)
 
 		return slices.DeleteFunc(slices.Clone(allCharts), func(chart string) bool { return slices.Contains(off, chart) })
 	}
@@ -180,11 +176,6 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 			Expect(turnedOff(&files.RootConfig{})).To(Equal([]string{pcapps.Rgw, pcapps.RgwLoadBalancer}))
 		})
 
-		It("turns off the charts of a step the run skips", func() {
-			Expect(turnedOff(withRgw(), installer.SetUpClusterStep)).To(Equal([]string{pcapps.Rgw, pcapps.RgwLoadBalancer}))
-			Expect(turnedOff(withRgw(), installer.MsBackendsStep)).To(Equal([]string{pcapps.MsBackendS3}))
-		})
-
 		It("leaves the enablement of a chart the config asks for to the pc-applications default", func() {
 			Expect(application(withRgw(), pcapps.RgwLoadBalancer)).ToNot(HaveKey("enabled"))
 			Expect(application(withRgw(), pcapps.MsBackendS3)).ToNot(HaveKey("enabled"))
@@ -199,7 +190,7 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 		})
 
 		It("writes nothing for a chart the config asks for and that has no values", func() {
-			Expect(valuesOf(withRgw())["applications"]).ToNot(HaveKey(pcapps.Rgw))
+			Expect(pcapps.InstallerChartsPcAppsValues(withRgw())["applications"]).ToNot(HaveKey(pcapps.Rgw))
 			Expect(application(withRgw(), pcapps.Rgw)).To(BeEmpty())
 		})
 	})

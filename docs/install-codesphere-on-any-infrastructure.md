@@ -214,7 +214,7 @@ The jumpbox needs these tools in `PATH`:
 | `docker` or `podman` | Only to build workspace images during `oms install codesphere` (`docker` is preferred when both exist). |
 | `openssl`, `htpasswd` (`httpd-tools` or `apache2-utils`) | Only for a local container registry on the jumpbox. |
 
-`oms beta bootstrap-gcp` downloads missing `sops` (v3.11.0, from GitHub) and `age` (the latest release, from `dl.filippo.io`) on its own. In an air-gapped environment, install them yourself before you start; OMS skips the download for tools it finds. See [Dependencies and network requirements](https://github.com/codesphere-cloud/oms#dependencies-and-network-requirements) for everything OMS downloads and which hosts it contacts.
+`oms beta bootstrap-gcp` downloads missing `sops` (v3.13.3, from GitHub) and `age` (v1.3.2, from `dl.filippo.io`) on its own. In an air-gapped environment, install them yourself before you start; OMS skips the download for tools it finds. See [Dependencies and network requirements](https://github.com/codesphere-cloud/oms#dependencies-and-network-requirements) for everything OMS downloads and which hosts it contacts.
 
 The jumpbox must have enough free space for the installer package and extracted installation dependencies. Create a root-only secrets directory:
 
