@@ -23,7 +23,7 @@ The caller job has to grant `id-token: write` for the workload identity federati
 The workflow checks nothing out and uses no local actions, because both would resolve in the
 caller's repository. An OMS build from source therefore comes from the caller as an artifact
 (`oms-artifact`), and notifications are up to the caller. In this repository,
-[`bootstrap-gcp-oms.yml`](bootstrap-gcp-oms.yml) does both.
+[`bootstrap-gcp-build.yml`](bootstrap-gcp-build.yml) does both.
 
 ## Versions and Renovate
 
@@ -78,5 +78,5 @@ and the second under the same `name` with `require-existing-project`, so a delet
 fails the run instead of silently becoming a fresh install. Kept or leaked projects are
 deleted when their TTL expires.
 
-To test a change to the workflow, open a pull request here (`bootstrap-gcp-testing.yml` runs
+To test a change to the workflow, open a pull request here (`bootstrap-gcp-trigger-testing.yml` runs
 it) or point a job in another repository at `bootstrap-gcp.yml@<branch>`.

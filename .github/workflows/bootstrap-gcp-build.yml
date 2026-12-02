@@ -4,7 +4,7 @@
 # Reusable workflow: runs bootstrap-gcp.yml with the OMS defaults, builds OMS from source when
 # asked and optionally reports a failure to Slack, so bootstrap-gcp.yml stays generic.
 # Callers pass `secrets: inherit` and grant `id-token: write`.
-name: Bootstrap GCP OMS
+name: Bootstrap GCP Build
 
 on:
   workflow_call:

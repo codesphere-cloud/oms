@@ -3,7 +3,7 @@
 
 # Runs the GCP bootstrap on demand, and on pull requests that either change the bootstrap
 # workflows (so they are tested before they can block a release) or carry the ci-pc-deploy label.
-name: Bootstrap GCP Testing
+name: Bootstrap GCP Trigger Testing
 
 on:
   # No paths filter: it would also apply to the labeled event, so the changed files are
@@ -81,7 +81,7 @@ jobs:
           needs.changes.outputs.workflows == 'true'
         ))
       )
-    uses: ./.github/workflows/bootstrap-gcp-oms.yml
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
     secrets: inherit
     permissions:
       contents: read
