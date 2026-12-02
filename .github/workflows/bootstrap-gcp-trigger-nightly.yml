@@ -3,7 +3,7 @@
 
 # Nightly check of the latest OMS release against the latest official Codesphere release,
 # airgapped on RHEL.
-name: Bootstrap GCP Nightly
+name: Bootstrap GCP Trigger Nightly
 
 on:
   schedule:
@@ -11,13 +11,14 @@ on:
 
 jobs:
   bootstrap-gcp:
-    uses: ./.github/workflows/bootstrap-gcp.yml
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
     secrets: inherit
     permissions:
       contents: read
       id-token: write
     with:
-      project_prefix: nightly
-      oms_version: latest
+      name: nightly
+      oms-version: latest
       airgapped: true
-      rhel: true
+      os: rhel-9
+      notify: true
