@@ -11,10 +11,10 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
-// PublicGateway is the key of the public-gateway chart under `applications` in the pc-applications
+// PublicGatewayChartName is the key of the public-gateway chart under `applications` in the pc-applications
 // values. It is also the Helm release name, the same one the PC installer used, so ArgoCD adopts the
 // resources of an installation the PC installer set up.
-const PublicGateway = "public-gateway"
+const PublicGatewayChartName = "public-gateway"
 
 // publicGatewayTLSSecretName is the secret of the workspace dev domain certificate.
 const publicGatewayTLSSecretName = "workspace-reverse-proxy-tls"
@@ -40,11 +40,11 @@ func PublicGatewayPcAppsValues(config *files.RootConfig, packageBOM *bom.Config)
 		return nil
 	}
 
-	if _, legacy := packageBOM.GetChart(PublicGateway); legacy {
+	if _, legacy := packageBOM.GetChart(PublicGatewayChartName); legacy {
 		return nil
 	}
 
-	return files.ChartValues{"applications": files.ChartValues{PublicGateway: files.ChartValues{
+	return files.ChartValues{"applications": files.ChartValues{PublicGatewayChartName: files.ChartValues{
 		"enabled":      true,
 		"valuesObject": util.DeepMergeMaps(publicGatewayValues(config), config.Cluster.PublicGateway.Override),
 	}}}
