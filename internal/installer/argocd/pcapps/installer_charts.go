@@ -16,15 +16,16 @@ const (
 )
 
 // InstallerChartsPcAppsValues returns the pc-applications values of the charts the PC installer
-// installs: `enabled: false` for a chart the config does not ask for or whose step skipSteps or
-// operations.skip skips, otherwise the chart's values with `enabled` left to the pc-applications default.
+// installs. The config determines whether RGW is wanted. The RGW load balancer
+// and ms-backend-s3 also honor installer step skips. Wanted charts leave
+// enablement to the pc-applications default.
 func InstallerChartsPcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
 	msBackendsRuns := !installer.IsStepSkipped(*config, skipSteps, installer.MsBackendsStep)
 	setUpClusterRuns := !installer.IsStepSkipped(*config, skipSteps, installer.SetUpClusterStep)
 
 	applications := files.ChartValues{}
 	setApplication(applications, MsBackendS3, msBackendsRuns && msBackendS3Installed(config), msBackendS3Values(config))
-	setApplication(applications, Rgw, setUpClusterRuns && rgwInstalled(config), rgwValues(config))
+	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
 	setApplication(applications, RgwLoadBalancer, setUpClusterRuns && rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
 	return files.ChartValues{"applications": applications}

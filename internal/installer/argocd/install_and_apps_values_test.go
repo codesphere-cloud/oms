@@ -91,10 +91,10 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 			Expect(application("rgw-load-balancer")).ToNot(HaveKey("enabled"))
 		})
 
-		It("turns off rgw and its load balancer for operations.skip set-up-cluster", func() {
+		It("turns off only the RGW load balancer for operations.skip set-up-cluster", func() {
 			config.Operations = &files.OperationsConfig{Skip: []string{installer.SetUpClusterStep}}
 
-			Expect(application("rgw")).To(Equal(files.ChartValues{"enabled": false}))
+			Expect(application("rgw")).ToNot(HaveKey("enabled"))
 			Expect(application("rgw-load-balancer")).To(Equal(files.ChartValues{"enabled": false}))
 			Expect(application("ms-backend-s3")).ToNot(HaveKey("enabled"))
 		})

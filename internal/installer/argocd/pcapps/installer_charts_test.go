@@ -180,8 +180,11 @@ var _ = Describe("InstallerChartsPcAppsValues", func() {
 			Expect(turnedOff(&files.RootConfig{})).To(Equal([]string{pcapps.Rgw, pcapps.RgwLoadBalancer}))
 		})
 
-		It("turns off the charts of a step the run skips", func() {
-			Expect(turnedOff(withRgw(), installer.SetUpClusterStep)).To(Equal([]string{pcapps.Rgw, pcapps.RgwLoadBalancer}))
+		It("turns off the RGW load balancer but leaves RGW enablement to the chart when set-up-cluster is skipped", func() {
+			Expect(turnedOff(withRgw(), installer.SetUpClusterStep)).To(Equal([]string{pcapps.RgwLoadBalancer}))
+		})
+
+		It("turns off ms-backend-s3 when ms-backends is skipped", func() {
 			Expect(turnedOff(withRgw(), installer.MsBackendsStep)).To(Equal([]string{pcapps.MsBackendS3}))
 		})
 
