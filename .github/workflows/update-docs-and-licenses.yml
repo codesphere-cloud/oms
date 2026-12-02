@@ -12,9 +12,11 @@ on:
 
 jobs:
   update-files:
-    # skip runs triggered by the bot's own commit to avoid loops and runs triggered by renovate
+    # Skip GitHub Actions bot and Renovate updates. PAT pushes use the token owner's identity.
     if: github.actor != 'github-actions[bot]' && !startsWith(github.event.pull_request.head.ref, 'renovate/')
     runs-on: ubuntu-latest
+    env:
+      GENERATED_COMMIT_SUBJECT: 'chore(docs): Auto-update docs and licenses'
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -24,16 +26,28 @@ jobs:
           # Use PAT to ensure commits trigger other workflows
           token: ${{ secrets.PAT_UPDATE_DOCS }}
 
+      - name: Check whether generation is needed
+        id: generation
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" == "$PR_HEAD_SHA" && "$(git log -1 --format=%s)" != "$GENERATED_COMMIT_SUBJECT" ]]; then
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Go
+        if: steps.generation.outputs.needed == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: 'go.mod'
 
       - name: Update docs & licenses
+        if: steps.generation.outputs.needed == 'true'
         run: |
           ./hack/update-docs-and-licenses.sh
 
       - name: Commit and push auto-generated changes
+        if: steps.generation.outputs.needed == 'true'
         uses: EndBug/add-and-commit@cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8 # v11
         with:
           # Use the PR author's identity for the commit
@@ -41,7 +55,7 @@ jobs:
           author_email: ${{ github.event.pull_request.user.id }}+${{ github.event.pull_request.user.login }}@users.noreply.github.com
           
           # Commit message
-          message: 'chore(docs): Auto-update docs and licenses'
+          message: ${{ env.GENERATED_COMMIT_SUBJECT }}
           
           # Adds a sign-off to the commit message for DCO
           commit: '--signoff'

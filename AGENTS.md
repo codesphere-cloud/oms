@@ -13,6 +13,7 @@
 - Generally use verb-first commands and keep presentation in the command layer.
 - Wrap errors with useful context and `%w`.
 - Include the existing copyright/SPDX header in Go files and format changes with `gofmt`.
+- Treat `--skip-steps` and `operations.skip` as controls for work in the current install run. Never use them to change ArgoCD chart enablement or values. Derive chart state from the install configuration and package metadata so a run that skips a step leaves existing Applications managed.
 
 ## Testing
 

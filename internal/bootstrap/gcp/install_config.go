@@ -878,9 +878,25 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 			},
 		})
 	}
+
+	if util.InstallVersionAtLeast(b.Env.InstallVersion, documentdbMinInstallVersion) {
+		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
+			"applications": map[string]any{
+				"ms-backend-postgres": map[string]any{
+					"valuesObject": map[string]any{
+						"documentdb": map[string]any{
+							"enabled": true,
+						},
+					},
+				},
+			},
+		})
+	}
 }
 
 const clickhouseMinInstallVersion = "v1.119.0"
+
+const documentdbMinInstallVersion = "v1.119.0"
 
 func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
 	if dc.InstallConfig.Codesphere.ManagedServices == nil {
@@ -901,6 +917,10 @@ func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter)
 
 		if util.InstallVersionAtLeast(b.Env.InstallVersion, clickhouseMinInstallVersion) {
 			ms = append(ms, files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v1beta1"})
+		}
+
+		if util.InstallVersionAtLeast(b.Env.InstallVersion, documentdbMinInstallVersion) {
+			ms = append(ms, files.ManagedServiceConfig{Name: "documentdb", SchemaVersion: "v1beta1"})
 		}
 
 		dc.InstallConfig.Codesphere.ManagedServices = ms

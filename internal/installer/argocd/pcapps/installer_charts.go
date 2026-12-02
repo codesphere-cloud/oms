@@ -3,10 +3,7 @@
 
 package pcapps
 
-import (
-	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/files"
-)
+import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
@@ -15,22 +12,18 @@ const (
 	RgwLoadBalancer = "rgw-load-balancer"
 )
 
-// InstallerChartsPcAppsValues returns the pc-applications values of the charts the PC installer
-// installs: `enabled: false` for a chart the config does not ask for or whose step skipSteps or
-// operations.skip skips, otherwise the chart's values with `enabled` left to the pc-applications default.
-func InstallerChartsPcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
-	msBackendsRuns := !installer.IsStepSkipped(*config, skipSteps, installer.MsBackendsStep)
-	setUpClusterRuns := !installer.IsStepSkipped(*config, skipSteps, installer.SetUpClusterStep)
-
+// InstallerChartsPcAppsValues derives chart values from the install config.
+// Charts requested by the config use the pc-applications enablement default.
+func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	applications := files.ChartValues{}
-	setApplication(applications, MsBackendS3, msBackendsRuns && msBackendS3Installed(config), msBackendS3Values(config))
-	setApplication(applications, Rgw, setUpClusterRuns && rgwInstalled(config), rgwValues(config))
-	setApplication(applications, RgwLoadBalancer, setUpClusterRuns && rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
+	setApplication(applications, MsBackendS3, msBackendS3Installed(config), msBackendS3Values(config))
+	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
+	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
 	return files.ChartValues{"applications": applications}
 }
 
-// setApplication sets the entry of a chart: `enabled: false` when the run does not install it,
+// setApplication sets the entry of a chart: `enabled: false` when the config does not request it,
 // otherwise its values, and no entry when it has none.
 func setApplication(applications files.ChartValues, name string, installed bool, values files.ChartValues) {
 	switch {
