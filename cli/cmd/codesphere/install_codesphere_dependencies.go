@@ -231,7 +231,6 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 			KubeClient:   kubeClient,
 			PCAppsValues: opts.PCAppsValues,
 			RESTConfig:   restConfig,
-			SkipSteps:    opts.SkipSteps,
 			Vault:        installVault,
 		})
 
