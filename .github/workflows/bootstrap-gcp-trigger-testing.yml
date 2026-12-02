@@ -40,7 +40,8 @@ on:
 jobs:
   changes:
     name: Check for bootstrap workflow changes
-    if: github.event_name == 'pull_request'
+    # Skip PR runs triggered by the auto-update docs & licenses commit (pushed as CodesphereBot).
+    if: github.event_name == 'pull_request' && github.actor != 'CodesphereBot'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -69,9 +70,10 @@ jobs:
     # Each PR action starts at most one bootstrap. A PR created with ci-pc-deploy fires both
     # opened and labeled, so opened ignores the label and labeled skips PRs changing the
     # workflows, which already bootstrap on opened and every push. Adding another label
-    # never runs it.
+    # never runs it. Pushes of the auto-update docs & licenses commit (as CodesphereBot) are
+    # skipped; the bootstrap for the push that triggered them already ran.
     if: >-
-      !cancelled() && (
+      !cancelled() && github.actor != 'CodesphereBot' && (
         github.event_name == 'workflow_dispatch' ||
         (github.event.action == 'opened' && needs.changes.outputs.workflows == 'true') ||
         (github.event.action == 'labeled' && github.event.label.name == 'ci-pc-deploy' &&
