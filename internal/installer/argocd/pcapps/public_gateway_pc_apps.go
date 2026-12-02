@@ -19,8 +19,9 @@ const PublicGatewayChartName = "public-gateway"
 // publicGatewayTLSSecretName is the secret of the workspace dev domain certificate.
 const publicGatewayTLSSecretName = "workspace-reverse-proxy-tls"
 
-// registryPullSecretName is the pull secret cluster-config creates in the Codesphere namespaces.
-const registryPullSecretName = "docker-regcred"
+// RegistryPullSecretName is the registry pull secret OMS creates for ArgoCD and cluster-config
+// creates in the Codesphere namespaces.
+const RegistryPullSecretName = "docker-regcred"
 
 // PublicGatewayPcAppsValues hands public-gateway to ArgoCD for packages whose PC installer no longer
 // installs it, which is the case when the package BOM has no public-gateway chart. For older packages
@@ -114,7 +115,7 @@ func publicGatewayPullSecrets(config *files.RootConfig) []any {
 		return []any{}
 	}
 
-	return []any{files.ChartValues{"name": registryPullSecretName}}
+	return []any{files.ChartValues{"name": RegistryPullSecretName}}
 }
 
 // publicGatewayCertIssuer is the ClusterIssuer of the certificate, named after the issuer type.
