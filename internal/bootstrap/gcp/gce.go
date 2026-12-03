@@ -186,12 +186,12 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 	}
 
 	vms := VMDefsForEnv(b.Env)
-	b.logRaisedRootDisks(vms)
 
 	wg := sync.WaitGroup{}
 	errCh := make(chan error, len(vms))
 	resultCh := make(chan vmResult, len(vms))
-	logCh := make(chan string, len(vms))
+	// Creating a VM logs at most a raised root disk and a Spot fallback message.
+	logCh := make(chan string, 2*len(vms))
 
 	for _, vm := range vms {
 		wg.Add(1)
@@ -300,17 +300,6 @@ func (b *GCPBootstrapper) getSSHKeys() (string, error) {
 	return sshKeys, nil
 }
 
-// logRaisedRootDisks reports the VMs whose root disk is raised above --root-disk-size to their
-// minimum size. It runs before the VMs are created concurrently, whose log channel only has room
-// for the Spot fallback message of each VM.
-func (b *GCPBootstrapper) logRaisedRootDisks(vms []VMDef) {
-	for _, vm := range vms {
-		if vm.MinRootDiskSize > b.Env.RootDiskSize {
-			b.stlog.Logf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, b.Env.RootDiskSize, vm.MinRootDiskSize)
-		}
-	}
-}
-
 // ensureVM handles the full lifecycle of a single VM: check existence, restart if stopped,
 // or create a new instance with spot fallback. Returns the VM result with assigned IPs.
 func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
@@ -331,15 +320,8 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 		case "SUSPENDED":
 			return vmResult{}, fmt.Errorf("instance %s is SUSPENDED; manual resume is required", vm.Name)
 		}
-	} else {
-		instance, err := b.buildInstanceSpec(vm, max(rootDiskSize, vm.MinRootDiskSize), sshKeys)
-		if err != nil {
-			return vmResult{}, err
-		}
-
-		if err := b.CreateInstanceWithFallback(projectID, zone, instance, vm.Name, logCh); err != nil {
-			return vmResult{}, err
-		}
+	} else if err := b.createVM(vm, rootDiskSize, sshKeys, logCh); err != nil {
+		return vmResult{}, err
 	}
 
 	readyInstance, err := b.waitForInstanceRunning(projectID, zone, vm.Name, vm.ExternalIP)
@@ -356,6 +338,23 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 		internalIP: internalIP,
 		dcID:       vm.DataCenterID,
 	}, nil
+}
+
+// createVM creates a new instance for the VM. A VM with a minimum root disk size gets at least that
+// size, which is only reported here so runs that find the VM already existing stay quiet.
+func (b *GCPBootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) error {
+	if vm.MinRootDiskSize > rootDiskSize {
+		logCh <- fmt.Sprintf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, rootDiskSize, vm.MinRootDiskSize)
+
+		rootDiskSize = vm.MinRootDiskSize
+	}
+
+	instance, err := b.buildInstanceSpec(vm, rootDiskSize, sshKeys)
+	if err != nil {
+		return err
+	}
+
+	return b.CreateInstanceWithFallback(b.Env.ProjectID, b.Env.Zone, instance, vm.Name, logCh)
 }
 
 // buildInstanceSpec constructs the full compute instance specification for a VM.
