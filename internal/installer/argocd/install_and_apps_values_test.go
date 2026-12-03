@@ -12,10 +12,7 @@ import (
 )
 
 var _ = Describe("AppInstaller getPcAppsValues", func() {
-	var (
-		config    files.RootConfig
-		skipSteps []string
-	)
+	var config files.RootConfig
 
 	// vaultWithRegistryPassword is the vault cluster-config needs: its registry credentials come from it.
 	vaultWithRegistryPassword := func() *files.InstallVault {
@@ -25,9 +22,8 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 	}
 	pcAppsValues := func() files.ChartValues {
 		install := NewAppInstaller(AppInstallerConfig{
-			Config:    config,
-			Vault:     vaultWithRegistryPassword(),
-			SkipSteps: skipSteps,
+			Config: config,
+			Vault:  vaultWithRegistryPassword(),
 		})
 
 		values, err := install.getPcAppsValues(&bom.Config{})
@@ -47,7 +43,6 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 			Ceph:    files.CephConfig{Hosts: []files.CephHost{{IPAddress: "10.0.0.11"}}},
 			Cluster: files.ClusterConfig{Rgw: &files.RgwConfig{}},
 		}
-		skipSteps = nil
 	})
 
 	It("turns off an installer chart the config does not ask for", func() {
@@ -83,20 +78,11 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		})
 	})
 
-	Context("when the run skips an installer step", func() {
-		It("turns off ms-backend-s3 for --skip-steps ms-backends", func() {
-			skipSteps = []string{installer.MsBackendsStep}
+	It("derives the same chart values when cluster setup and managed service backends are skipped", func() {
+		values := pcAppsValues()
+		config.Operations = &files.OperationsConfig{Skip: []string{installer.SetUpClusterStep, installer.MsBackendsStep}}
 
-			Expect(application("ms-backend-s3")).To(Equal(files.ChartValues{"enabled": false}))
-			Expect(application("rgw-load-balancer")).ToNot(HaveKey("enabled"))
-		})
-
-		It("turns off rgw and its load balancer for operations.skip set-up-cluster", func() {
-			config.Operations = &files.OperationsConfig{Skip: []string{installer.SetUpClusterStep}}
-
-			Expect(application("rgw")).To(Equal(files.ChartValues{"enabled": false}))
-			Expect(application("rgw-load-balancer")).To(Equal(files.ChartValues{"enabled": false}))
-			Expect(application("ms-backend-s3")).ToNot(HaveKey("enabled"))
-		})
+		Expect(pcAppsValues()).To(Equal(values))
+		Expect(application("public-gateway")).To(HaveKeyWithValue("enabled", true))
 	})
 })

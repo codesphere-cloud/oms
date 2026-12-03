@@ -41,7 +41,7 @@ $ oms download k0s --airgapped --path <file>
       --airgapped[=true|false]   Also download the airgap image bundle for that version
   -f, --force[=true|false]       Force download even if k0s binary exists
   -h, --help[=true|false]        help for k0s
-      --k0sctl-version string    Version of k0sctl to download (default "v0.33.1")
+      --k0sctl-version string    Version of k0sctl to download (default "v0.34.0")
       --path string              File to save the airgap image bundle to (requires --airgapped; default: the OMS cache)
   -v, --version string           Version of k0s to download (default "v1.36.5+k0s.0")
 ```
