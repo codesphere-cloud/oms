@@ -69,13 +69,17 @@ on:
         type: boolean
         default: true
       github-team-org:
-        description: GitHub organization whose team may log in through the GitHub app. Empty leaves it out.
+        description: GitHub organization whose team gets SSH access to the VMs and may log in through the GitHub app. Empty leaves it out, so only the CI SSH key is added to the VMs.
         type: string
-        default: ''
+        default: codesphere-cloud
       github-team-slug:
-        description: Slug of that team. Empty leaves it out.
+        description: Slug of that team. Empty leaves it out, so only the CI SSH key is added to the VMs.
         type: string
-        default: ''
+        default: dev
+      prometheus-remote-write-user:
+        description: Username for the Prometheus remote write endpoint (--prometheus-remote-write-user). Not a secret, so it is not masked in outputs such as deployment-url.
+        type: string
+        default: codesphere-demo
       k0s-version:
         description: k0s version to install.
         type: string
@@ -136,8 +140,6 @@ on:
       CENTRAL_OTEL_USERNAME:
         required: true
       CENTRAL_OTEL_PASSWORD:
-        required: true
-      PROMETHEUS_REMOTE_WRITE_USERNAME:
         required: true
       PROMETHEUS_REMOTE_WRITE_PASSWORD:
         required: true
@@ -418,7 +420,7 @@ jobs:
           OIDC_CLIENT_ID: ${{ secrets.PC_INSTALLER_TEST_GCP_OIDC_CLIENT_ID }}
           OIDC_CLIENT_SECRET: ${{ secrets.PC_INSTALLER_TEST_GCP_OIDC_CLIENT_SECRET }}
           EXTERNAL_LOKI_SECRET: ${{ secrets.PC_INSTALLER_TEST_GCP_EXTERNAL_LOKI_SECRET }}
-          PROMETHEUS_REMOTE_WRITE_USERNAME: ${{ secrets.PROMETHEUS_REMOTE_WRITE_USERNAME }}
+          PROMETHEUS_REMOTE_WRITE_USERNAME: ${{ inputs.prometheus-remote-write-user }}
           PROMETHEUS_REMOTE_WRITE_PASSWORD: ${{ secrets.PROMETHEUS_REMOTE_WRITE_PASSWORD }}
         run: |
           set -euo pipefail
@@ -486,6 +488,10 @@ jobs:
           fi
           if [ -n "$GITHUB_TEAM_SLUG" ]; then
             args+=(--github-team-slug="$GITHUB_TEAM_SLUG")
+          fi
+          # OMS fetches the team's SSH keys only with both set, and silently skips them otherwise.
+          if [ -z "$GITHUB_TEAM_ORG" ] || [ -z "$GITHUB_TEAM_SLUG" ]; then
+            echo "::notice::No GitHub team configured, only the CI SSH key is added to the VMs."
           fi
           # An existing project already holds its config: install on top of it.
           if [ "$PROJECT_EXISTS" = true ]; then
