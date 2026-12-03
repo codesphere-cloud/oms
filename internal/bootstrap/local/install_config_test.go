@@ -219,6 +219,34 @@ cluster:
 		Entry("unrelated flags", []string{"other"}, map[string]bool{"other": true}, map[string]bool{"other": true}, false),
 		Entry("virtual machines absent", nil, nil, nil, false),
 	)
+
+	DescribeTable("configures helm integration apps", func(internal []string, preview map[string]bool, installVersion, installLocal string, enabled bool) {
+		config := files.NewRootConfig()
+		config.Codesphere.Internal = internal
+		config.Codesphere.Preview = preview
+		config.PcApps = files.ChartValues{
+			"applications": map[string]any{
+				"other-app": map[string]any{"enabled": true},
+			},
+		}
+
+		configureHelmIntegrationApps(&config, installVersion, installLocal)
+
+		apps := config.PcApps["applications"].(map[string]any)
+		Expect(apps["other-app"].(map[string]any)["enabled"]).To(BeTrue())
+		if enabled {
+			Expect(apps).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+		} else {
+			Expect(apps).NotTo(HaveKey("flux2"))
+		}
+	},
+		Entry("internal flag", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.118.0", "", true),
+		Entry("preview flag", nil, map[string]bool{"vcluster-helm-integration": true}, "codesphere-v1.119.0", "", true),
+		Entry("local package", []string{"vcluster-helm-integration"}, nil, "", "./installer.tar.gz", true),
+		Entry("release before v1.118.0", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.117.0", "", false),
+		Entry("flag disabled", nil, map[string]bool{"vcluster-helm-integration": false}, "codesphere-v1.119.0", "", false),
+		Entry("flag absent", []string{"vcluster"}, nil, "codesphere-v1.119.0", "", false),
+	)
 })
 
 var _ = Describe("local bootstrap cluster components", func() {

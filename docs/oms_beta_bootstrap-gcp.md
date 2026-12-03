@@ -65,7 +65,7 @@ oms beta bootstrap-gcp [flags]
       --install-local string                      Install Codesphere from local package (default: none)
   -s, --install-skip-steps stringArray            Installation steps to skip during Codesphere installation (optional)
       --install-version string                    Codesphere version to install (default: none)
-      --internal-flags stringArray                Internal flags to enable in Codesphere installation (optional) (default [headless-services,vcluster,custom-service-image,ms-in-ls])
+      --internal-flags stringArray                Internal flags to enable in Codesphere installation (optional) (default [headless-services,vcluster,vcluster-helm-integration,custom-service-image,ms-in-ls])
       --k0s-version string                        K0s version to use for bootstrapping (optional) (default "v1.36.5+k0s.0")
       --local-trace-endpoint string               Endpoint for exporting traces to an in-cluster storage (optional)
       --machine-type string                       GCP machine type override for all VMs (default: role-specific sizes; e2-standard-8 for a single VM)

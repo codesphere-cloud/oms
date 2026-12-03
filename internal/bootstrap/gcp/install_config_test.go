@@ -603,6 +603,32 @@ var _ = Describe("Installconfig & Secrets", func() {
 				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("ms-backend-postgres",
 					HaveKeyWithValue("valuesObject", HaveKeyWithValue("documentdb", HaveKeyWithValue("enabled", true)))))
 			})
+			It("does not enable Flux for releases before v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.117.0"
+
+				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).NotTo(HaveKey("flux2"))
+			})
+			It("enables Flux from v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.118.0"
+
+				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+			})
 			It("keeps configured SSH proxy annotations next to the reserved IP", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"
 				csEnv.InstallConfig.Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{
