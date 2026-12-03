@@ -67,6 +67,23 @@ var _ = Describe("GCE", func() {
 			Expect(byName["k0s-3-dc2"]).To(Equal(2))
 		})
 
+		It("raises the jumpbox root disk only when the installation uses the local container registry", func() {
+			minSizes := map[string]int64{}
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeLocalContainer}) {
+				minSizes[def.Name] = def.MinRootDiskSize
+			}
+
+			Expect(minSizes["jumpbox"]).To(Equal(int64(200)))
+			Expect(minSizes["postgres"]).To(BeZero())
+			Expect(minSizes["k0s-1"]).To(BeZero())
+		})
+
+		It("keeps the configured root disk size when the installation uses a remote registry", func() {
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeArtifactRegistry}) {
+				Expect(def.MinRootDiskSize).To(BeZero(), def.Name)
+			}
+		})
+
 		// Infra files written before multi-DC support carry no data center list.
 		It("falls back to a single unsuffixed data center when the environment has none", func() {
 			defs := gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{})
@@ -649,7 +666,7 @@ var _ = Describe("GCE", func() {
 					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
 						// Testing the disk size like this instead of a matcher
 						// to avoid the test to panic in case of a mismatch in the parallel go funcs
-						func(projectID, zone string, instance *computepb.Instance) error {
+						func(_, _ string, instance *computepb.Instance) error {
 							if instance.GetDisks()[0].GetInitializeParams().GetDiskSizeGb() != 200 {
 								mu.Lock()
 								allRootDiskSizesCorrect = false
@@ -663,6 +680,85 @@ var _ = Describe("GCE", func() {
 					err := bs.EnsureComputeInstances()
 					Expect(err).NotTo(HaveOccurred())
 					Expect(allRootDiskSizesCorrect).To(BeTrue())
+				})
+			})
+
+			Context("When the installation uses the local container registry", func() {
+				var (
+					rootDiskSizes map[string]int64
+					mu            sync.Mutex
+				)
+
+				expectCreatedInstances := func(count int) {
+					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
+						func(_, _ string, instance *computepb.Instance) error {
+							mu.Lock()
+							defer mu.Unlock()
+
+							rootDiskSizes[instance.GetName()] = instance.GetDisks()[0].GetInitializeParams().GetDiskSizeGb()
+
+							return nil
+						},
+					).Times(count)
+				}
+
+				BeforeEach(func() {
+					csEnv.RegistryType = gcp.RegistryTypeLocalContainer
+					rootDiskSizes = map[string]int64{}
+
+					fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
+				})
+
+				Context("When the jumpbox does not exist yet", func() {
+					BeforeEach(func() {
+						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, makeRunningInstance("10.0.0.x", "1.2.3.x"), 8)
+						expectCreatedInstances(8)
+					})
+
+					It("gives the jumpbox a root disk large enough for the local registry", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(200)))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
+
+					It("keeps a configured root disk size above the minimum", func() {
+						csEnv.RootDiskSize = 300
+
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(300)))
+					})
+				})
+
+				// A rerun finds the jumpbox from an earlier run, whose disk is neither resized nor
+				// reported as raised again.
+				Context("When the jumpbox already exists", func() {
+					BeforeEach(func() {
+						running := makeRunningInstance("10.0.0.x", "1.2.3.x")
+						seen := map[string]bool{}
+
+						gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
+							func(_, _, name string) (*computepb.Instance, error) {
+								mu.Lock()
+								defer mu.Unlock()
+
+								if name == "jumpbox" || seen[name] {
+									return running, nil
+								}
+
+								seen[name] = true
+
+								return nil, grpcstatus.Errorf(codes.NotFound, "not found")
+							},
+						)
+						expectCreatedInstances(7)
+					})
+
+					It("leaves the existing jumpbox alone and creates the other VMs", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).NotTo(HaveKey("jumpbox"))
+						Expect(rootDiskSizes).To(HaveLen(7))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
 				})
 			})
 
@@ -741,7 +837,7 @@ var _ = Describe("GCE", func() {
 						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, ipResp, 8)
 
 						fw.EXPECT().ReadFile(csEnv.SSHPublicKeyPath).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
-						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 							sshMetadata := ""
 
 							for _, item := range instance.GetMetadata().GetItems() {
@@ -801,7 +897,7 @@ var _ = Describe("GCE", func() {
 				var mu sync.Mutex
 
 				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
-					func(projectID, zone, name string) (*computepb.Instance, error) {
+					func(_, _, name string) (*computepb.Instance, error) {
 						mu.Lock()
 						defer mu.Unlock()
 
@@ -854,7 +950,7 @@ var _ = Describe("GCE", func() {
 
 				var mu sync.Mutex
 
-				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -880,7 +976,7 @@ var _ = Describe("GCE", func() {
 				stoppedResp := makeStoppedInstance("10.0.0.x", "1.2.3.x")
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -919,7 +1015,7 @@ var _ = Describe("GCE", func() {
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
 				fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAAA...  \n"), nil)
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
