@@ -82,6 +82,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"": nil, "fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
+
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
 		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
@@ -2560,6 +2561,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	Describe("UpdateInstallConfig", func() {
 		BeforeEach(func() {
 			csEnv.PublicGatewayIP = "1.1.1.2"
+
 			icg.EXPECT().GetVault().Return(&files.InstallVault{}).Maybe()
 			icg.EXPECT().GenerateSecrets().Return(nil).Maybe()
 			icg.EXPECT().WriteInstallConfig(mock.Anything, mock.Anything).Return(nil).Maybe()

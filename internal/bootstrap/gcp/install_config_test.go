@@ -96,6 +96,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
+
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
 		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)

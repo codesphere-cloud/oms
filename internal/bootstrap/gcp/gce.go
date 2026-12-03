@@ -19,6 +19,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// VMDef describes a GCE VM to create during bootstrap, including its machine type, tags, disks and networking.
 type VMDef struct {
 	Name            string
 	MachineType     string
