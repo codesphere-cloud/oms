@@ -300,17 +300,6 @@ func (b *GCPBootstrapper) getSSHKeys() (string, error) {
 	return sshKeys, nil
 }
 
-// logRaisedRootDisks reports the VMs whose root disk is raised above --root-disk-size to their
-// minimum size. It runs before the VMs are created concurrently, whose log channel only has room
-// for the Spot fallback message of each VM.
-func (b *GCPBootstrapper) logRaisedRootDisks(vms []VMDef) {
-	for _, vm := range vms {
-		if vm.MinRootDiskSize > b.Env.RootDiskSize {
-			b.stlog.Logf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, b.Env.RootDiskSize, vm.MinRootDiskSize)
-		}
-	}
-}
-
 // ensureVM handles the full lifecycle of a single VM: check existence, restart if stopped,
 // or create a new instance with spot fallback. Returns the VM result with assigned IPs.
 func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
