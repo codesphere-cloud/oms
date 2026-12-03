@@ -67,9 +67,9 @@ var _ = Describe("GCE", func() {
 			Expect(byName["k0s-3-dc2"]).To(Equal(2))
 		})
 
-		It("raises the jumpbox root disk of an air-gapped installation only", func() {
+		It("raises the jumpbox root disk only when the installation uses the local container registry", func() {
 			minSizes := map[string]int64{}
-			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{Airgapped: true}) {
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeLocalContainer}) {
 				minSizes[def.Name] = def.MinRootDiskSize
 			}
 
@@ -78,8 +78,8 @@ var _ = Describe("GCE", func() {
 			Expect(minSizes["k0s-1"]).To(BeZero())
 		})
 
-		It("keeps the configured root disk size when the installation is not air-gapped", func() {
-			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{}) {
+		It("keeps the configured root disk size when the installation uses a remote registry", func() {
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeArtifactRegistry}) {
 				Expect(def.MinRootDiskSize).To(BeZero(), def.Name)
 			}
 		})
@@ -683,11 +683,11 @@ var _ = Describe("GCE", func() {
 				})
 			})
 
-			Context("When the installation is air-gapped", func() {
+			Context("When the installation uses the local container registry", func() {
 				var rootDiskSizes map[string]int64
 
 				BeforeEach(func() {
-					csEnv.Airgapped = true
+					csEnv.RegistryType = gcp.RegistryTypeLocalContainer
 					rootDiskSizes = map[string]int64{}
 					mu := sync.Mutex{}
 

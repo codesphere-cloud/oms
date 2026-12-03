@@ -44,17 +44,17 @@ const (
 	jumpboxTag             = "jumpbox"
 )
 
-// airgappedJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
-// air-gapped installation. It hosts the local registry and the downloaded Codesphere package,
-// which together fill the default 50 GB disk.
-const airgappedJumpboxRootDiskSize = 200
+// localRegistryJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
+// installation using the local container registry. The jumpbox hosts that registry and the
+// downloaded Codesphere package, which together fill the default 50 GB disk.
+const localRegistryJumpboxRootDiskSize = 200
 
 // sharedVMDefs returns the VMs that exist once per project, regardless of how many data centers
 // are bootstrapped. The postgres node hosts the database both data centers share.
-func sharedVMDefs(airgapped bool) []VMDef {
+func sharedVMDefs(registryType RegistryType) []VMDef {
 	jumpbox := VMDef{Name: "jumpbox", MachineType: "e2-medium", Tags: []string{jumpboxTag, "ssh"}, AdditionalDisks: []int64{}, ExternalIP: true}
-	if airgapped {
-		jumpbox.MinRootDiskSize = airgappedJumpboxRootDiskSize
+	if registryType == RegistryTypeLocalContainer {
+		jumpbox.MinRootDiskSize = localRegistryJumpboxRootDiskSize
 	}
 
 	return []VMDef{
@@ -98,7 +98,7 @@ func VMDefsForEnv(env *CodesphereEnvironment) []VMDef {
 		return []VMDef{SingleVMDef(env.MachineType)}
 	}
 
-	defs := sharedVMDefs(env.Airgapped)
+	defs := sharedVMDefs(env.RegistryType)
 
 	dcs := env.DataCenters
 	if len(dcs) == 0 {
