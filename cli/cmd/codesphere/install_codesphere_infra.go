@@ -39,6 +39,10 @@ func (c *InstallCodesphereInfraCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
+	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
+		return err
+	}
+
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}
