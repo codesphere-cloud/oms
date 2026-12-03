@@ -18,7 +18,7 @@ replace (
 	github.com/kubernetes-incubator/external-storage => github.com/libopenstorage/external-storage v5.2.0+incompatible
 
 	// TODO: remove this replace once https://github.com/libopenstorage/secrets/pull/83 is merged
-	github.com/libopenstorage/secrets => github.com/rook/secrets v0.0.0-20240315053144-3195f6906937
+	github.com/libopenstorage/secrets => github.com/rook/secrets v0.0.0-20261130153152-fa9df9cac3bf
 	github.com/portworx/sched-ops => github.com/portworx/sched-ops v0.20.4-openstorage-rc3
 	k8s.io/kubernetes => k8s.io/kubernetes v1.36.4
 )

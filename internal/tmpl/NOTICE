@@ -959,9 +959,9 @@ License URL: https://github.com/lib/pq/blob/v1.12.3/LICENSE
  
 ----------
 Module: github.com/libopenstorage/secrets
-Version: v0.0.0-20240315053144-3195f6906937
+Version: v0.0.0-20261130153152-fa9df9cac3bf
 License: Apache-2.0
-License URL: https://github.com/rook/secrets/blob/3195f6906937/LICENSE
+License URL: https://github.com/rook/secrets/blob/fa9df9cac3bf/LICENSE
  
 ----------
 Module: github.com/liggitt/tabwriter
