@@ -684,15 +684,12 @@ var _ = Describe("GCE", func() {
 			})
 
 			Context("When the installation uses the local container registry", func() {
-				var rootDiskSizes map[string]int64
+				var (
+					rootDiskSizes map[string]int64
+					mu            sync.Mutex
+				)
 
-				BeforeEach(func() {
-					csEnv.RegistryType = gcp.RegistryTypeLocalContainer
-					rootDiskSizes = map[string]int64{}
-					mu := sync.Mutex{}
-
-					fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
-					mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, makeRunningInstance("10.0.0.x", "1.2.3.x"), 8)
+				expectCreatedInstances := func(count int) {
 					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
 						func(_, _ string, instance *computepb.Instance) error {
 							mu.Lock()
@@ -702,20 +699,66 @@ var _ = Describe("GCE", func() {
 
 							return nil
 						},
-					).Times(8)
+					).Times(count)
+				}
+
+				BeforeEach(func() {
+					csEnv.RegistryType = gcp.RegistryTypeLocalContainer
+					rootDiskSizes = map[string]int64{}
+
+					fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
 				})
 
-				It("gives the jumpbox a root disk large enough for the local registry", func() {
-					Expect(bs.EnsureComputeInstances()).To(Succeed())
-					Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(200)))
-					Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+				Context("When the jumpbox does not exist yet", func() {
+					BeforeEach(func() {
+						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, makeRunningInstance("10.0.0.x", "1.2.3.x"), 8)
+						expectCreatedInstances(8)
+					})
+
+					It("gives the jumpbox a root disk large enough for the local registry", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(200)))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
+
+					It("keeps a configured root disk size above the minimum", func() {
+						csEnv.RootDiskSize = 300
+
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(300)))
+					})
 				})
 
-				It("keeps a configured root disk size above the minimum", func() {
-					csEnv.RootDiskSize = 300
+				// A rerun finds the jumpbox from an earlier run, whose disk is neither resized nor
+				// reported as raised again.
+				Context("When the jumpbox already exists", func() {
+					BeforeEach(func() {
+						running := makeRunningInstance("10.0.0.x", "1.2.3.x")
+						seen := map[string]bool{}
 
-					Expect(bs.EnsureComputeInstances()).To(Succeed())
-					Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(300)))
+						gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
+							func(_, _, name string) (*computepb.Instance, error) {
+								mu.Lock()
+								defer mu.Unlock()
+
+								if name == "jumpbox" || seen[name] {
+									return running, nil
+								}
+
+								seen[name] = true
+
+								return nil, grpcstatus.Errorf(codes.NotFound, "not found")
+							},
+						)
+						expectCreatedInstances(7)
+					})
+
+					It("leaves the existing jumpbox alone and creates the other VMs", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).NotTo(HaveKey("jumpbox"))
+						Expect(rootDiskSizes).To(HaveLen(7))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
 				})
 			})
 
