@@ -75,7 +75,7 @@ on:
       github-team-slug:
         description: Slug of that team. Empty leaves it out.
         type: string
-        default: ''
+        default: 'dev'
       k0s-version:
         description: k0s version to install.
         type: string
