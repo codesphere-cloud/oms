@@ -69,11 +69,11 @@ on:
         type: boolean
         default: true
       github-team-org:
-        description: GitHub organization whose team gets SSH access to the VMs and may log in through the GitHub app. Empty leaves it out, so only the CI SSH key is added to the VMs.
+        description: GitHub organization of the team whose members' SSH keys are added to all VMs, so they can connect to the jumpbox. Empty adds no team keys.
         type: string
         default: codesphere-cloud
       github-team-slug:
-        description: Slug of that team. Empty leaves it out, so only the CI SSH key is added to the VMs.
+        description: Slug of that team. Empty adds no team keys.
         type: string
         default: dev
       prometheus-remote-write-user:
