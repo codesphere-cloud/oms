@@ -69,13 +69,13 @@ on:
         type: boolean
         default: true
       github-team-org:
-        description: GitHub organization whose team may log in through the GitHub app. Empty leaves it out.
+        description: GitHub organization of the team whose members' SSH keys are added to all VMs, so they can connect to the jumpbox. Empty adds no team keys.
         type: string
-        default: ''
+        default: codesphere-cloud
       github-team-slug:
-        description: Slug of that team. Empty leaves it out.
+        description: Slug of that team. Empty adds no team keys.
         type: string
-        default: ''
+        default: dev
       k0s-version:
         description: k0s version to install.
         type: string
