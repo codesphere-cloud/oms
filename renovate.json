@@ -25,6 +25,11 @@
   ],
   "packageRules": [
     {
+      "description": "controller-runtime builds only against the k8s.io minor in go.mod's replace block, so it moves with the kubernetes monorepo group.",
+      "matchPackageNames": ["sigs.k8s.io/controller-runtime"],
+      "groupName": "kubernetes monorepo"
+    },
+    {
       "matchManagers": ["gomod"],
       "postUpgradeTasks": {
           "commands": [
