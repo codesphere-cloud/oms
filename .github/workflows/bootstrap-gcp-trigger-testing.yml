@@ -95,7 +95,7 @@ jobs:
       name: oms-${{ github.head_ref || github.ref_name }}
       oms-version: ${{ inputs.oms_version || 'source' }}
       install-version: ${{ inputs.install_version || '' }}
-      airgapped: ${{ inputs.airgapped || false }}
+      airgapped: ${{ inputs.airgapped || true }}
       os: ${{ inputs.rhel && 'rhel-9' || 'ubuntu' }}
-      prevent-destroy: ${{ inputs.prevent_destroy || false }}
-      ttl: ${{ inputs.ttl || '2h' }}
+      prevent-destroy: ${{ inputs.prevent_destroy || true }}
+      ttl: ${{ inputs.ttl || '8h' }}
