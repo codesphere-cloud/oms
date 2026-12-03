@@ -44,17 +44,17 @@ const (
 	jumpboxTag             = "jumpbox"
 )
 
-// airgappedJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
-// air-gapped installation. It hosts the local registry and the downloaded Codesphere package,
-// which together fill the default 50 GB disk.
-const airgappedJumpboxRootDiskSize = 200
+// localRegistryJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
+// installation using the local container registry. The jumpbox hosts that registry and the
+// downloaded Codesphere package, which together fill the default 50 GB disk.
+const localRegistryJumpboxRootDiskSize = 200
 
 // sharedVMDefs returns the VMs that exist once per project, regardless of how many data centers
 // are bootstrapped. The postgres node hosts the database both data centers share.
-func sharedVMDefs(airgapped bool) []VMDef {
+func sharedVMDefs(registryType RegistryType) []VMDef {
 	jumpbox := VMDef{Name: "jumpbox", MachineType: "e2-medium", Tags: []string{jumpboxTag, "ssh"}, AdditionalDisks: []int64{}, ExternalIP: true}
-	if airgapped {
-		jumpbox.MinRootDiskSize = airgappedJumpboxRootDiskSize
+	if registryType == RegistryTypeLocalContainer {
+		jumpbox.MinRootDiskSize = localRegistryJumpboxRootDiskSize
 	}
 
 	return []VMDef{
@@ -98,7 +98,7 @@ func VMDefsForEnv(env *CodesphereEnvironment) []VMDef {
 		return []VMDef{SingleVMDef(env.MachineType)}
 	}
 
-	defs := sharedVMDefs(env.Airgapped)
+	defs := sharedVMDefs(env.RegistryType)
 
 	dcs := env.DataCenters
 	if len(dcs) == 0 {
@@ -186,12 +186,12 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 	}
 
 	vms := VMDefsForEnv(b.Env)
-	b.logRaisedRootDisks(vms)
 
 	wg := sync.WaitGroup{}
 	errCh := make(chan error, len(vms))
 	resultCh := make(chan vmResult, len(vms))
-	logCh := make(chan string, len(vms))
+	// Creating a VM logs at most a raised root disk and a Spot fallback message.
+	logCh := make(chan string, 2*len(vms))
 
 	for _, vm := range vms {
 		wg.Add(1)
@@ -331,15 +331,8 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 		case "SUSPENDED":
 			return vmResult{}, fmt.Errorf("instance %s is SUSPENDED; manual resume is required", vm.Name)
 		}
-	} else {
-		instance, err := b.buildInstanceSpec(vm, max(rootDiskSize, vm.MinRootDiskSize), sshKeys)
-		if err != nil {
-			return vmResult{}, err
-		}
-
-		if err := b.CreateInstanceWithFallback(projectID, zone, instance, vm.Name, logCh); err != nil {
-			return vmResult{}, err
-		}
+	} else if err := b.createVM(vm, rootDiskSize, sshKeys, logCh); err != nil {
+		return vmResult{}, err
 	}
 
 	readyInstance, err := b.waitForInstanceRunning(projectID, zone, vm.Name, vm.ExternalIP)
@@ -356,6 +349,23 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 		internalIP: internalIP,
 		dcID:       vm.DataCenterID,
 	}, nil
+}
+
+// createVM creates a new instance for the VM. A VM with a minimum root disk size gets at least that
+// size, which is only reported here so runs that find the VM already existing stay quiet.
+func (b *GCPBootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) error {
+	if vm.MinRootDiskSize > rootDiskSize {
+		logCh <- fmt.Sprintf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, rootDiskSize, vm.MinRootDiskSize)
+
+		rootDiskSize = vm.MinRootDiskSize
+	}
+
+	instance, err := b.buildInstanceSpec(vm, rootDiskSize, sshKeys)
+	if err != nil {
+		return err
+	}
+
+	return b.CreateInstanceWithFallback(b.Env.ProjectID, b.Env.Zone, instance, vm.Name, logCh)
 }
 
 // buildInstanceSpec constructs the full compute instance specification for a VM.
