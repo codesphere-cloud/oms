@@ -371,11 +371,6 @@ func (b *GCPBootstrapper) ensureJumpboxRegistryAccess(registryNode *node.Node, h
 			"logging in to " + b.Env.CodesphereRegistry + " as " + CodesphereRegistryUsername,
 			registryLoginCommand(b.Env.CodesphereRegistry, CodesphereRegistryUsername, b.Env.CodesphereRegistryPassword),
 		})
-<<<<<<< HEAD
-	} else {
-		b.stlog.Logf("Skipping Codesphere registry login on the jumpbox, set --codesphere-registry and OMS_PORTAL_API_KEY to mirror its images into the local registry")
-=======
->>>>>>> origin/main
 	}
 
 	if b.Env.RegistryUser != "" && b.Env.GitHubPAT != "" {
