@@ -666,7 +666,7 @@ var _ = Describe("GCE", func() {
 					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
 						// Testing the disk size like this instead of a matcher
 						// to avoid the test to panic in case of a mismatch in the parallel go funcs
-						func(projectID, zone string, instance *computepb.Instance) error {
+						func(_, _ string, instance *computepb.Instance) error {
 							if instance.GetDisks()[0].GetInitializeParams().GetDiskSizeGb() != 200 {
 								mu.Lock()
 								allRootDiskSizesCorrect = false
@@ -794,7 +794,7 @@ var _ = Describe("GCE", func() {
 						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, ipResp, 8)
 
 						fw.EXPECT().ReadFile(csEnv.SSHPublicKeyPath).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
-						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 							sshMetadata := ""
 
 							for _, item := range instance.GetMetadata().GetItems() {
@@ -854,7 +854,7 @@ var _ = Describe("GCE", func() {
 				var mu sync.Mutex
 
 				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
-					func(projectID, zone, name string) (*computepb.Instance, error) {
+					func(_, _, name string) (*computepb.Instance, error) {
 						mu.Lock()
 						defer mu.Unlock()
 
@@ -907,7 +907,7 @@ var _ = Describe("GCE", func() {
 
 				var mu sync.Mutex
 
-				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -933,7 +933,7 @@ var _ = Describe("GCE", func() {
 				stoppedResp := makeStoppedInstance("10.0.0.x", "1.2.3.x")
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -972,7 +972,7 @@ var _ = Describe("GCE", func() {
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
 				fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAAA...  \n"), nil)
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
