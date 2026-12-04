@@ -21,6 +21,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
@@ -424,7 +425,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			gc.EXPECT().GetAddress(projectID, "us-central1", "ssh-proxy").Return(&computepb.Address{Address: protoString("3.3.3.3")}, nil)
 
 			// UpdateInstallConfig
-			icg.EXPECT().GenerateSecrets().Return(nil)
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-config-file", "/etc/codesphere/config.yaml").Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-secret", "/etc/codesphere/secrets/prod.vault.yaml").Return(nil)
@@ -2563,7 +2564,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			csEnv.PublicGatewayIP = "1.1.1.2"
 
 			icg.EXPECT().GetVault().Return(&files.InstallVault{}).Maybe()
-			icg.EXPECT().GenerateSecrets().Return(nil).Maybe()
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil).Maybe()
 			icg.EXPECT().WriteInstallConfig(mock.Anything, mock.Anything).Return(nil).Maybe()
 			icg.EXPECT().WriteVault(mock.Anything, mock.Anything).Return(nil).Maybe()
 			nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()

@@ -524,7 +524,7 @@ func (b *GCPBootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	// vault was created (for example the auth keys required by the ArgoCD pre-step). For a
 	// secondary data center it is what regenerates the secrets dropped from the seeded vault: the
 	// sentinels stop everything except its own ingress CA and cephadm key from being touched.
-	if err := dc.ConfigManager.GenerateSecrets(); err != nil {
+	if err := dc.ConfigManager.GenerateSecrets(secrets.DefaultSSHKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
 	}
 
