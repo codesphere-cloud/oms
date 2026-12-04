@@ -361,6 +361,31 @@ var _ = Describe("Registry admission policy", func() {
 		Expect(result.Spec.InitContainers[0].Image).To(Equal("registry.example.com:5000/team/mirror/codesphere-cloud/init@sha256:abc"))
 		Expect(mutateRegistryPod(policy, result)).To(Equal(result))
 	})
+	It("rewrites Codesphere registry images to the same repository path as GHCR images", func() {
+		policy := installRegistryPolicy("registry.example.com:5000/mirror")
+		pod := &corev1.Pod{Spec: corev1.PodSpec{
+			Containers: []corev1.Container{
+				{Name: "reflector", Image: "registry.codesphere.com/codesphere-cloud/docker/emberstack/kubernetes-reflector:10.0.71"},
+				{Name: "other", Image: "registry.codesphere.com/other/server:v1"},
+			},
+			InitContainers: []corev1.Container{{Name: "init", Image: "registry.codesphere.com/codesphere-cloud/init@sha256:abc"}},
+		}}
+		result := mutateRegistryPod(policy, pod)
+		Expect(result.Spec.Containers[0].Image).To(Equal("registry.example.com:5000/mirror/codesphere-cloud/docker/emberstack/kubernetes-reflector:10.0.71"))
+		Expect(result.Spec.Containers[1]).To(Equal(pod.Spec.Containers[1]))
+		Expect(result.Spec.InitContainers[0].Image).To(Equal("registry.example.com:5000/mirror/codesphere-cloud/init@sha256:abc"))
+		Expect(mutateRegistryPod(policy, result)).To(Equal(result))
+	})
+	It("rewrites Codesphere registry images to where oms copy package stores them", func() {
+		registry := "registry.example.com/mirror"
+		policy := installRegistryPolicy(registry)
+		source := "registry.codesphere.com/codesphere-cloud/docker/flux:v2"
+		destination, err := installer.PackageImageDestination(source, registry)
+		Expect(err).NotTo(HaveOccurred())
+
+		result := mutateRegistryPod(policy, &corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: source}}}})
+		Expect(result.Spec.Containers[0].Image).To(Equal(destination))
+	})
 	It("does not rewrite an overlapping destination twice", func() {
 		registry := "ghcr.io/codesphere-cloud/mirror"
 		policy := installRegistryPolicy(registry)
@@ -478,6 +503,17 @@ var _ = Describe("Registry admission for CNPG resources", func() {
 		}}
 		result := mutateRegistryCR(policy, cluster, "clusters")
 		Expect(result.Object["spec"]).To(Equal(map[string]any{"imageName": "registry.example.com/team/codesphere-cloud/docker/postgresql:16@sha256:abc", "instances": int64(2)}))
+		Expect(mutateRegistryCR(policy, result, "clusters")).To(Equal(result))
+	})
+
+	It("rewrites CNPG images from the Codesphere registry", func() {
+		policy := installRegistryPolicy("registry.example.com")
+		cluster := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
+			"spec": map[string]any{"imageName": "registry.codesphere.com/codesphere-cloud/docker/postgresql:16"},
+		}}
+		result := mutateRegistryCR(policy, cluster, "clusters")
+		Expect(result.Object["spec"]).To(Equal(map[string]any{"imageName": "registry.example.com/codesphere-cloud/docker/postgresql:16"}))
 		Expect(mutateRegistryCR(policy, result, "clusters")).To(Equal(result))
 	})
 

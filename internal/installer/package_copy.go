@@ -159,12 +159,14 @@ func splitReference(source string) (repository, tag, digest string) {
 	return repository, tag, digest
 }
 
-// destinationRepository keeps Codesphere images at the same repository path used by
-// the admission policy. Other images retain their flattened source registry segment,
-// matching the existing BOM image layout.
+// destinationRepository keeps Codesphere images from GHCR and the Codesphere registry at
+// the same codesphere-cloud repository path used by the admission policy. Other images
+// retain their flattened source registry segment, matching the existing BOM image layout.
 func destinationRepository(repository string) string {
-	if strings.HasPrefix(repository, codesphereImagePrefix) {
-		return strings.TrimPrefix(repository, DefaultRegistryURL+"/")
+	for _, prefix := range codesphereImagePrefixes {
+		if path, found := strings.CutPrefix(repository, prefix); found {
+			return "codesphere-cloud/" + path
+		}
 	}
 
 	registry, path, found := strings.Cut(repository, "/")
