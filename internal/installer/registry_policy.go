@@ -297,6 +297,12 @@ func applyRegistryResource(ctx context.Context, client RegistryPolicyClient, obj
 	return nil
 }
 
+// celStringList encodes values as a CEL (Common Expression Language) list
+// literal of strings, for example ["a", "b"]. Kubernetes admission policies
+// define variables as CEL expressions rather than plain values, so Go data must
+// be rendered as CEL source before it can be used in the policy manifest.
+// strconv.Quote is safe here because its escape sequences are a subset of what
+// CEL string literals accept.
 func celStringList(values []string) string {
 	quoted := make([]string, len(values))
 	for i, value := range values {
