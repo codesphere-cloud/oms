@@ -892,6 +892,18 @@ func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 			},
 		})
 	}
+
+	// Flux installs the Helm releases of the vcluster-helm-integration flag. The pc-applications
+	// chart ships it disabled by default.
+	if util.InstallVersionAtLeast(b.Env.InstallVersion, bootstrap.FluxMinInstallVersion) {
+		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
+			"applications": map[string]any{
+				"flux2": map[string]any{
+					"enabled": true,
+				},
+			},
+		})
+	}
 }
 
 const clickhouseMinInstallVersion = "v1.119.0"

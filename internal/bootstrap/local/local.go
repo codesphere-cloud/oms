@@ -784,6 +784,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 	b.Env.InstallConfig.Codesphere.Preview = util.StringSliceToBoolMap(b.Env.PreviewFlags)
 	b.Env.InstallConfig.Codesphere.Features = util.StringSliceToBoolMap(b.Env.FeatureFlags)
 	configureVirtualMachineApps(b.Env.InstallConfig)
+	configureHelmIntegrationApps(b.Env.InstallConfig, b.Env.InstallVersion, b.Env.InstallLocal)
 	disablePcAppsRookCeph(b.Env.InstallConfig)
 
 	if err := b.icg.GenerateSecrets(secrets.DefaultSSHKeyType); err != nil {
@@ -825,6 +826,25 @@ func configureVirtualMachineApps(config *files.RootConfig) {
 			"kubevirt-cr":       map[string]any{"enabled": true},
 			"cdi-operator":      map[string]any{"enabled": true},
 			"cdi-cr":            map[string]any{"enabled": true},
+		},
+	})
+}
+
+// configureHelmIntegrationApps enables Flux, which installs the Helm releases of the
+// vcluster-helm-integration flag. A locally built package (installLocal) is taken to be recent
+// enough; a released version must ship a pc-applications chart that defines flux2.
+func configureHelmIntegrationApps(config *files.RootConfig, installVersion, installLocal string) {
+	if !config.Codesphere.IsEnabled("vcluster-helm-integration") {
+		return
+	}
+
+	if installLocal == "" && !util.InstallVersionAtLeast(installVersion, bootstrap.FluxMinInstallVersion) {
+		return
+	}
+
+	config.PcApps = util.DeepMergeMaps(config.PcApps, files.ChartValues{
+		"applications": map[string]any{
+			"flux2": map[string]any{"enabled": true},
 		},
 	})
 }
