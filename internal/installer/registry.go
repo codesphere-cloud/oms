@@ -14,9 +14,6 @@ import (
 // DefaultRegistryURL is the public registry base for Codesphere artifacts.
 const DefaultRegistryURL = "ghcr.io"
 
-// CodesphereRegistryURL is the Codesphere registry that Codesphere images are migrating to from GHCR.
-const CodesphereRegistryURL = "registry.codesphere.com"
-
 // NormalizeRegistry resolves the default and validates a scheme-free registry base.
 // Registry bases may include a port and repository path.
 func NormalizeRegistry(base string) (string, error) {

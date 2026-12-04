@@ -27,22 +27,6 @@ var _ = Describe("Package artifact copying", func() {
 			Expect(destination).To(Equal("registry.example.com/private-cloud/codesphere-cloud/api:1.2.3"))
 		})
 
-		It("stores Codesphere registry images at the same repository path as GHCR images", func() {
-			destination, err := installer.PackageImageDestination(
-				"registry.codesphere.com/codesphere-cloud/docker/emberstack/kubernetes-reflector:10.0.71",
-				"registry.example.com/private-cloud",
-			)
-
-			Expect(err).NotTo(HaveOccurred())
-			Expect(destination).To(Equal("registry.example.com/private-cloud/codesphere-cloud/docker/emberstack/kubernetes-reflector:10.0.71"))
-		})
-
-		It("keeps other Codesphere registry namespaces in the existing BOM layout", func() {
-			destination, err := installer.PackageImageDestination("registry.codesphere.com/other/api:v1", "registry.example.com")
-			Expect(err).NotTo(HaveOccurred())
-			Expect(destination).To(Equal("registry.example.com/registry_codesphere_com/other/api:v1"))
-		})
-
 		It("keeps the source registry of other images in its own path segment", func() {
 			destination, err := installer.PackageImageDestination(
 				"quay.io/ceph/ceph:v18.2",

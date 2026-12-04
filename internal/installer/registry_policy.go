@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	admissionv1 "k8s.io/api/admissionregistration/v1"
@@ -33,15 +32,9 @@ const (
 	registryPolicyKind         = "MutatingAdmissionPolicy"
 	registryPolicyBindingKind  = "MutatingAdmissionPolicyBinding"
 	codesphereImagePrefix      = DefaultRegistryURL + "/codesphere-cloud/"
-	codesphereRegistryPrefix   = CodesphereRegistryURL + "/codesphere-cloud/"
 	registryPolicyReadyTimeout = 30 * time.Second
 	registryPolicyPollInterval = time.Second
 )
-
-// codesphereImagePrefixes are the source repositories of Codesphere images. Images are
-// migrating from GHCR to the Codesphere registry, so both are mirrored below
-// <registry>/codesphere-cloud/ and rewritten by the admission policy.
-var codesphereImagePrefixes = []string{codesphereImagePrefix, codesphereRegistryPrefix}
 
 // RegistryPolicyClient is the Kubernetes API surface needed to apply and remove admission resources.
 //
@@ -103,7 +96,7 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 			FailurePolicy:      &failurePolicy,
 			ReinvocationPolicy: admissionv1.IfNeededReinvocationPolicy,
 			Variables: []admissionv1.Variable{
-				{Name: "oldRegistries", Expression: celStringList(codesphereImagePrefixes)},
+				{Name: "oldRegistry", Expression: strconv.Quote(codesphereImagePrefix)},
 				{Name: "newRegistry", Expression: strconv.Quote(registry + "/codesphere-cloud/")},
 			},
 			Mutations: []admissionv1.Mutation{{
@@ -297,53 +290,25 @@ func applyRegistryResource(ctx context.Context, client RegistryPolicyClient, obj
 	return nil
 }
 
-// celStringList encodes values as a CEL (Common Expression Language) list
-// literal of strings, for example ["a", "b"]. Kubernetes admission policies
-// define variables as CEL expressions rather than plain values, so Go data must
-// be rendered as CEL source before it can be used in the policy manifest.
-// strconv.Quote is safe here because its escape sequences are a subset of what
-// CEL string literals accept.
-func celStringList(values []string) string {
-	quoted := make([]string, len(values))
-	for i, value := range values {
-		quoted[i] = strconv.Quote(value)
-	}
-
-	return "[" + strings.Join(quoted, ", ") + "]"
-}
-
-// registryImageRewrite returns CEL that rewrites the image expression from the
-// matching Codesphere source repository to the configured registry.
-func registryImageRewrite(image string) string {
-	return fmt.Sprintf(`variables.newRegistry + %[1]s.substring(size(
-			variables.oldRegistries.filter(p, %[1]s.startsWith(p))[0]))`, image)
-}
-
-// registryImageMatch returns CEL that selects images from a Codesphere source
-// repository that are not already below the configured registry.
-func registryImageMatch(image string) string {
-	return fmt.Sprintf(`variables.oldRegistries.exists(p, %[1]s.startsWith(p)) &&
-			!%[1]s.startsWith(variables.newRegistry)`, image)
-}
-
 func registryImagePatches(field string) string {
-	image := fmt.Sprintf("object.spec.%s[i].image", field)
-
 	return fmt.Sprintf(`object.spec.%[1]s
 		.map(c, object.spec.%[1]s.indexOf(c))
-		.filter(i, %[2]s)
+		.filter(i, object.spec.%[1]s[i].image.startsWith(variables.oldRegistry) &&
+			!object.spec.%[1]s[i].image.startsWith(variables.newRegistry))
 		.map(i, JSONPatch{
 			op: "replace",
 			path: "/spec/%[1]s/" + string(i) + "/image",
-			value: %[3]s
-		})`, field, registryImageMatch(image), registryImageRewrite(image))
+			value: variables.newRegistry + object.spec.%[1]s[i].image.substring(size(variables.oldRegistry))
+		})`, field)
 }
 
 // Only explicit imageName references are changed. ImageCatalog-based selection needs
 // its own catalog policy if it is introduced in the installer.
-var registryClusterImagePatch = `
-	(has(object.spec.imageName) && ` + registryImageMatch("object.spec.imageName") + `) ?
+const registryClusterImagePatch = `
+	(has(object.spec.imageName) &&
+	 object.spec.imageName.startsWith(variables.oldRegistry) &&
+	 !object.spec.imageName.startsWith(variables.newRegistry)) ?
 	[JSONPatch{
 		op: "replace", path: "/spec/imageName",
-		value: ` + registryImageRewrite("object.spec.imageName") + `
+		value: variables.newRegistry + object.spec.imageName.substring(size(variables.oldRegistry))
 	}] : []`
