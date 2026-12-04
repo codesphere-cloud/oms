@@ -14,6 +14,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -47,6 +48,7 @@ type InitInstallConfigOpts struct {
 	WithComments   bool
 	Interactive    bool
 	GenerateKeys   bool
+	SSHKeyType     string
 	SecretsBaseDir string
 
 	DatacenterID          int
@@ -235,6 +237,8 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	c.cmd.Flags().BoolVar(&c.Opts.WithComments, "with-comments", false, "Add helpful comments to the generated YAML files")
 	c.cmd.Flags().BoolVar(&c.Opts.Interactive, "interactive", true, "Enable interactive prompting (version and hash flags provide prompt defaults)")
 	c.cmd.Flags().BoolVar(&c.Opts.GenerateKeys, "generate-keys", true, "Generate SSH keys and certificates")
+	c.cmd.Flags().StringVar(&c.Opts.SSHKeyType, "ssh-key-type", string(secrets.DefaultSSHKeyType),
+		fmt.Sprintf("Type of the generated SSH keys (%s for ECDSA P-384, %s for RSA-4096)", secrets.SSHKeyTypeECDSA, secrets.SSHKeyTypeRSA))
 	c.cmd.Flags().StringVar(&c.Opts.SecretsBaseDir, "secrets-dir", "/root/secrets", "Secrets base directory")
 
 	// Datacenter
@@ -317,12 +321,17 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		return fmt.Errorf("--codesphere-hash requires --codesphere-version")
 	}
 
+	sshKeyType, err := secrets.ParseSSHKeyType(c.Opts.SSHKeyType)
+	if err != nil {
+		return fmt.Errorf("invalid --ssh-key-type: %w", err)
+	}
+
 	if c.Opts.ValidateOnly {
 		return c.validateOnly(icg)
 	}
 
 	// Generate new configuration from either Opts or interactively
-	err := icg.ApplyProfile(c.Opts.Profile)
+	err = icg.ApplyProfile(c.Opts.Profile)
 	if err != nil {
 		return fmt.Errorf("failed to apply profile: %w", err)
 	}
@@ -365,7 +374,7 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 
 	warnIfPublicIPUnreachable(icg.GetInstallConfig())
 
-	if err := icg.GenerateSecrets(); err != nil {
+	if err := icg.GenerateSecrets(sshKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
 	}
 
