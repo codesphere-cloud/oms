@@ -78,11 +78,15 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		})
 	})
 
+	It("passes the public-gateway values and leaves its enablement to the pc-applications default", func() {
+		Expect(application("public-gateway")).To(HaveKey("valuesObject"))
+		Expect(application("public-gateway")).NotTo(HaveKey("enabled"))
+	})
+
 	It("derives the same chart values when cluster setup and managed service backends are skipped", func() {
 		values := pcAppsValues()
 		config.Operations = &files.OperationsConfig{Skip: []string{installer.SetUpClusterStep, installer.MsBackendsStep}}
 
 		Expect(pcAppsValues()).To(Equal(values))
-		Expect(application("public-gateway")).To(HaveKeyWithValue("enabled", true))
 	})
 })
