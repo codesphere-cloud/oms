@@ -377,6 +377,37 @@ jobs:
             --openbao-uri="$OPENBAO_URI" \
             --openbao-password="$OPENBAO_PASSWORD"
 
+      # TEMPORARY (do not merge): checks whether the registry PAT, which the bootstrap also uses
+      # for the GitHub team SSH key lookup, can see the members of the team. Prints only scopes,
+      # the token's user and counts, never the token.
+      - name: Debug PAT team access
+        continue-on-error: true
+        env:
+          PAT: ${{ secrets.PC_INSTALLER_TEST_GCP_REGISTRY_PAT }}
+          GITHUB_TEAM_ORG: ${{ inputs.github-team-org }}
+          GITHUB_TEAM_SLUG: ${{ inputs.github-team-slug }}
+        run: |
+          set -uo pipefail
+          echo "Response headers on scopes and SSO (x-oauth-scopes exists for classic PATs only):"
+          curl -sS -o /dev/null -D - -H "Authorization: token $PAT" https://api.github.com/user \
+            | grep -iE '^(x-oauth-scopes|x-accepted-oauth-scopes|x-github-sso|github-authentication-token-expiration):' \
+            || echo "  none (fine-grained token?)"
+          echo "Token user: $(curl -sS -H "Authorization: token $PAT" https://api.github.com/user | jq -r '.login // .message')"
+          echo "Org membership of the token user:"
+          curl -sS -H "Authorization: token $PAT" "https://api.github.com/user/memberships/orgs/$GITHUB_TEAM_ORG" \
+            | jq '{state, role, message}'
+          echo "Team $GITHUB_TEAM_ORG/$GITHUB_TEAM_SLUG through GraphQL, like OMS queries it:"
+          query=$(jq -n --arg org "$GITHUB_TEAM_ORG" --arg team "$GITHUB_TEAM_SLUG" \
+            '{query: "query($org: String!, $team: String!) { organization(login: $org) { team(slug: $team) { slug privacy members(first: 100) { totalCount nodes { publicKeys { totalCount } } } } } }",
+              variables: {org: $org, team: $team}}')
+          curl -sS -H "Authorization: bearer $PAT" -H "Content-Type: application/json" \
+            https://api.github.com/graphql -d "$query" \
+            | jq '{organization_visible: (.data.organization != null),
+                   team: (.data.organization.team | if . == null then null else
+                     {slug, privacy, members: .members.totalCount,
+                      members_with_keys: ([.members.nodes[] | select(.publicKeys.totalCount > 0)] | length)} end),
+                   errors: [.errors[]?.message]}'
+
       - name: Bootstrap GCP
         id: bootstrap
         shell: bash
