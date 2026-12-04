@@ -52,6 +52,10 @@ func (c *InstallCodesphereDepenciesCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
+	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
+		return err
+	}
+
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}
@@ -191,10 +195,6 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 		registryPassword := ""
 		if secret := installVault.GetSecret(files.SecretRegistryPassword); secret != nil && secret.Fields != nil {
 			registryPassword = secret.Fields.Password
-		}
-
-		if registryPassword == "" {
-			return fmt.Errorf("registry password not found in vault (secret %q)", files.SecretRegistryPassword)
 		}
 		// A mirrored registry has a user of its own, so ArgoCD is given the same credentials the
 		// rest of the installation pulls with instead of the GHCR default.
