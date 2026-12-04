@@ -832,7 +832,7 @@ var _ = Describe("ConfigManager", func() {
 				err := configManager.ApplyProfile("prod")
 				Expect(err).ToNot(HaveOccurred())
 
-				err = configManager.GenerateSecrets()
+				err = configManager.GenerateSecrets(secrets.DefaultSSHKeyType)
 				Expect(err).ToNot(HaveOccurred())
 
 				errors := configManager.ValidateVault()
@@ -847,7 +847,7 @@ var _ = Describe("ConfigManager", func() {
 				err := configManager.ApplyProfile("prod")
 				Expect(err).ToNot(HaveOccurred())
 
-				err = configManager.GenerateSecrets()
+				err = configManager.GenerateSecrets(secrets.DefaultSSHKeyType)
 				Expect(err).ToNot(HaveOccurred())
 
 				// First write via WriteVault
@@ -888,7 +888,7 @@ var _ = Describe("ConfigManager", func() {
 				err := configManager.ApplyProfile("prod")
 				Expect(err).ToNot(HaveOccurred())
 
-				err = configManager.GenerateSecrets()
+				err = configManager.GenerateSecrets(secrets.DefaultSSHKeyType)
 				Expect(err).ToNot(HaveOccurred())
 
 				// Verify cert/key pair matches after initial generation

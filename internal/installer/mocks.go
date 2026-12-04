@@ -7,6 +7,7 @@ package installer
 import (
 	"context"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/util"
 	mock "github.com/stretchr/testify/mock"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -283,16 +284,16 @@ func (_c *MockInstallConfigManager_FetchFromAnsibleInventory_Call) RunAndReturn(
 }
 
 // GenerateSecrets provides a mock function for the type MockInstallConfigManager
-func (_mock *MockInstallConfigManager) GenerateSecrets() error {
-	ret := _mock.Called()
+func (_mock *MockInstallConfigManager) GenerateSecrets(sshKeyType secrets.SSHKeyType) error {
+	ret := _mock.Called(sshKeyType)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GenerateSecrets")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func() error); ok {
-		r0 = returnFunc()
+	if returnFunc, ok := ret.Get(0).(func(secrets.SSHKeyType) error); ok {
+		r0 = returnFunc(sshKeyType)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -305,13 +306,20 @@ type MockInstallConfigManager_GenerateSecrets_Call struct {
 }
 
 // GenerateSecrets is a helper method to define mock.On call
-func (_e *MockInstallConfigManager_Expecter) GenerateSecrets() *MockInstallConfigManager_GenerateSecrets_Call {
-	return &MockInstallConfigManager_GenerateSecrets_Call{Call: _e.mock.On("GenerateSecrets")}
+//   - sshKeyType secrets.SSHKeyType
+func (_e *MockInstallConfigManager_Expecter) GenerateSecrets(sshKeyType any) *MockInstallConfigManager_GenerateSecrets_Call {
+	return &MockInstallConfigManager_GenerateSecrets_Call{Call: _e.mock.On("GenerateSecrets", sshKeyType)}
 }
 
-func (_c *MockInstallConfigManager_GenerateSecrets_Call) Run(run func()) *MockInstallConfigManager_GenerateSecrets_Call {
+func (_c *MockInstallConfigManager_GenerateSecrets_Call) Run(run func(sshKeyType secrets.SSHKeyType)) *MockInstallConfigManager_GenerateSecrets_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run()
+		var arg0 secrets.SSHKeyType
+		if args[0] != nil {
+			arg0 = args[0].(secrets.SSHKeyType)
+		}
+		run(
+			arg0,
+		)
 	})
 	return _c
 }
@@ -321,7 +329,7 @@ func (_c *MockInstallConfigManager_GenerateSecrets_Call) Return(err error) *Mock
 	return _c
 }
 
-func (_c *MockInstallConfigManager_GenerateSecrets_Call) RunAndReturn(run func() error) *MockInstallConfigManager_GenerateSecrets_Call {
+func (_c *MockInstallConfigManager_GenerateSecrets_Call) RunAndReturn(run func(sshKeyType secrets.SSHKeyType) error) *MockInstallConfigManager_GenerateSecrets_Call {
 	_c.Call.Return(run)
 	return _c
 }
