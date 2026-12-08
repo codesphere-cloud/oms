@@ -1127,9 +1127,9 @@ License URL: https://github.com/pmezard/go-difflib/blob/5d4384ee4fb2/LICENSE
  
 ----------
 Module: github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring
-Version: v0.92.0
+Version: v0.95.2
 License: Apache-2.0
-License URL: https://github.com/prometheus-operator/prometheus-operator/blob/pkg/apis/monitoring/v0.92.0/pkg/apis/monitoring/LICENSE
+License URL: https://github.com/prometheus-operator/prometheus-operator/blob/pkg/apis/monitoring/v0.95.2/pkg/apis/monitoring/LICENSE
  
 ----------
 Module: github.com/prometheus/client_golang/internal/github.com/golang/gddo/httputil
@@ -1181,9 +1181,9 @@ License URL: https://github.com/robfig/cron/blob/bc59245fe10e/LICENSE
  
 ----------
 Module: github.com/rook/rook/pkg/apis/ceph.rook.io
-Version: v0.0.0-20261127121450-99836e578bd8
+Version: v0.0.0-20261204222033-32b340d9a8b2
 License: Apache-2.0
-License URL: https://github.com/rook/rook/blob/99836e578bd8/pkg/apis/LICENSE
+License URL: https://github.com/rook/rook/blob/32b340d9a8b2/pkg/apis/LICENSE
  
 ----------
 Module: github.com/rubenv/sql-migrate
@@ -1751,9 +1751,9 @@ License URL: https://github.com/oras-project/oras-go/blob/v2.6.2/LICENSE
  
 ----------
 Module: sigs.k8s.io/controller-runtime
-Version: v0.24.1
+Version: v0.25.2
 License: Apache-2.0
-License URL: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.24.1/LICENSE
+License URL: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/LICENSE
  
 ----------
 Module: sigs.k8s.io/gateway-api/apis/v1
