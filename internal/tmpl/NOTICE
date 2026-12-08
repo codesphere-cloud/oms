@@ -299,9 +299,9 @@ License URL: https://github.com/cloudnative-pg/machinery/blob/v0.5.0/LICENSE
  
 ----------
 Module: github.com/codesphere-cloud/cs-go
-Version: v1.79.0
+Version: v1.80.0
 License: Apache-2.0
-License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.79.0/LICENSE
+License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.80.0/LICENSE
    
 ----------
 Module: github.com/codesphere-cloud/oms/internal/tmpl
@@ -485,9 +485,9 @@ License URL: https://github.com/go-git/go-billy/blob/v5.9.2/LICENSE
  
 ----------
 Module: github.com/go-git/go-git/v5
-Version: v5.19.3
+Version: v5.19.4
 License: Apache-2.0
-License URL: https://github.com/go-git/go-git/blob/v5.19.3/LICENSE
+License URL: https://github.com/go-git/go-git/blob/v5.19.4/LICENSE
  
 ----------
 Module: github.com/go-gorp/gorp/v3
@@ -1097,9 +1097,9 @@ License URL: https://github.com/peterbourgon/diskv/blob/v2.0.1/LICENSE
  
 ----------
 Module: github.com/pjbgf/sha1cd
-Version: v0.7.0
+Version: v0.8.0
 License: Apache-2.0
-License URL: https://github.com/pjbgf/sha1cd/blob/v0.7.0/LICENSE
+License URL: https://github.com/pjbgf/sha1cd/blob/v0.8.0/LICENSE
  
 ----------
 Module: github.com/pkg/browser
