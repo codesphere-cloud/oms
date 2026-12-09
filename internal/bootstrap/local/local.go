@@ -15,6 +15,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/bootstrap"
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
@@ -223,23 +224,6 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 		if err != nil {
 			return fmt.Errorf("failed to install Rook and deploy test Ceph cluster: %w", err)
 		}
-	}
-
-	err = b.stlog.Step("Install CloudNativePG and PostgreSQL", func() error {
-		err := b.stlog.Substep("Install CloudNativePG operator", b.InstallCloudNativePGHelmChart)
-		if err != nil {
-			return err
-		}
-
-		err = b.stlog.Substep("Deploy PostgreSQL database", b.DeployPostgresDatabase)
-		if err != nil {
-			return err
-		}
-
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("failed to install CloudNativePG and deploy PostgreSQL database: %w", err)
 	}
 
 	err = b.stlog.Step("Update install config", b.UpdateInstallConfig)
@@ -653,19 +637,42 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 	return nil
 }
 
-// setLocalClusterComponents keeps the PC installer away from the components bootstrap-local
-// brings itself: the Rook cluster and the CNPG operator from InstallCloudNativePGHelmChart.
-func setLocalClusterComponents(config *files.RootConfig) {
+func (b *LocalBootstrapper) configureLocalClusterComponents() error {
+	legacyOperator, err := b.helmClient.FindRelease(codesphereNamespace, legacyCNPGReleaseName)
+	if err != nil {
+		return fmt.Errorf("checking for the legacy local CloudNativePG release: %w", err)
+	}
+
+	config := b.Env.InstallConfig
 	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{
 		Enabled: false,
 	}
-	config.Cluster.PgOperator = &files.PgOperatorConfig{
-		Enabled:           false,
-		ManagedExternally: true,
+
+	if config.Cluster.PgOperator == nil {
+		config.Cluster.PgOperator = &files.PgOperatorConfig{}
 	}
+
+	operator := config.Cluster.PgOperator
+	// Older bootstraps already own the shared CNPG CRDs through a Helm release
+	// in codesphere. Keep that operator on reruns to avoid competing releases.
+	operator.Enabled = legacyOperator == nil
+	operator.ManagedExternally = legacyOperator != nil
+	operator.Override = util.DeepMergeMaps(files.ChartValues{
+		"cloudnative-pg": map[string]any{
+			"imagePullSecrets":  []any{map[string]any{"name": pcapps.RegistryPullSecretName}},
+			"priorityClassName": "",
+			"monitoring":        map[string]any{"podMonitorEnabled": false},
+			"resources": map[string]any{
+				"requests": map[string]any{"cpu": "0", "memory": "0"},
+			},
+		},
+	}, operator.Override)
+
+	return nil
 }
 
-func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
+// UpdateInstallConfig writes the config and vault needed by the dependency installer.
+func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	b.Env.InstallConfig.Secrets.BaseDir = filepath.Join(b.Env.InstallDir, "secrets")
 	if err := os.MkdirAll(b.Env.InstallConfig.Secrets.BaseDir, 0700); err != nil {
 		return fmt.Errorf("failed to create secrets base directory: %w", err)
@@ -678,27 +685,10 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 	b.Env.InstallConfig.Postgres.Mode = "external"
 	b.Env.InstallConfig.Postgres.Database = cnpgDatabaseName
 
-	b.Env.InstallConfig.Postgres.CACertPem, err = b.ReadPostgresCA()
-	if err != nil {
-		return fmt.Errorf("failed to read PostgreSQL CA: %w", err)
-	}
-
 	b.Env.InstallConfig.Postgres.ServerAddress = "masterdata-rw.codesphere.svc.cluster.local"
-	b.Env.InstallConfig.Postgres.Port = 5432
+	b.Env.InstallConfig.Postgres.Port = files.PostgresPort
 	b.Env.InstallConfig.Postgres.Primary = nil
 	b.Env.InstallConfig.Postgres.Replica = nil
-
-	pgPassword, err := b.ReadPostgresSuperuserPassword()
-	if err != nil {
-		return fmt.Errorf("failed to read PostgreSQL superuser password: %w", err)
-	}
-
-	b.Env.Vault.SetSecret(files.SecretEntry{
-		Name: "postgresPassword",
-		Fields: &files.SecretFields{
-			Password: pgPassword,
-		},
-	})
 
 	// Store the active kubeconfig in the vault so that install-components.js
 	// can retrieve it via SecretManagerSops when deploying Helm charts.
@@ -715,7 +705,9 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 		},
 	})
 
-	setLocalClusterComponents(b.Env.InstallConfig)
+	if err := b.configureLocalClusterComponents(); err != nil {
+		return err
+	}
 
 	b.Env.InstallConfig.Cluster.RgwLoadBalancer = &files.RgwLoadBalancerConfig{
 		Enabled: new(b.Env.StorageEngine != StorageEngineLocal),
@@ -790,6 +782,10 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 		return fmt.Errorf("failed to generate secrets: %w", err)
 	}
 
+	return b.writeInstallInputs()
+}
+
+func (b *LocalBootstrapper) writeInstallInputs() error {
 	if err := b.icg.WriteInstallConfig(b.Env.InstallConfigPath, true); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}

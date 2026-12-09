@@ -7,16 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"time"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
-	"golang.org/x/mod/semver"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
@@ -25,7 +23,7 @@ import (
 )
 
 const (
-	cnpgReleaseName         = "cnpg"
+	legacyCNPGReleaseName   = "cnpg"
 	cnpgDatabaseClusterName = "masterdata"
 	cnpgDatabaseName        = "masterdata"
 	cnpgDatabaseVersion     = "15.14"
@@ -33,127 +31,24 @@ const (
 	cnpgReadyTimeout        = 15 * time.Minute
 	cnpgReadyPollInterval   = 5 * time.Second
 	cnpgSecretPasswordKey   = "password"
-	cnpgBOMComponent        = "postgres-operator"
-	cnpgPullSecretName      = "cnpg-regcred"
-	cnpgExternalSecretSince = "v1.37.0"
-	cnpgVaultStore          = "kubernetes-in-cluster"
-	externalSecretsAPI      = "external-secrets.io/v1"
-	externalSecretsTimeout  = 5 * time.Minute
 )
 
-func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
-	return b.reconcileCloudNativePGHelmChart(false)
-}
-
-func (b *LocalBootstrapper) reconcileCloudNativePGHelmChart(enableVaultSync bool) error {
-	if b.installerBOM == nil {
-		return fmt.Errorf("installer BOM is not prepared")
-	}
-
-	chart, ok := b.installerBOM.GetChart(cnpgBOMComponent)
-	if !ok {
-		return fmt.Errorf("CloudNativePG chart is missing from BOM component %q", cnpgBOMComponent)
-	}
-
-	supportsVaultSync := semver.Compare("v"+chart.Tag(), cnpgExternalSecretSince) >= 0
-	if enableVaultSync && !supportsVaultSync {
-		return nil
-	}
-
-	repoURL, err := b.Env.chartsRegistryURL()
+func (b *LocalBootstrapper) recordPostgresCredentials() error {
+	caCert, err := b.ReadPostgresCA()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to read PostgreSQL CA: %w", err)
 	}
 
-	registryValues, err := b.cnpgRegistryValues(supportsVaultSync, enableVaultSync)
+	password, err := b.ReadPostgresSuperuserPassword()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to read PostgreSQL superuser password: %w", err)
 	}
 
-	// The BOM component is Codesphere's wrapper chart around the upstream
-	// cloudnative-pg chart. Its tag is the wrapper's own version, so it must be
-	// installed using the chart name and version from the BOM.
-	if err := b.installPrerequisiteChart(prerequisiteChartConfig{
-		Name: cnpgReleaseName, Chart: path.Base(chart.Name()), RepoURL: repoURL,
-		TargetRevision: chart.Tag(), Namespace: codesphereNamespace,
-		Values: map[string]interface{}{
-			"registryExternalSecret": registryValues,
-			// Values for the upstream chart are nested below its dependency name.
-			"cloudnative-pg": map[string]interface{}{
-				"imagePullSecrets": []map[string]string{{"name": cnpgPullSecretName}},
-				// Reset the wrapper's production defaults that don't exist on a local cluster.
-				"priorityClassName": "",
-				"monitoring": map[string]interface{}{
-					"podMonitorEnabled": false,
-				},
-				"config": map[string]interface{}{
-					"clusterWide": true,
-					"data": map[string]interface{}{
-						"INHERITED_LABELS": "teamId",
-					},
-				},
-				"resources": map[string]interface{}{
-					"requests": map[string]interface{}{
-						"cpu":    "0",
-						"memory": "0",
-					},
-				},
-			},
-		},
-	}); err != nil {
-		return err
-	}
-
-	if enableVaultSync {
-		if err := b.helmClient.WaitForResources(b.ctx, externalSecretsAPI, "ExternalSecret", []string{cnpgPullSecretName}, externalSecretsTimeout); err != nil {
-			return fmt.Errorf("waiting for the CloudNativePG registry ExternalSecret: %w", err)
-		}
-	}
-
-	return nil
-}
-
-func (b *LocalBootstrapper) cnpgRegistryValues(supportsVaultSync, enableVaultSync bool) (map[string]any, error) {
-	if enableVaultSync {
-		if err := b.waitForCNPGVaultStore(); err != nil {
-			return nil, err
-		}
-
-		return b.Env.cnpgRegistryExternalSecretValues()
-	}
-
-	// On a rerun, keep the ExternalSecret in the release and leave refreshes to ESO.
-	if supportsVaultSync {
-		externalSecret := &unstructured.Unstructured{}
-		externalSecret.SetAPIVersion(externalSecretsAPI)
-		externalSecret.SetKind("ExternalSecret")
-
-		err := b.kubeClient.Get(b.ctx, client.ObjectKey{Namespace: codesphereNamespace, Name: cnpgPullSecretName}, externalSecret)
-		if err == nil {
-			return b.Env.cnpgRegistryExternalSecretValues()
-		}
-
-		if !apimeta.IsNoMatchError(err) && !apierrors.IsNotFound(err) {
-			return nil, fmt.Errorf("checking CloudNativePG ExternalSecret: %w", err)
-		}
-	}
-
-	if err := b.ensureCNPGPullSecret(); err != nil {
-		return nil, err
-	}
-
-	return map[string]any{"enabled": false}, nil
-}
-
-func (b *LocalBootstrapper) waitForCNPGVaultStore() error {
-	crds := []string{"clustersecretstores.external-secrets.io", "externalsecrets.external-secrets.io"}
-	if err := b.helmClient.WaitForResources(b.ctx, "apiextensions.k8s.io/v1", "CustomResourceDefinition", crds, externalSecretsTimeout); err != nil {
-		return fmt.Errorf("waiting for External Secrets CRDs: %w", err)
-	}
-
-	if err := b.helmClient.WaitForResources(b.ctx, externalSecretsAPI, "ClusterSecretStore", []string{cnpgVaultStore}, externalSecretsTimeout); err != nil {
-		return fmt.Errorf("waiting for the CloudNativePG vault store: %w", err)
-	}
+	b.Env.InstallConfig.Postgres.CACertPem = caCert
+	b.Env.Vault.SetSecret(files.SecretEntry{
+		Name:   files.SecretPostgresPassword,
+		Fields: &files.SecretFields{Password: password},
+	})
 
 	return nil
 }
