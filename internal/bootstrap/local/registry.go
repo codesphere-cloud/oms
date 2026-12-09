@@ -8,13 +8,11 @@ import (
 	"fmt"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/google/go-containerregistry/pkg/authn"
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 // DefaultRegistryURL is the registry base used by local bootstrap.
@@ -43,20 +41,8 @@ func (e *CodesphereEnvironment) chartsRegistryURL() (string, error) {
 	return chartsRegistry, nil
 }
 
-// Prerequisite charts need docker-regcred before cluster-config is installed.
-// Only create it if absent so cluster-config can reconcile and rotate it.
-func (b *LocalBootstrapper) ensureRegistryPullSecret() error {
-	key := client.ObjectKey{Namespace: codesphereNamespace, Name: pcapps.RegistryPullSecretName}
-
-	err := b.kubeClient.Get(b.ctx, key, &corev1.Secret{})
-	if err == nil {
-		return nil
-	}
-
-	if !apierrors.IsNotFound(err) {
-		return fmt.Errorf("looking up pull secret %s: %w", key, err)
-	}
-
+// CloudNativePG starts before cluster-config provisions its shared pull secret.
+func (b *LocalBootstrapper) ensureCNPGPullSecret() error {
 	auths, err := b.Env.registryPullAuths()
 	if err != nil {
 		return err
@@ -67,23 +53,16 @@ func (b *LocalBootstrapper) ensureRegistryPullSecret() error {
 		return fmt.Errorf("encoding registry pull credentials: %w", err)
 	}
 
-	// Match the Helm ownership checks for the legacy cluster-config Secret.
-	// Leave owner references empty so External Secrets can adopt it as well.
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      key.Name,
-			Namespace: key.Namespace,
-			Labels:    map[string]string{"app.kubernetes.io/managed-by": "Helm"},
-			Annotations: map[string]string{
-				"meta.helm.sh/release-name":      "cluster-config",
-				"meta.helm.sh/release-namespace": key.Namespace,
-			},
-		},
-		Type: corev1.SecretTypeDockerConfigJson,
-		Data: map[string][]byte{corev1.DockerConfigJsonKey: data},
+		ObjectMeta: metav1.ObjectMeta{Name: cnpgPullSecretName, Namespace: codesphereNamespace},
 	}
-	if err := b.kubeClient.Create(b.ctx, secret); err != nil && !apierrors.IsAlreadyExists(err) {
-		return fmt.Errorf("creating pull secret %s: %w", key, err)
+	if _, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, secret, func() error {
+		secret.Type = corev1.SecretTypeDockerConfigJson
+		secret.Data = map[string][]byte{corev1.DockerConfigJsonKey: data}
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("reconciling CloudNativePG pull secret: %w", err)
 	}
 
 	return nil

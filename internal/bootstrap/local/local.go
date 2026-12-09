@@ -157,11 +157,6 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 		return fmt.Errorf("failed to ensure namespaces: %w", err)
 	}
 
-	err = b.stlog.Step("Ensure registry pull secret", b.ensureRegistryPullSecret)
-	if err != nil {
-		return fmt.Errorf("failed to ensure registry pull secret: %w", err)
-	}
-
 	if b.Env.StorageEngine == StorageEngineLocal {
 		err = b.stlog.Step("Install local CSI provisioner", b.InstallLocalCSIProvisioner)
 		if err != nil {

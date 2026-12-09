@@ -32,6 +32,7 @@ const (
 	cnpgReadyPollInterval   = 5 * time.Second
 	cnpgSecretPasswordKey   = "password"
 	cnpgBOMComponent        = "postgres-operator"
+	cnpgPullSecretName      = "cnpg-regcred"
 )
 
 func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
@@ -49,6 +50,10 @@ func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
 		return err
 	}
 
+	if err := b.ensureCNPGPullSecret(); err != nil {
+		return err
+	}
+
 	// The BOM component is Codesphere's wrapper chart around the upstream
 	// cloudnative-pg chart. Its tag is the wrapper's own version, so it must be
 	// installed using the chart name and version from the BOM.
@@ -58,6 +63,7 @@ func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
 		Values: map[string]interface{}{
 			// Values for the upstream chart are nested below its dependency name.
 			"cloudnative-pg": map[string]interface{}{
+				"imagePullSecrets": []map[string]string{{"name": cnpgPullSecretName}},
 				// Reset the wrapper's production defaults that don't exist on a local cluster.
 				"priorityClassName": "",
 				"monitoring": map[string]interface{}{

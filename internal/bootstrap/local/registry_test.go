@@ -13,20 +13,21 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
-var _ = Describe("Local bootstrap registry pull secret", func() {
+var _ = Describe("CloudNativePG registry pull secret", func() {
 	var (
 		b   *LocalBootstrapper
 		key client.ObjectKey
 	)
 
 	BeforeEach(func() {
-		key = client.ObjectKey{Namespace: "codesphere", Name: "docker-regcred"}
+		key = client.ObjectKey{Namespace: "codesphere", Name: "cnpg-regcred"}
 		scheme := runtime.NewScheme()
 		Expect(corev1.AddToScheme(scheme)).To(Succeed())
 		kube := fake.NewClientBuilder().WithScheme(scheme).Build()
@@ -37,7 +38,7 @@ var _ = Describe("Local bootstrap registry pull secret", func() {
 		}}
 	})
 
-	It("creates an adoptable Secret with primary and additional registry credentials on a fresh cluster", func() {
+	It("creates a dedicated Secret with primary and additional registry credentials on a fresh cluster", func() {
 		const registryName = "codesphere"
 
 		b.Env.InstallConfig.AdditionalRegistries = []files.AdditionalRegistryConfig{
@@ -49,17 +50,14 @@ var _ = Describe("Local bootstrap registry pull secret", func() {
 		b.Env.Vault.SetSecret(files.SecretEntry{
 			Name: files.AdditionalRegistryPasswordSecret(registryName), Fields: &files.SecretFields{Password: "portal-key"},
 		})
-		Expect(b.ensureRegistryPullSecret()).To(Succeed())
+		Expect(b.ensureCNPGPullSecret()).To(Succeed())
 
 		var secret corev1.Secret
 		Expect(b.kubeClient.Get(b.ctx, key, &secret)).To(Succeed())
 		Expect(secret.Type).To(Equal(corev1.SecretTypeDockerConfigJson))
-		Expect(secret.OwnerReferences).To(BeEmpty())
-		Expect(secret.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "Helm"))
-		Expect(secret.Annotations).To(Equal(map[string]string{
-			"meta.helm.sh/release-name":      "cluster-config",
-			"meta.helm.sh/release-namespace": "codesphere",
-		}))
+
+		sharedKey := client.ObjectKey{Name: "docker-regcred", Namespace: key.Namespace}
+		Expect(apierrors.IsNotFound(b.kubeClient.Get(b.ctx, sharedKey, &corev1.Secret{}))).To(BeTrue())
 
 		var config struct {
 			Auths map[string]struct{ Auth string }
@@ -72,12 +70,13 @@ var _ = Describe("Local bootstrap registry pull secret", func() {
 	})
 
 	It("leaves credentials owned by cluster-config unchanged on a bootstrap retry", func() {
+		sharedKey := client.ObjectKey{Name: "docker-regcred", Namespace: key.Namespace}
 		secret := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
-				Name: key.Name, Namespace: key.Namespace,
+				Name: sharedKey.Name, Namespace: sharedKey.Namespace,
 				OwnerReferences: []metav1.OwnerReference{{
 					APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret",
-					Name: key.Name, UID: "external-secret-id", Controller: new(true),
+					Name: sharedKey.Name, UID: "external-secret-id", Controller: new(true),
 				}},
 			},
 			Type: corev1.SecretTypeDockerConfigJson,
@@ -85,11 +84,27 @@ var _ = Describe("Local bootstrap registry pull secret", func() {
 		}
 		Expect(b.kubeClient.Create(b.ctx, secret)).To(Succeed())
 
-		Expect(b.ensureRegistryPullSecret()).To(Succeed())
+		Expect(b.ensureCNPGPullSecret()).To(Succeed())
 
 		var retained corev1.Secret
-		Expect(b.kubeClient.Get(b.ctx, key, &retained)).To(Succeed())
+		Expect(b.kubeClient.Get(b.ctx, sharedKey, &retained)).To(Succeed())
 		Expect(retained).To(Equal(*secret))
+	})
+
+	It("refreshes the dedicated Secret when the registry password changes on retry", func() {
+		Expect(b.ensureCNPGPullSecret()).To(Succeed())
+		b.Env.RegistryPassword = "rotated-token"
+		Expect(b.ensureCNPGPullSecret()).To(Succeed())
+
+		var secret corev1.Secret
+		Expect(b.kubeClient.Get(b.ctx, key, &secret)).To(Succeed())
+
+		var config struct {
+			Auths map[string]struct{ Auth string }
+		}
+		Expect(json.Unmarshal(secret.Data[corev1.DockerConfigJsonKey], &config)).To(Succeed())
+		Expect(config.Auths["mirror.example.com:5000/team"].Auth).
+			To(Equal(base64.StdEncoding.EncodeToString([]byte("user:rotated-token"))))
 	})
 })
 
