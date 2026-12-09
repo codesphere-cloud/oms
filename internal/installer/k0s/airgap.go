@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/cs-go/pkg/io"
+	"github.com/codesphere-cloud/oms/internal/installer"
 )
 
 const (
@@ -32,7 +33,7 @@ func (k *K0s) DownloadAirgapBundle(version, path string, opts DownloadOptions) (
 			return "", err
 		}
 
-		path = filepath.Join(cacheDir, fmt.Sprintf("%s-%s-%s-%s.tar", AirgapBundleName, version, k.Goos, k.Goarch))
+		path = filepath.Join(cacheDir, fmt.Sprintf("%s-%s-%s-%s.tar", AirgapBundleName, version, installer.InstallGoos, installer.InstallGoarch))
 	} else if err := k.FileWriter.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return "", fmt.Errorf("failed to create directory for airgap bundle %s: %w", path, err)
 	}
@@ -81,10 +82,10 @@ func (k *K0s) resolveAirgapBundleAssetName(version string) (string, error) {
 		platform, ok := strings.CutPrefix(asset.Name, prefix)
 		platform = strings.TrimSuffix(platform, ".tar")
 
-		return ok && (platform == k.Goarch || platform == k.Goos+"-"+k.Goarch)
+		return ok && (platform == installer.InstallGoarch || platform == installer.InstallGoos+"-"+installer.InstallGoarch)
 	})
 	if i < 0 {
-		return "", fmt.Errorf("no airgap bundle for %s/%s found in k0s release %s", k.Goos, k.Goarch, version)
+		return "", fmt.Errorf("no airgap bundle for %s/%s found in k0s release %s", installer.InstallGoos, installer.InstallGoarch, version)
 	}
 
 	return release.Assets[i].Name, nil
