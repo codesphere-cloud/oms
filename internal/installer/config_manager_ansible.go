@@ -89,6 +89,17 @@ func parseAnsibleInventory(data []byte) (*ansibleInventory, error) {
 	return inventory, nil
 }
 
+// ParseAnsibleKubernetesHosts parses the ansible inventory data and returns its Kubernetes
+// control plane and worker hosts.
+func ParseAnsibleKubernetesHosts(data []byte) (controlPlanes, workers []files.K8sNode, err error) {
+	inventory, err := parseAnsibleInventory(data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return inventory.fetchK8sHosts()
+}
+
 // fetchCephHosts extracts Ceph hosts from the ansible inventory.
 // Hosts are sorted alphabetically; the first host in the list is designated as the master.
 func (i *ansibleInventory) fetchCephHosts() ([]files.CephHost, error) {

@@ -18,6 +18,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 )
@@ -28,7 +29,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv        *env.MockEnv
 		mockFileWriter *intutil.MockFileIO
 		mockPM         *installer.MockPackageManager
-		mockK0s        *installer.MockK0sManager
+		mockK0s        *k0sinstaller.MockK0sManager
 		mockPrompter   *prompt.MockPrompter
 		tempDir        string
 		defaultPath    string
@@ -45,7 +46,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
 		mockFileWriter = intutil.NewMockFileIO(GinkgoT())
 		mockPM = installer.NewMockPackageManager(GinkgoT())
-		mockK0s = installer.NewMockK0sManager(GinkgoT())
+		mockK0s = k0sinstaller.NewMockK0sManager(GinkgoT())
 		mockPrompter = prompt.NewMockPrompter(GinkgoT())
 		tempDir = GinkgoT().TempDir()
 		defaultPath = filepath.Join(tempDir, "k0sctl-config-test-dc.yaml")
@@ -56,7 +57,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		c = k0s.InitK0sConfigCmd{
 			Opts: k0s.InitK0sConfigOpts{
 				GlobalOptions: &util.GlobalOptions{},
-				K0sctlConfigOpts: installer.K0sctlConfigOpts{
+				K0sctlConfigOpts: k0sinstaller.K0sctlConfigOpts{
 					InstallConfig: writeTestInstallConfig(tempDir, config),
 					Version:       "v1.30.0+k0s.0",
 				},
@@ -67,7 +68,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		}
 	})
 
-	cacheOnly := installer.DownloadOptions{CacheOnly: true}
+	cacheOnly := k0sinstaller.DownloadOptions{CacheOnly: true}
 
 	overwriteQuestion := mock.MatchedBy(func(question string) bool {
 		return strings.Contains(question, "already exists")
@@ -260,10 +261,10 @@ k8s-workers:
 `
 		)
 
-		var written installer.K0sctlConfig
+		var written k0sinstaller.K0sctlConfig
 
 		BeforeEach(func() {
-			written = installer.K0sctlConfig{}
+			written = k0sinstaller.K0sctlConfig{}
 		})
 
 		expectInventoryRead := func(content string) {

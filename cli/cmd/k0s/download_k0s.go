@@ -12,7 +12,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
-	"github.com/codesphere-cloud/oms/internal/installer"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 )
@@ -38,8 +38,8 @@ func (c *DownloadK0sCmd) RunE(_ *cobra.Command, args []string) error {
 	ctx := c.cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	env := c.Env
-	k0s := installer.NewK0s(ctx, hw, env, c.FileWriter)
-	k0sctl := installer.NewK0sctl(ctx, hw, env, c.FileWriter)
+	k0s := k0sinstaller.NewK0s(ctx, hw, env, c.FileWriter)
+	k0sctl := k0sinstaller.NewK0sctl(ctx, hw, env, c.FileWriter)
 
 	return c.DownloadK0s(k0s, k0sctl)
 }
@@ -65,8 +65,8 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 		Env:        env.NewEnv(),
 		FileWriter: intutil.NewFilesystemWriter(),
 	}
-	k0s.cmd.Flags().StringVarP(&k0s.Opts.Version, "version", "v", installer.DefaultK0sVersion, "Version of k0s to download")
-	k0s.cmd.Flags().StringVar(&k0s.Opts.K0sctlVersion, "k0sctl-version", installer.DefaultK0sctlVersion, "Version of k0sctl to download")
+	k0s.cmd.Flags().StringVarP(&k0s.Opts.Version, "version", "v", k0sinstaller.DefaultK0sVersion, "Version of k0s to download")
+	k0s.cmd.Flags().StringVar(&k0s.Opts.K0sctlVersion, "k0sctl-version", k0sinstaller.DefaultK0sctlVersion, "Version of k0sctl to download")
 	k0s.cmd.Flags().BoolVarP(&k0s.Opts.Force, "force", "f", false, "Force download even if k0s binary exists")
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.Airgap, "airgapped", false, "Also download the airgap image bundle for that version")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.Path, "path", "", "File to save the airgap image bundle to (requires --airgapped; default: the OMS cache)")
@@ -78,17 +78,17 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 
 // DownloadK0s downloads the k0s and k0sctl binaries and, with --airgapped, the airgap
 // image bundle.
-func (c *DownloadK0sCmd) DownloadK0s(k0s installer.K0sManager, k0sctl installer.K0sctlManager) error {
+func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.K0sManager, k0sctl k0sinstaller.K0sctlManager) error {
 	if c.Opts.Path != "" && !c.Opts.Airgap {
 		return fmt.Errorf("--path requires --airgapped")
 	}
 
-	version, err := installer.ResolveK0sVersion(k0s, c.Opts.Version)
+	version, err := k0sinstaller.ResolveK0sVersion(k0s, c.Opts.Version)
 	if err != nil {
 		return err
 	}
 
-	opts := installer.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose}
+	opts := k0sinstaller.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose}
 
 	k0sPath, err := k0s.Download(version, opts)
 	if err != nil {
