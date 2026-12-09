@@ -8,6 +8,9 @@ Download the k0s and k0sctl binaries to the OMS cache.
 Defaults to the versions 'oms install k0s' expects, so a later installation finds
 them in the cache and does not need internet access.
 
+The binaries are always for Linux amd64, the platform k0s is installed on, so they
+can also be downloaded on macOS or Windows and copied to the installation host.
+
 ```
 oms download k0s [flags]
 ```
