@@ -269,6 +269,17 @@ var _ = Describe("local bootstrap cluster components", func() {
 		Expect(operator.ManagedExternally).To(BeTrue())
 	})
 
+	It("reports manual recovery guidance before selecting a failed legacy operator", func() {
+		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg", Failed: true}, nil)
+
+		Expect(bootstrapper.configureLocalClusterComponents()).To(MatchError(And(
+			ContainSubstring("legacy CloudNativePG Helm release codesphere/cnpg failed"),
+			ContainSubstring("helm status cnpg --namespace codesphere"),
+			ContainSubstring("repair the release in place, then rerun bootstrap"),
+		)))
+		Expect(manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally).To(BeFalse())
+	})
+
 	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
 		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
 		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin

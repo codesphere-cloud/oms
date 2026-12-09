@@ -157,6 +157,11 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 		return fmt.Errorf("failed to ensure namespaces: %w", err)
 	}
 
+	err = b.stlog.Step("Configure local cluster components", b.configureLocalClusterComponents)
+	if err != nil {
+		return fmt.Errorf("failed to configure local cluster components: %w", err)
+	}
+
 	if b.Env.StorageEngine == StorageEngineLocal {
 		err = b.stlog.Step("Install local CSI provisioner", b.InstallLocalCSIProvisioner)
 		if err != nil {
@@ -642,6 +647,11 @@ func (b *LocalBootstrapper) configureLocalClusterComponents() error {
 		return fmt.Errorf("checking for the legacy local CloudNativePG release: %w", err)
 	}
 
+	if legacyOperator != nil && legacyOperator.Failed {
+		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s failed. Inspect it with 'helm status %s --namespace %s', repair the release in place, then rerun bootstrap",
+			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
+	}
+
 	config := b.Env.InstallConfig
 	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{
 		Enabled: false,
@@ -700,10 +710,6 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 			Content: kubeConfigContent,
 		},
 	})
-
-	if err := b.configureLocalClusterComponents(); err != nil {
-		return err
-	}
 
 	b.Env.InstallConfig.Cluster.RgwLoadBalancer = &files.RgwLoadBalancerConfig{
 		Enabled: new(b.Env.StorageEngine != StorageEngineLocal),
