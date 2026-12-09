@@ -240,7 +240,7 @@ var _ = Describe("local bootstrap cluster components", func() {
 	})
 
 	It("enables the dependency operator with chart defaults on a fresh cluster", func() {
-		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
+		helm.EXPECT().FindReleaseIncludingPending("codesphere", "cnpg").Return(nil, nil)
 
 		manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally = true
 		manager.GetInstallConfig().Cluster.PgOperator.Override = files.ChartValues{
@@ -260,7 +260,7 @@ var _ = Describe("local bootstrap cluster components", func() {
 	})
 
 	It("keeps the existing local operator on retries of an older bootstrap", func() {
-		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg"}, nil)
+		helm.EXPECT().FindReleaseIncludingPending("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg"}, nil)
 
 		Expect(bootstrapper.configureLocalClusterComponents()).To(Succeed())
 
@@ -270,7 +270,7 @@ var _ = Describe("local bootstrap cluster components", func() {
 	})
 
 	It("reports manual recovery guidance before selecting a failed legacy operator", func() {
-		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg", Failed: true}, nil)
+		helm.EXPECT().FindReleaseIncludingPending("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg", Failed: true}, nil)
 
 		Expect(bootstrapper.configureLocalClusterComponents()).To(MatchError(And(
 			ContainSubstring("legacy CloudNativePG Helm release codesphere/cnpg failed"),
@@ -280,8 +280,20 @@ var _ = Describe("local bootstrap cluster components", func() {
 		Expect(manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally).To(BeFalse())
 	})
 
+	It("reports recovery guidance rather than enabling a second operator while a legacy release is pending", func() {
+		helm.EXPECT().FindReleaseIncludingPending("codesphere", "cnpg").
+			Return(&installer.ReleaseInfo{Name: "cnpg", Pending: true}, nil)
+
+		Expect(bootstrapper.configureLocalClusterComponents()).To(MatchError(And(
+			ContainSubstring("legacy CloudNativePG Helm release codesphere/cnpg is pending"),
+			ContainSubstring("helm status cnpg --namespace codesphere"),
+			ContainSubstring("recover the interrupted release in place"),
+		)))
+		Expect(manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally).To(BeFalse())
+	})
+
 	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
-		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
+		helm.EXPECT().FindReleaseIncludingPending("codesphere", "cnpg").Return(nil, nil)
 		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin
 
 		Expect(bootstrapper.configureLocalClusterComponents()).To(Succeed())
