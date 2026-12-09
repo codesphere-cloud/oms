@@ -61,7 +61,7 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 			Example: util.FormatExamples("download k0s", []packageio.Example{
 				{Cmd: "", Desc: "Download k0s using the Go-native implementation"},
 				{Cmd: "--version 1.22.0", Desc: "Download a specific version of k0s"},
-				{Cmd: "--k0sctl-version v0.33.1", Desc: "Download a specific version of k0sctl"},
+				{Cmd: "--k0sctl-version v0.35.0", Desc: "Download a specific version of k0sctl"},
 				{Cmd: "--force", Desc: "Force download even if k0s binary exists"},
 				{Cmd: "--airgapped", Desc: "Also download the airgap image bundle for that version into the OMS cache"},
 				{Cmd: "--airgapped --path <file>", Desc: "Also download the airgap image bundle for that version to the given file"},

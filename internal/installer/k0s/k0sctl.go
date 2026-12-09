@@ -29,7 +29,7 @@ const (
 // against, while users can override k0sctl via --k0sctl-version.
 //
 // renovate: datasource=github-releases depName=k0sproject/k0sctl
-const DefaultK0sctlVersion = "v0.34.0"
+const DefaultK0sctlVersion = "v0.35.0"
 
 // K0sctlManager downloads k0sctl and runs it to install, reset and access k0s clusters.
 //
