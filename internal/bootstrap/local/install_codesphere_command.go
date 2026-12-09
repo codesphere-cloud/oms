@@ -11,9 +11,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/codesphere"
 	cmdutil "github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 // RunInstallCodesphereCommand runs the dependency and platform phases after
@@ -26,19 +24,6 @@ func (b *LocalBootstrapper) RunInstallCodesphereCommand() (err error) {
 	if b.installerBundleDir == "" {
 		return fmt.Errorf("installer bundle is not prepared")
 	}
-
-	dbHost, dbPort, cleanup, err := b.createTemporaryPostgresNodePortEndpoint()
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-
-	restore, err := b.configurePostgresForMigration(dbHost, dbPort)
-	if err != nil {
-		return err
-	}
-
-	defer func() { err = errors.Join(err, restore()) }()
 
 	configPath, err := filepath.Abs(b.Env.InstallConfigPath)
 	if err != nil {
@@ -80,16 +65,30 @@ func (b *LocalBootstrapper) RunInstallCodesphereCommand() (err error) {
 		return fmt.Errorf("oms install codesphere dependencies failed: %w", err)
 	}
 
-	// The dependencies phase installs ESO and publishes cs-vault. The operator
-	// already uses the same Secret name, so it can keep pulling during handoff.
-	if esoEnabled, configured, _ := unstructured.NestedBool(b.Env.InstallConfig.PcApps, "applications", "eso", "enabled"); (!configured || esoEnabled) &&
-		!installer.IsStepSkipped(*b.Env.InstallConfig, opts.SkipSteps, installer.ArgoCDStep) {
-		if err := b.stlog.Substep("Enable CloudNativePG vault-managed registry credentials", func() error {
-			return b.reconcileCloudNativePGHelmChart(true)
-		}); err != nil {
-			return fmt.Errorf("enabling CloudNativePG vault-managed registry credentials: %w", err)
-		}
+	if err := b.stlog.Substep("Deploy masterdata PostgreSQL database", b.DeployPostgresDatabase); err != nil {
+		return fmt.Errorf("failed to deploy masterdata PostgreSQL database: %w", err)
 	}
+
+	if err := b.recordPostgresCredentials(); err != nil {
+		return err
+	}
+
+	if err := b.writeInstallInputs(); err != nil {
+		return err
+	}
+
+	dbHost, dbPort, cleanup, err := b.createTemporaryPostgresNodePortEndpoint()
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	restore, err := b.configurePostgresForMigration(dbHost, dbPort)
+	if err != nil {
+		return err
+	}
+
+	defer func() { err = errors.Join(err, restore()) }()
 
 	platform := &codesphere.InstallCodespherePlatformCmd{Opts: opts, Env: commandEnv}
 

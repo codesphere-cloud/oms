@@ -222,24 +222,58 @@ cluster:
 })
 
 var _ = Describe("local bootstrap cluster components", func() {
-	It("with the minimal profile and OpenFGA deployed, setting the local cluster components passes the pgOperator validation", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
+	var (
+		bootstrapper *LocalBootstrapper
+		manager      installer.InstallConfigManager
+		helm         *installer.MockHelmClient
+	)
+
+	BeforeEach(func() {
+		var err error
+
+		manager, err = installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
 
-		setLocalClusterComponents(manager.GetInstallConfig())
+		helm = installer.NewMockHelmClient(GinkgoT())
+		bootstrapper = &LocalBootstrapper{helmClient: helm, Env: &CodesphereEnvironment{InstallConfig: manager.GetInstallConfig()}}
+	})
 
-		Expect(manager.GetInstallConfig().Cluster.PgOperator.Enabled).To(BeFalse())
+	It("enables the dependency operator with shared registry credentials for a fresh cluster", func() {
+		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
+
+		manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally = true
+		manager.GetInstallConfig().Cluster.PgOperator.Override = files.ChartValues{
+			"cloudnative-pg": map[string]any{"replicaCount": 2},
+		}
+
+		Expect(bootstrapper.configureLocalClusterComponents()).To(Succeed())
+
+		operator := manager.GetInstallConfig().Cluster.PgOperator
+		Expect(operator.Enabled).To(BeTrue())
+		Expect(operator.ManagedExternally).To(BeFalse())
+		Expect(operator.Override["cloudnative-pg"]).To(And(
+			HaveKeyWithValue("imagePullSecrets", []any{map[string]any{"name": "docker-regcred"}}),
+			HaveKeyWithValue("replicaCount", 2),
+		))
 		Expect(manager.ValidateInstallConfig()).NotTo(ContainElement(ContainSubstring("pgOperator")))
 	})
 
+	It("keeps the existing local operator on retries of an older bootstrap", func() {
+		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(&installer.ReleaseInfo{Name: "cnpg"}, nil)
+
+		Expect(bootstrapper.configureLocalClusterComponents()).To(Succeed())
+
+		operator := manager.GetInstallConfig().Cluster.PgOperator
+		Expect(operator.Enabled).To(BeFalse())
+		Expect(operator.ManagedExternally).To(BeTrue())
+	})
+
 	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
+		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
 		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin
 
-		setLocalClusterComponents(manager.GetInstallConfig())
+		Expect(bootstrapper.configureLocalClusterComponents()).To(Succeed())
 
 		Expect(manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin).To(Equal(&profileBarman))
 		Expect(profileBarman.Enabled).To(BeTrue())
