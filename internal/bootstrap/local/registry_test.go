@@ -4,11 +4,94 @@
 package local
 
 import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
+
+var _ = Describe("Local bootstrap registry pull secret", func() {
+	var (
+		b   *LocalBootstrapper
+		key client.ObjectKey
+	)
+
+	BeforeEach(func() {
+		key = client.ObjectKey{Namespace: "codesphere", Name: "docker-regcred"}
+		scheme := runtime.NewScheme()
+		Expect(corev1.AddToScheme(scheme)).To(Succeed())
+		kube := fake.NewClientBuilder().WithScheme(scheme).Build()
+		config := files.NewRootConfig()
+		b = &LocalBootstrapper{ctx: context.Background(), kubeClient: kube, Env: &CodesphereEnvironment{
+			InstallConfig: &config, Vault: &files.InstallVault{},
+			RegistryURL: "mirror.example.com:5000/team", RegistryUser: "user", RegistryPassword: "password",
+		}}
+	})
+
+	It("creates an adoptable Secret with primary and additional registry credentials on a fresh cluster", func() {
+		const registryName = "codesphere"
+
+		b.Env.InstallConfig.AdditionalRegistries = []files.AdditionalRegistryConfig{
+			{Name: registryName, Registry: "registry.codesphere.com"},
+		}
+		b.Env.Vault.SetSecret(files.SecretEntry{
+			Name: files.AdditionalRegistryUsernameSecret(registryName), Fields: &files.SecretFields{Password: "portal-user"},
+		})
+		b.Env.Vault.SetSecret(files.SecretEntry{
+			Name: files.AdditionalRegistryPasswordSecret(registryName), Fields: &files.SecretFields{Password: "portal-key"},
+		})
+		Expect(b.ensureRegistryPullSecret()).To(Succeed())
+
+		var secret corev1.Secret
+		Expect(b.kubeClient.Get(b.ctx, key, &secret)).To(Succeed())
+		Expect(secret.Type).To(Equal(corev1.SecretTypeDockerConfigJson))
+		Expect(secret.OwnerReferences).To(BeEmpty())
+		Expect(secret.Labels).To(HaveKeyWithValue("app.kubernetes.io/managed-by", "Helm"))
+		Expect(secret.Annotations).To(Equal(map[string]string{
+			"meta.helm.sh/release-name":      "cluster-config",
+			"meta.helm.sh/release-namespace": "codesphere",
+		}))
+
+		var config struct {
+			Auths map[string]struct{ Auth string }
+		}
+		Expect(json.Unmarshal(secret.Data[corev1.DockerConfigJsonKey], &config)).To(Succeed())
+		Expect(config.Auths["mirror.example.com:5000/team"].Auth).
+			To(Equal(base64.StdEncoding.EncodeToString([]byte("user:password"))))
+		Expect(config.Auths["registry.codesphere.com"].Auth).
+			To(Equal(base64.StdEncoding.EncodeToString([]byte("portal-user:portal-key"))))
+	})
+
+	It("leaves credentials owned by cluster-config unchanged on a bootstrap retry", func() {
+		secret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: key.Name, Namespace: key.Namespace,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "external-secrets.io/v1", Kind: "ExternalSecret",
+					Name: key.Name, UID: "external-secret-id", Controller: new(true),
+				}},
+			},
+			Type: corev1.SecretTypeDockerConfigJson,
+			Data: map[string][]byte{corev1.DockerConfigJsonKey: []byte(`{"auths":{"registry.codesphere.com":{"auth":"cm90YXRlZDp0b2tlbg=="}}}`)},
+		}
+		Expect(b.kubeClient.Create(b.ctx, secret)).To(Succeed())
+
+		Expect(b.ensureRegistryPullSecret()).To(Succeed())
+
+		var retained corev1.Secret
+		Expect(b.kubeClient.Get(b.ctx, key, &retained)).To(Succeed())
+		Expect(retained).To(Equal(*secret))
+	})
+})
 
 var _ = Describe("Local bootstrap registry configuration", func() {
 	var (
