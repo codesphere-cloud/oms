@@ -239,7 +239,7 @@ var _ = Describe("local bootstrap cluster components", func() {
 		bootstrapper = &LocalBootstrapper{helmClient: helm, Env: &CodesphereEnvironment{InstallConfig: manager.GetInstallConfig()}}
 	})
 
-	It("enables the dependency operator with shared registry credentials for a fresh cluster", func() {
+	It("enables the dependency operator with chart defaults on a fresh cluster", func() {
 		helm.EXPECT().FindRelease("codesphere", "cnpg").Return(nil, nil)
 
 		manager.GetInstallConfig().Cluster.PgOperator.ManagedExternally = true
@@ -252,10 +252,10 @@ var _ = Describe("local bootstrap cluster components", func() {
 		operator := manager.GetInstallConfig().Cluster.PgOperator
 		Expect(operator.Enabled).To(BeTrue())
 		Expect(operator.ManagedExternally).To(BeFalse())
-		Expect(operator.Override["cloudnative-pg"]).To(And(
-			HaveKeyWithValue("imagePullSecrets", []any{map[string]any{"name": "docker-regcred"}}),
-			HaveKeyWithValue("replicaCount", 2),
-		))
+		Expect(operator.Override["cloudnative-pg"]).To(Equal(map[string]any{
+			"replicaCount": 2,
+			"resources":    map[string]any{"requests": map[string]any{"cpu": "0", "memory": "0"}},
+		}))
 		Expect(manager.ValidateInstallConfig()).NotTo(ContainElement(ContainSubstring("pgOperator")))
 	})
 

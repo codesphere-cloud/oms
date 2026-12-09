@@ -33,7 +33,7 @@ const (
 	cnpgSecretPasswordKey   = "password"
 )
 
-func (b *LocalBootstrapper) recordPostgresCredentials() error {
+func (b *LocalBootstrapper) fetchPostgresCredentials() error {
 	caCert, err := b.ReadPostgresCA()
 	if err != nil {
 		return fmt.Errorf("failed to read PostgreSQL CA: %w", err)

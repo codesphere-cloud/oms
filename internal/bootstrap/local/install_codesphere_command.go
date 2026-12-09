@@ -69,7 +69,7 @@ func (b *LocalBootstrapper) RunInstallCodesphereCommand() (err error) {
 		return fmt.Errorf("failed to deploy masterdata PostgreSQL database: %w", err)
 	}
 
-	if err := b.recordPostgresCredentials(); err != nil {
+	if err := b.fetchPostgresCredentials(); err != nil {
 		return err
 	}
 
