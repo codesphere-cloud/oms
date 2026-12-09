@@ -35,8 +35,10 @@ type K0s struct {
 	Env        env.Env
 	Http       portal.Http
 	FileWriter util.FileIO
-	Goos       string
-	Goarch     string
+	// Goos and Goarch are the platform oms runs on. The downloaded artifacts are always
+	// for the installation platform, see InstallGoos and InstallGoarch.
+	Goos   string
+	Goarch string
 	// ctx is the command context. The binaries started by this manager are interrupted with it.
 	ctx context.Context
 }
@@ -77,12 +79,10 @@ func (k *K0s) GetLatestVersion() (string, error) {
 	return version, nil
 }
 
-// Download downloads the k0s binary for the specified version and saves it to the OMS cache dir.
+// Download downloads the Linux amd64 k0s binary of the specified version to the OMS cache
+// dir. It works on every host platform, so the binary can be prepared elsewhere and copied
+// to the installation host.
 func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
-	if k.Goos != "linux" || k.Goarch != "amd64" {
-		return "", fmt.Errorf("codesphere installation is only supported on Linux amd64. Current platform: %s/%s", k.Goos, k.Goarch)
-	}
-
 	log.Printf("Downloading k0s version %s", version)
 
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
@@ -90,10 +90,10 @@ func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
 		return "", err
 	}
 
-	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, k.Goarch)
+	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, InstallGoarch)
 
 	cachePath := filepath.Join(cacheDir, assetName)
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, opts) {
+	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
 		return cachePath, nil
 	}
 

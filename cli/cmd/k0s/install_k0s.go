@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -62,6 +63,10 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 
 	if !c.Opts.Single && c.Opts.InstallConfig == "" && c.Opts.K0sctlConfig == "" {
 		return fmt.Errorf("--install-config or --config is required unless --single is set")
+	}
+
+	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
+		return err
 	}
 
 	ctx := cmd.Context()

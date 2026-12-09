@@ -111,24 +111,39 @@ var _ = Describe("K0s", func() {
 
 	Describe("Download", func() {
 		Context("Platform support", func() {
-			It("should fail on non-Linux platforms", func() {
-				k0sImpl.Goos = "windows"
-				k0sImpl.Goarch = "amd64"
-
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
-				Expect(err).To(HaveOccurred())
-				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
-				Expect(err.Error()).To(ContainSubstring("windows/amd64"))
-			})
-
-			It("should fail on non-amd64 architectures", func() {
-				k0sImpl.Goos = "linux"
+			BeforeEach(func() {
+				k0sImpl.Goos = "darwin"
 				k0sImpl.Goarch = "arm64"
 
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
-				Expect(err).To(HaveOccurred())
-				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
-				Expect(err.Error()).To(ContainSubstring("linux/arm64"))
+				mockEnv.EXPECT().GetOmsCacheDir().Return(workDir, nil)
+				mockFileWriter.EXPECT().MkdirAll(workDir, os.FileMode(0755)).Return(nil)
+			})
+
+			It("downloads the Linux amd64 binary on other platforms", func() {
+				Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
+				realFile, err := os.Create(filepath.Join(workDir, "download"))
+				Expect(err).ToNot(HaveOccurred())
+				DeferCleanup(util.CloseFileIgnoreError, realFile)
+
+				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
+				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
+				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
+				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
+
+				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(path).To(Equal(k0sPath))
+			})
+
+			It("reuses a cached binary by its file name on platforms that cannot run it", func() {
+				// The cached binary is a Linux amd64 executable, which this host cannot ask for its version.
+				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
+
+				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{CacheOnly: true})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(path).To(Equal(k0sPath))
 			})
 		})
 

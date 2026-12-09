@@ -51,7 +51,10 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 			Short: "Download k0s Kubernetes distribution",
 			Long: packageio.Long(`Download the k0s and k0sctl binaries to the OMS cache.
 			Defaults to the versions 'oms install k0s' expects, so a later installation finds
-			them in the cache and does not need internet access.`),
+			them in the cache and does not need internet access.
+
+			The binaries are always for Linux amd64, the platform k0s is installed on, so they
+			can also be downloaded on macOS or Windows and copied to the installation host.`),
 			Example: util.FormatExamples("download k0s", []packageio.Example{
 				{Cmd: "", Desc: "Download k0s using the Go-native implementation"},
 				{Cmd: "--version 1.22.0", Desc: "Download a specific version of k0s"},

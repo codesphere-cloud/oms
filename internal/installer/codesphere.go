@@ -112,8 +112,8 @@ type CodesphereInstaller struct {
 // Install validates the platform, extracts the package, builds any custom workspace images,
 // and runs the private-cloud-installer.js script. Cancelling ctx interrupts the installer process.
 func (ci *CodesphereInstaller) Install(ctx context.Context, pm PackageManager, cm ConfigManager, im system.ImageManager, goos, goarch string) error {
-	if goos != "linux" || goarch != "amd64" {
-		return fmt.Errorf("codesphere installation is only supported on Linux amd64. Current platform: %s/%s", goos, goarch)
+	if err := CheckInstallPlatform(goos, goarch); err != nil {
+		return err
 	}
 
 	config, err := ci.loadConfig(cm)

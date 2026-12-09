@@ -17,6 +17,31 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+const (
+	// InstallGoos is the operating system k0s and Codesphere are installed on. The k0s and
+	// k0sctl binaries and the airgap bundle are always downloaded for it, so they can be
+	// prepared on another system and copied to the installation host.
+	InstallGoos = "linux"
+	// InstallGoarch is the architecture k0s and Codesphere are installed on.
+	InstallGoarch = "amd64"
+)
+
+// CheckInstallPlatform fails unless goos and goarch are the installation platform.
+// Downloading binaries and generating configs works on every platform, installing does not.
+func CheckInstallPlatform(goos, goarch string) error {
+	if goos != InstallGoos || goarch != InstallGoarch {
+		return fmt.Errorf("codesphere installation is only supported on Linux amd64. Current platform: %s/%s", goos, goarch)
+	}
+
+	return nil
+}
+
+// canRunInstallBinaries reports whether binaries built for the installation platform
+// can be executed on a host with the given goos and goarch.
+func canRunInstallBinaries(goos, goarch string) bool {
+	return goos == InstallGoos && goarch == InstallGoarch
+}
+
 // DownloadOptions configures how oms fetches an artifact from a remote release
 // into the OMS cache.
 type DownloadOptions struct {
@@ -69,10 +94,18 @@ func ensureCacheDir(fw util.FileIO, environment env.Env) (string, error) {
 }
 
 // reuseCachedBinary reports whether the cached binary at cachePath exists, matches
-// requestedVersion and opts do not force a fresh download.
-func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requestedVersion, name string, opts DownloadOptions) bool {
+// requestedVersion and opts do not force a fresh download. A host that cannot run the
+// binary cannot ask it for its version, so there the version in the cache file name is
+// trusted.
+func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requestedVersion, name string, canRun bool, opts DownloadOptions) bool {
 	if !fw.Exists(cachePath) || opts.Force {
 		return false
+	}
+
+	if !canRun {
+		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", name, requestedVersion, cachePath)
+
+		return true
 	}
 
 	cachedVersion, versionErr := localBinaryVersion(ctx, cachePath)
