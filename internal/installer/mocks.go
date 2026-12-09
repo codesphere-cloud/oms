@@ -1112,6 +1112,74 @@ func (_c *MockHelmClient_FindRelease_Call) RunAndReturn(run func(namespace strin
 	return _c
 }
 
+// FindReleaseIncludingPending provides a mock function for the type MockHelmClient
+func (_mock *MockHelmClient) FindReleaseIncludingPending(namespace string, releaseName string) (*ReleaseInfo, error) {
+	ret := _mock.Called(namespace, releaseName)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindReleaseIncludingPending")
+	}
+
+	var r0 *ReleaseInfo
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(string, string) (*ReleaseInfo, error)); ok {
+		return returnFunc(namespace, releaseName)
+	}
+	if returnFunc, ok := ret.Get(0).(func(string, string) *ReleaseInfo); ok {
+		r0 = returnFunc(namespace, releaseName)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ReleaseInfo)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = returnFunc(namespace, releaseName)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockHelmClient_FindReleaseIncludingPending_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindReleaseIncludingPending'
+type MockHelmClient_FindReleaseIncludingPending_Call struct {
+	*mock.Call
+}
+
+// FindReleaseIncludingPending is a helper method to define mock.On call
+//   - namespace string
+//   - releaseName string
+func (_e *MockHelmClient_Expecter) FindReleaseIncludingPending(namespace any, releaseName any) *MockHelmClient_FindReleaseIncludingPending_Call {
+	return &MockHelmClient_FindReleaseIncludingPending_Call{Call: _e.mock.On("FindReleaseIncludingPending", namespace, releaseName)}
+}
+
+func (_c *MockHelmClient_FindReleaseIncludingPending_Call) Run(run func(namespace string, releaseName string)) *MockHelmClient_FindReleaseIncludingPending_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockHelmClient_FindReleaseIncludingPending_Call) Return(releaseInfo *ReleaseInfo, err error) *MockHelmClient_FindReleaseIncludingPending_Call {
+	_c.Call.Return(releaseInfo, err)
+	return _c
+}
+
+func (_c *MockHelmClient_FindReleaseIncludingPending_Call) RunAndReturn(run func(namespace string, releaseName string) (*ReleaseInfo, error)) *MockHelmClient_FindReleaseIncludingPending_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // InstallChart provides a mock function for the type MockHelmClient
 func (_mock *MockHelmClient) InstallChart(ctx context.Context, cfg ChartConfig, opts InstallChartOptions) error {
 	ret := _mock.Called(ctx, cfg, opts)

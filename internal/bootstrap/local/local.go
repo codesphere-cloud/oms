@@ -642,13 +642,18 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 }
 
 func (b *LocalBootstrapper) configureLocalClusterComponents() error {
-	legacyOperator, err := b.helmClient.FindRelease(codesphereNamespace, legacyCNPGReleaseName)
+	legacyOperator, err := b.helmClient.FindReleaseIncludingPending(codesphereNamespace, legacyCNPGReleaseName)
 	if err != nil {
 		return fmt.Errorf("checking for the legacy local CloudNativePG release: %w", err)
 	}
 
 	if legacyOperator != nil && legacyOperator.Failed {
 		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s failed. Inspect it with 'helm status %s --namespace %s', repair the release in place, then rerun bootstrap",
+			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
+	}
+
+	if legacyOperator != nil && legacyOperator.Pending {
+		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s is pending. Inspect it with 'helm status %s --namespace %s'. Wait for the operation to finish or recover the interrupted release in place before rerunning bootstrap",
 			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
 	}
 
