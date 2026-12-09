@@ -59,7 +59,7 @@ type K0sctlConfigGenerator struct {
 
 // Generate writes the k0sctl config to outputPath, or to the OMS workdir when outputPath
 // is empty, and returns its path.
-func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s K0sManager, outputPath string) (string, error) {
+func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s Manager, outputPath string) (string, error) {
 	if g.Opts.NoDownload && g.Opts.Airgap {
 		return "", fmt.Errorf("--no-download cannot be combined with --airgapped, as the nodes would download k0s from the internet")
 	}
@@ -123,7 +123,7 @@ func (g *K0sctlConfigGenerator) confirmOverwrite(path string) error {
 
 // ResolveK0sVersion returns the requested k0s version, or the latest version when
 // none was requested, and logs the version that is used.
-func ResolveK0sVersion(k0s K0sManager, version string) (string, error) {
+func ResolveK0sVersion(k0s Manager, version string) (string, error) {
 	if version == "" {
 		latestVersion, err := k0s.GetLatestVersion()
 		if err != nil {
@@ -309,7 +309,7 @@ func (g *K0sctlConfigGenerator) downloadOptions() DownloadOptions {
 	return DownloadOptions{Force: g.Opts.Force}
 }
 
-func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0s K0sManager, k0sVersion string) (string, error) {
+func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0s Manager, k0sVersion string) (string, error) {
 	if g.Opts.NoDownload {
 		return "", nil
 	}
@@ -332,7 +332,7 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0
 
 // getAirgapBundlePath returns the local airgap image bundle that k0sctl uploads to the
 // worker nodes. It is empty for installations with internet access.
-func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s K0sManager, k0sVersion string) (string, error) {
+func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s Manager, k0sVersion string) (string, error) {
 	if !g.Opts.Airgap {
 		return "", nil
 	}

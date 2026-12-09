@@ -10,74 +10,86 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type K0sConfig struct {
-	APIVersion string      `yaml:"apiVersion"`
-	Kind       string      `yaml:"kind"`
-	Metadata   K0sMetadata `yaml:"metadata"`
-	Spec       K0sSpec     `yaml:"spec"`
+// Config is the k0s ClusterConfig that oms generates from an install-config.
+type Config struct {
+	APIVersion string   `yaml:"apiVersion"`
+	Kind       string   `yaml:"kind"`
+	Metadata   Metadata `yaml:"metadata"`
+	Spec       Spec     `yaml:"spec"`
 }
 
-type K0sMetadata struct {
+// Metadata is the metadata of the k0s ClusterConfig.
+type Metadata struct {
 	Name string `yaml:"name"`
 }
 
-type K0sSpec struct {
-	API          *K0sAPI          `yaml:"api,omitempty"`
-	Network      *K0sNetwork      `yaml:"network,omitempty"`
-	Storage      *K0sStorage      `yaml:"storage,omitempty"`
-	Images       *K0sImages       `yaml:"images,omitempty"`
-	Telemetry    *K0sTelemetry    `yaml:"telemetry,omitempty"`
-	Konnectivity *K0sKonnectivity `yaml:"konnectivity,omitempty"`
+// Spec is the spec of the k0s ClusterConfig.
+type Spec struct {
+	API          *API          `yaml:"api,omitempty"`
+	Network      *Network      `yaml:"network,omitempty"`
+	Storage      *Storage      `yaml:"storage,omitempty"`
+	Images       *Images       `yaml:"images,omitempty"`
+	Telemetry    *Telemetry    `yaml:"telemetry,omitempty"`
+	Konnectivity *Konnectivity `yaml:"konnectivity,omitempty"`
 }
 
-type K0sAPI struct {
+// API configures the Kubernetes API server of k0s.
+type API struct {
 	Address         string   `yaml:"address,omitempty"`
 	ExternalAddress string   `yaml:"externalAddress,omitempty"`
 	SANs            []string `yaml:"sans,omitempty"`
 	Port            int      `yaml:"port,omitempty"`
 }
 
-type K0sNetwork struct {
+// Network configures the cluster network of k0s.
+type Network struct {
 	PodCIDR       string `yaml:"podCIDR,omitempty"`
 	ServiceCIDR   string `yaml:"serviceCIDR,omitempty"`
 	Provider      string `yaml:"provider,omitempty"`
 	ClusterDomain string `yaml:"clusterDomain,omitempty"`
 }
 
-type K0sStorage struct {
-	Type string   `yaml:"type,omitempty"`
-	Etcd *K0sEtcd `yaml:"etcd,omitempty"`
+// Storage configures the storage backend of the k0s control plane.
+type Storage struct {
+	Type string `yaml:"type,omitempty"`
+	Etcd *Etcd  `yaml:"etcd,omitempty"`
 }
 
-type K0sEtcd struct {
+// Etcd configures the etcd storage backend of k0s.
+type Etcd struct {
 	PeerAddress string `yaml:"peerAddress,omitempty"`
 }
 
-type K0sImages struct {
+// Images configures how k0s pulls its system images.
+type Images struct {
 	DefaultPullPolicy string `yaml:"default_pull_policy,omitempty"`
 }
 
-type K0sTelemetry struct {
+// Telemetry configures the k0s telemetry.
+type Telemetry struct {
 	Enabled bool `yaml:"enabled"`
 }
 
-type K0sKonnectivity struct {
+// Konnectivity configures the konnectivity ports of k0s.
+type Konnectivity struct {
 	AdminPort int `yaml:"adminPort,omitempty"`
 	AgentPort int `yaml:"agentPort,omitempty"`
 }
 
-func GenerateK0sConfig(installConfig *files.RootConfig) (*K0sConfig, error) {
+// GenerateK0sConfig generates the k0s ClusterConfig for the Codesphere-managed Kubernetes
+// of the install-config.
+func GenerateK0sConfig(installConfig *files.RootConfig) (*Config, error) {
 	if installConfig == nil {
 		return nil, fmt.Errorf("installConfig cannot be nil")
 	}
 
-	k0sConfig := &K0sConfig{
+	k0sConfig := &Config{
 		APIVersion: "k0s.k0sproject.io/v1beta1",
 		Kind:       "ClusterConfig",
-		Metadata: K0sMetadata{
+		Metadata: Metadata{
 			Name: fmt.Sprintf("codesphere-%s", installConfig.Datacenter.Name),
 		},
-		Spec: K0sSpec{},
+		Spec: Spec{},
 	}
 
 	if installConfig.Kubernetes.ManagedByCodesphere {
@@ -93,38 +105,38 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*K0sConfig, error) {
 				sans = append(sans, installConfig.Kubernetes.APIServerHost)
 			}
 
-			k0sConfig.Spec.API = &K0sAPI{
+			k0sConfig.Spec.API = &API{
 				Address:         firstControlPlaneIP,
 				ExternalAddress: installConfig.Kubernetes.APIServerHost,
 				SANs:            sans,
 				Port:            6443,
 			}
 
-			k0sConfig.Spec.Storage = &K0sStorage{
+			k0sConfig.Spec.Storage = &Storage{
 				Type: "etcd",
-				Etcd: &K0sEtcd{
+				Etcd: &Etcd{
 					PeerAddress: firstControlPlaneIP,
 				},
 			}
 		}
 
 		podCIDR, serviceCIDR := installConfig.Kubernetes.CIDRs()
-		k0sConfig.Spec.Network = &K0sNetwork{
+		k0sConfig.Spec.Network = &Network{
 			Provider:      "calico",
 			PodCIDR:       podCIDR,
 			ServiceCIDR:   serviceCIDR,
 			ClusterDomain: "cluster.local",
 		}
 
-		k0sConfig.Spec.Images = &K0sImages{
+		k0sConfig.Spec.Images = &Images{
 			DefaultPullPolicy: "IfNotPresent",
 		}
 
-		k0sConfig.Spec.Telemetry = &K0sTelemetry{
+		k0sConfig.Spec.Telemetry = &Telemetry{
 			Enabled: false,
 		}
 
-		k0sConfig.Spec.Konnectivity = &K0sKonnectivity{
+		k0sConfig.Spec.Konnectivity = &Konnectivity{
 			AdminPort: 8133,
 			AgentPort: 8132,
 		}
@@ -133,10 +145,21 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*K0sConfig, error) {
 	return k0sConfig, nil
 }
 
-func (c *K0sConfig) Marshal() ([]byte, error) {
-	return yaml.Marshal(c)
+// Marshal serializes the k0s config to YAML.
+func (c *Config) Marshal() ([]byte, error) {
+	data, err := yaml.Marshal(c)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal k0s config: %w", err)
+	}
+
+	return data, nil
 }
 
-func (c *K0sConfig) Unmarshal(data []byte) error {
-	return yaml.Unmarshal(data, c)
+// Unmarshal deserializes YAML to a k0s config.
+func (c *Config) Unmarshal(data []byte) error {
+	if err := yaml.Unmarshal(data, c); err != nil {
+		return fmt.Errorf("failed to unmarshal k0s config: %w", err)
+	}
+
+	return nil
 }

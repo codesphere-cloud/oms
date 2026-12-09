@@ -110,7 +110,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 
 // InitK0sConfig generates the k0sctl config from the command options. It only uses local
 // files and fails if the k0s binary or the airgap bundle have not been downloaded yet.
-func (c *InitK0sConfigCmd) InitK0sConfig(pm installer.PackageManager, k0s k0sinstaller.K0sManager) error {
+func (c *InitK0sConfigCmd) InitK0sConfig(pm installer.PackageManager, k0s k0sinstaller.Manager) error {
 	if c.Opts.AirgapBundlePath != "" && !c.Opts.Airgap {
 		return fmt.Errorf("--path requires --airgapped")
 	}

@@ -110,7 +110,7 @@ var _ = Describe("K0s Install-Config Integration", func() {
 			data, err := os.ReadFile(k0sConfigOut)
 			Expect(err).NotTo(HaveOccurred())
 
-			var verifyConfig k0sinstaller.K0sConfig
+			var verifyConfig k0sinstaller.Config
 			err = yaml.Unmarshal(data, &verifyConfig)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(verifyConfig.APIVersion).To(Equal("k0s.k0sproject.io/v1beta1"))
@@ -351,7 +351,7 @@ var _ = Describe("K0s Install-Config Integration", func() {
 			Expect(string(yamlData)).To(ContainSubstring("k0s.k0sproject.io/v1beta1"))
 			Expect(string(yamlData)).To(ContainSubstring("ClusterConfig"))
 
-			var restored k0sinstaller.K0sConfig
+			var restored k0sinstaller.Config
 			err = yaml.Unmarshal(yamlData, &restored)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -394,7 +394,7 @@ var _ = Describe("K0s Install-Config Integration", func() {
 			// Reload k0s config
 			reloadedK0sData, err := os.ReadFile(k0sConfigOut)
 			Expect(err).NotTo(HaveOccurred())
-			var reloadedK0sConfig k0sinstaller.K0sConfig
+			var reloadedK0sConfig k0sinstaller.Config
 			err = yaml.Unmarshal(reloadedK0sData, &reloadedK0sConfig)
 			Expect(err).NotTo(HaveOccurred())
 

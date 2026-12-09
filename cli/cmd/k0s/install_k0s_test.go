@@ -162,7 +162,7 @@ var _ = Describe("InstallK0sCmd", func() {
 	Context("InstallK0s method", func() {
 		var (
 			mockPM       *installer.MockPackageManager
-			mockK0s      *k0sinstaller.MockK0sManager
+			mockK0s      *k0sinstaller.MockManager
 			mockK0sctl   *k0sinstaller.MockK0sctlManager
 			mockPrompter *prompt.MockPrompter
 			tempDir      string
@@ -170,7 +170,7 @@ var _ = Describe("InstallK0sCmd", func() {
 
 		BeforeEach(func() {
 			mockPM = installer.NewMockPackageManager(GinkgoT())
-			mockK0s = k0sinstaller.NewMockK0sManager(GinkgoT())
+			mockK0s = k0sinstaller.NewMockManager(GinkgoT())
 			mockK0sctl = k0sinstaller.NewMockK0sctlManager(GinkgoT())
 			mockPrompter = prompt.NewMockPrompter(GinkgoT())
 			c.Prompter = mockPrompter

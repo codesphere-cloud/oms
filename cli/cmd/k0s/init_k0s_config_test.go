@@ -29,7 +29,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv        *env.MockEnv
 		mockFileWriter *intutil.MockFileIO
 		mockPM         *installer.MockPackageManager
-		mockK0s        *k0sinstaller.MockK0sManager
+		mockK0s        *k0sinstaller.MockManager
 		mockPrompter   *prompt.MockPrompter
 		tempDir        string
 		defaultPath    string
@@ -46,7 +46,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
 		mockFileWriter = intutil.NewMockFileIO(GinkgoT())
 		mockPM = installer.NewMockPackageManager(GinkgoT())
-		mockK0s = k0sinstaller.NewMockK0sManager(GinkgoT())
+		mockK0s = k0sinstaller.NewMockManager(GinkgoT())
 		mockPrompter = prompt.NewMockPrompter(GinkgoT())
 		tempDir = GinkgoT().TempDir()
 		defaultPath = filepath.Join(tempDir, "k0sctl-config-test-dc.yaml")

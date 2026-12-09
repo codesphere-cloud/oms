@@ -21,10 +21,10 @@ import (
 
 var _ = Describe("K0s", func() {
 	var (
-		k0sManager     k0s.K0sManager
+		k0sManager     k0s.Manager
 		k0sImpl        *k0s.K0s
 		mockEnv        *env.MockEnv
-		mockHttp       *portal.MockHttp
+		mockHTTP       *portal.MockHttp
 		mockFileWriter *util.MockFileIO
 		tempDir        string
 		workDir        string
@@ -33,33 +33,33 @@ var _ = Describe("K0s", func() {
 
 	BeforeEach(func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
-		mockHttp = portal.NewMockHttp(GinkgoT())
+		mockHTTP = portal.NewMockHttp(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 
 		tempDir = GinkgoT().TempDir()
 		workDir = filepath.Join(tempDir, "oms-workdir")
 		k0sPath = filepath.Join(workDir, "k0s-v1.29.1+k0s.0-amd64")
 
-		k0sManager = k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+		k0sManager = k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 		k0sImpl = k0sManager.(*k0s.K0s)
 	})
 
 	Describe("NewK0s", func() {
 		It("creates a new K0s with correct parameters", func() {
-			newK0s := k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+			newK0s := k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 			Expect(newK0s).ToNot(BeNil())
 
 			// Type assertion to access fields
 			k0sStruct := newK0s.(*k0s.K0s)
-			Expect(k0sStruct.Http).To(Equal(mockHttp))
+			Expect(k0sStruct.HTTP).To(Equal(mockHTTP))
 			Expect(k0sStruct.Env).To(Equal(mockEnv))
 			Expect(k0sStruct.FileWriter).To(Equal(mockFileWriter))
 			Expect(k0sStruct.Goos).ToNot(BeEmpty())
 			Expect(k0sStruct.Goarch).ToNot(BeEmpty())
 		})
 
-		It("implements K0sManager interface", func() {
-			var manager = k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+		It("implements Manager interface", func() {
+			var manager = k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 			Expect(manager).ToNot(BeNil())
 		})
 	})
@@ -67,7 +67,7 @@ var _ = Describe("K0s", func() {
 	Describe("GetLatestVersion", func() {
 		Context("when version fetch succeeds", func() {
 			It("returns the latest version", func() {
-				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return([]byte("v1.29.1+k0s.0"), nil)
+				mockHTTP.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return([]byte("v1.29.1+k0s.0"), nil)
 
 				version, err := k0sManager.GetLatestVersion()
 				Expect(err).ToNot(HaveOccurred())
@@ -77,7 +77,7 @@ var _ = Describe("K0s", func() {
 
 		Context("when version fetch fails", func() {
 			It("returns an error", func() {
-				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(nil, errors.New("network error"))
+				mockHTTP.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(nil, errors.New("network error"))
 
 				_, err := k0sManager.GetLatestVersion()
 				Expect(err).To(HaveOccurred())
@@ -89,7 +89,7 @@ var _ = Describe("K0s", func() {
 		Context("when version is empty", func() {
 			It("returns an error", func() {
 				emptyVersionBytes := []byte("   \n  ")
-				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(emptyVersionBytes, nil)
+				mockHTTP.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(emptyVersionBytes, nil)
 
 				_, err := k0sManager.GetLatestVersion()
 				Expect(err).To(HaveOccurred())
@@ -100,7 +100,7 @@ var _ = Describe("K0s", func() {
 		Context("when version has whitespace", func() {
 			It("trims whitespace correctly", func() {
 				versionWithWhitespace := []byte("  v1.29.1+k0s.0  \n")
-				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(versionWithWhitespace, nil)
+				mockHTTP.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(versionWithWhitespace, nil)
 
 				version, err := k0sManager.GetLatestVersion()
 				Expect(err).ToNot(HaveOccurred())
@@ -156,7 +156,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -202,7 +202,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -234,7 +234,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -276,7 +276,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(mockFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", mockFile, false).Return(errors.New("download failed"))
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", mockFile, false).Return(errors.New("download failed"))
 				// The truncated destination must not stay behind as a reusable cache entry.
 				mockFileWriter.EXPECT().Remove(k0sPath + ".partial").Return(nil)
 
@@ -299,7 +299,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -335,7 +335,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
 				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -367,7 +367,7 @@ var _ = Describe("K0s", func() {
 		expectAirgapDownload := func(version, assetName string, downloadErr error, otherAssets ...string) {
 			path := bundlePath(version)
 
-			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
+			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
 				Return(releaseJSON(append(otherAssets, assetName)...), nil)
 
 			Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
@@ -381,7 +381,7 @@ var _ = Describe("K0s", func() {
 			mockFileWriter.EXPECT().CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.partial").Return(path+".partial", nil)
 
 			mockFileWriter.EXPECT().Create(path+".partial").Return(realFile, nil)
-			mockHttp.EXPECT().Download(
+			mockHTTP.EXPECT().Download(
 				"https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, realFile, false,
 			).Return(downloadErr)
 
@@ -453,7 +453,7 @@ var _ = Describe("K0s", func() {
 
 		It("fails when the release metadata cannot be fetched", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(legacyVersion)).Return(false)
-			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
+			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
 				Return(nil, errors.New("network error"))
 
 			_, err := k0sManager.DownloadAirgapBundle(legacyVersion, "", k0s.DownloadOptions{})
@@ -462,7 +462,7 @@ var _ = Describe("K0s", func() {
 
 		It("fails when the release has no airgap bundle for the platform", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(legacyVersion)).Return(false)
-			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
+			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
 				Return(releaseJSON("k0s-v1.31.14+k0s.0-amd64"), nil)
 
 			_, err := k0sManager.DownloadAirgapBundle(legacyVersion, "", k0s.DownloadOptions{})
@@ -520,11 +520,11 @@ var _ = Describe("K0s", func() {
 
 			mockFileWriter.EXPECT().MkdirAll(bundleDir, os.FileMode(0755)).Return(nil)
 			mockFileWriter.EXPECT().Exists(bundlePath).Return(false)
-			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
+			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
 				Return(releaseJSON(assetName), nil)
 			mockFileWriter.EXPECT().CreateTemp(bundleDir, "bundle.tar.*.partial").Return(bundlePath+".partial", nil)
 			mockFileWriter.EXPECT().Create(bundlePath+".partial").Return(realFile, nil)
-			mockHttp.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, realFile, false).Return(nil)
+			mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, realFile, false).Return(nil)
 			mockFileWriter.EXPECT().Chmod(bundlePath+".partial", os.FileMode(0644)).Return(nil)
 			mockFileWriter.EXPECT().Rename(bundlePath+".partial", bundlePath).Return(nil)
 

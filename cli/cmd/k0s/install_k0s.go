@@ -142,7 +142,7 @@ const vaultSecretNameKubeconfig = "kubeConfig"
 
 // InstallK0s installs k0s with the given k0sctl config, or with one generated from the
 // command options.
-func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.K0sManager, k0sctl k0sinstaller.K0sctlManager) error {
+func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.Manager, k0sctl k0sinstaller.K0sctlManager) error {
 	if err := c.FileWriter.MkdirAll(c.Env.GetOmsWorkdir(), 0755); err != nil {
 		return fmt.Errorf("failed to create oms workdir: %w", err)
 	}
@@ -176,7 +176,7 @@ func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageMana
 
 // getK0sctlConfigPath returns the k0sctl config given with --config, or generates one
 // into the OMS workdir.
-func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s k0sinstaller.K0sManager) (string, error) {
+func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s k0sinstaller.Manager) (string, error) {
 	if c.Opts.K0sctlConfig != "" {
 		if !c.FileWriter.Exists(c.Opts.K0sctlConfig) {
 			return "", fmt.Errorf("k0sctl config '%s' does not exist", c.Opts.K0sctlConfig)
@@ -303,7 +303,7 @@ func (c *InstallK0sCmd) K0sControllerUnitInstalled(unitPath string) (bool, error
 	return false, nil
 }
 
-func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.K0sManager) error {
+func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.Manager) error {
 	if c.Opts.SSHKeyPath != "" || c.Opts.Vault != "" {
 		return fmt.Errorf("--ssh-key-path and --vault are not supported with --single")
 	}
@@ -362,7 +362,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 	statusCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
-	readiness := k0sinstaller.NewK0sReadinessClient(installedPath)
+	readiness := k0sinstaller.NewReadinessClient(installedPath)
 	if err := waitForK0sReady(statusCtx, 2*time.Second, readiness); err != nil {
 		return fmt.Errorf("failed to wait for k0s installation: %w", err)
 	}
@@ -396,7 +396,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 	return nil
 }
 
-func waitForK0sNode(ctx context.Context, interval time.Duration, readiness k0sinstaller.K0sReadinessClient) (string, error) {
+func waitForK0sNode(ctx context.Context, interval time.Duration, readiness k0sinstaller.ReadinessClient) (string, error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -424,7 +424,7 @@ func waitForK0sNode(ctx context.Context, interval time.Duration, readiness k0sin
 	}
 }
 
-func waitForK0sReady(ctx context.Context, interval time.Duration, readiness k0sinstaller.K0sReadinessClient) error {
+func waitForK0sReady(ctx context.Context, interval time.Duration, readiness k0sinstaller.ReadinessClient) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -462,7 +462,7 @@ func waitForK0sReady(ctx context.Context, interval time.Duration, readiness k0si
 	}
 }
 
-func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s k0sinstaller.K0sManager, k0sVersion string) (string, error) {
+func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s k0sinstaller.Manager, k0sVersion string) (string, error) {
 	if c.Opts.NoDownload {
 		return "", nil
 	}

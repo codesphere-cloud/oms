@@ -3,7 +3,7 @@
 ## Required checks
 
 - Run focused package tests during development.
-- Both `make test` and `make lint` must pass before completing Go code or test changes. Also run `make lint-changed` to check changes against `origin/main`. Fix failures before marking the work complete.
+- Both `make test` and `make lint` must pass before completing Go code or test changes. Also run `make lint-changed` to check changes against `origin/main` and `golangci-lint run path/to/package` and fix all findings in all changed files to prepare for the new linter config. Fix failures before marking the work complete.
 
 ## Architecture and CLI conventions
 

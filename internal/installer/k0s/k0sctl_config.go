@@ -19,15 +19,18 @@ type K0sctlConfig struct {
 	Spec       K0sctlSpec `yaml:"spec"`
 }
 
+// K0sctlMeta is the metadata of the k0sctl cluster config.
 type K0sctlMeta struct {
 	Name string `yaml:"name"`
 }
 
+// K0sctlSpec lists the hosts of the k0sctl cluster config and the k0s to install on them.
 type K0sctlSpec struct {
 	Hosts []K0sctlHost `yaml:"hosts"`
 	K0s   K0sctlK0s    `yaml:"k0s"`
 }
 
+// K0sctlHost is a node that k0sctl installs k0s on.
 type K0sctlHost struct {
 	Role             string            `yaml:"role"`
 	SSH              K0sctlSSH         `yaml:"ssh"`
@@ -62,6 +65,7 @@ type K0sctlOptions struct {
 	AirgapBundlePath string
 }
 
+// K0sctlSSH configures how k0sctl connects to a host.
 type K0sctlSSH struct {
 	Address string         `yaml:"address"`
 	User    string         `yaml:"user"`
@@ -70,6 +74,7 @@ type K0sctlSSH struct {
 	Bastion *K0sctlBastion `yaml:"bastion,omitempty"`
 }
 
+// K0sctlBastion is a jump host through which k0sctl connects to a host.
 type K0sctlBastion struct {
 	Address string `yaml:"address"`
 	User    string `yaml:"user"`
@@ -77,15 +82,18 @@ type K0sctlBastion struct {
 	KeyPath string `yaml:"keyPath,omitempty"`
 }
 
+// K0sctlK0s is the k0s version and config that k0sctl installs.
 type K0sctlK0s struct {
-	Version string     `yaml:"version"`
-	Config  *K0sConfig `yaml:"config,omitempty"`
+	Version string  `yaml:"version"`
+	Config  *Config `yaml:"config,omitempty"`
 }
 
+// K0sctlHooks are commands that k0sctl runs on a host during its operations.
 type K0sctlHooks struct {
 	Apply *K0sctlApplyHooks `yaml:"apply,omitempty"`
 }
 
+// K0sctlApplyHooks are commands that k0sctl runs on a host before and after applying the config.
 type K0sctlApplyHooks struct {
 	Before []string `yaml:"before,omitempty"`
 	After  []string `yaml:"after,omitempty"`
@@ -185,10 +193,19 @@ func GenerateK0sctlConfig(installConfig *files.RootConfig, options K0sctlOptions
 
 // Marshal serializes the k0sctl config to YAML
 func (c *K0sctlConfig) Marshal() ([]byte, error) {
-	return yaml.Marshal(c)
+	data, err := yaml.Marshal(c)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal k0sctl config: %w", err)
+	}
+
+	return data, nil
 }
 
 // Unmarshal deserializes YAML to a k0sctl config
 func (c *K0sctlConfig) Unmarshal(data []byte) error {
-	return yaml.Unmarshal(data, c)
+	if err := yaml.Unmarshal(data, c); err != nil {
+		return fmt.Errorf("failed to unmarshal k0sctl config: %w", err)
+	}
+
+	return nil
 }

@@ -30,6 +30,8 @@ const (
 // renovate: datasource=github-releases depName=k0sproject/k0sctl
 const DefaultK0sctlVersion = "v0.34.0"
 
+// K0sctlManager downloads k0sctl and runs it to install, reset and access k0s clusters.
+//
 //mockery:generate: true
 type K0sctlManager interface {
 	GetLatestVersion() (string, error)
@@ -39,9 +41,10 @@ type K0sctlManager interface {
 	GetKubeconfig(configPath string, k0sctlPath string) (string, error)
 }
 
+// K0sctl downloads k0sctl releases from GitHub into the OMS cache and runs k0sctl.
 type K0sctl struct {
 	Env        env.Env
-	Http       portal.Http
+	HTTP       portal.Http
 	FileWriter util.FileIO
 	Goos       string
 	Goarch     string
@@ -54,7 +57,7 @@ type K0sctl struct {
 func NewK0sctl(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) *K0sctl {
 	return &K0sctl{
 		Env:        env,
-		Http:       hw,
+		HTTP:       hw,
 		FileWriter: fw,
 		Goos:       runtime.GOOS,
 		Goarch:     runtime.GOARCH,
@@ -71,8 +74,9 @@ func (k *K0sctl) context() context.Context {
 	return k.ctx
 }
 
+// GetLatestVersion returns the version of the latest k0sctl release.
 func (k *K0sctl) GetLatestVersion() (string, error) {
-	release, err := getGitHubRelease(k.Http, k0sctlReleaseAPIURL, "latest k0sctl release")
+	release, err := getGitHubRelease(k.HTTP, k0sctlReleaseAPIURL, "latest k0sctl release")
 	if err != nil {
 		return "", err
 	}
@@ -115,7 +119,7 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) 
 
 	io.Verbosef(!opts.Quiet, "Downloading k0sctl %s from %s", version, downloadURL)
 
-	if err := downloadToPath(k.FileWriter, k.Http, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
 		return "", err
 	}
 
@@ -138,6 +142,7 @@ func (k *K0sctl) requireBinaryAndConfig(configPath, k0sctlPath string) error {
 	return nil
 }
 
+// Apply deploys the k0s cluster of the k0sctl config at configPath.
 func (k *K0sctl) Apply(configPath string, k0sctlPath string, force bool) error {
 	if err := k.requireBinaryAndConfig(configPath, k0sctlPath); err != nil {
 		return err
@@ -166,6 +171,8 @@ func (k *K0sctl) Apply(configPath string, k0sctlPath string, force bool) error {
 	return nil
 }
 
+// Reset removes k0s from all hosts of the k0sctl config at configPath. It does nothing
+// if the k0sctl binary does not exist.
 func (k *K0sctl) Reset(configPath string, k0sctlPath string) error {
 	if !k.FileWriter.Exists(k0sctlPath) {
 		return nil
@@ -189,6 +196,7 @@ func (k *K0sctl) Reset(configPath string, k0sctlPath string) error {
 	return nil
 }
 
+// GetKubeconfig returns the admin kubeconfig of the k0s cluster of the k0sctl config at configPath.
 func (k *K0sctl) GetKubeconfig(configPath string, k0sctlPath string) (string, error) {
 	if err := k.requireBinaryAndConfig(configPath, k0sctlPath); err != nil {
 		return "", err
