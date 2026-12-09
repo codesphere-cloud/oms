@@ -14,10 +14,10 @@ import (
 )
 
 var _ = Describe("Single-node k0s readiness", func() {
-	var readiness *k0sinstaller.MockK0sReadinessClient
+	var readiness *k0sinstaller.MockReadinessClient
 
 	BeforeEach(func() {
-		readiness = k0sinstaller.NewMockK0sReadinessClient(GinkgoT())
+		readiness = k0sinstaller.NewMockReadinessClient(GinkgoT())
 	})
 
 	It("accepts a controller connected to the API", func() {

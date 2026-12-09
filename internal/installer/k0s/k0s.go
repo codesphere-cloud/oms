@@ -26,16 +26,19 @@ const (
 	k0sBinaryName     = "k0s"
 )
 
+// Manager resolves k0s versions and downloads the k0s binary and airgap bundle.
+//
 //mockery:generate: true
-type K0sManager interface {
+type Manager interface {
 	GetLatestVersion() (string, error)
 	Download(version string, opts DownloadOptions) (string, error)
 	DownloadAirgapBundle(version, path string, opts DownloadOptions) (string, error)
 }
 
+// K0s downloads k0s releases from GitHub into the OMS cache.
 type K0s struct {
 	Env        env.Env
-	Http       portal.Http
+	HTTP       portal.Http
 	FileWriter util.FileIO
 	Goos       string
 	Goarch     string
@@ -45,10 +48,10 @@ type K0s struct {
 
 // NewK0s returns a K0s manager whose started binaries are interrupted once ctx is cancelled.
 // HTTP requests are cancelled through hw, which carries its own context.
-func NewK0s(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) K0sManager {
+func NewK0s(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) Manager {
 	return &K0s{
 		Env:        env,
-		Http:       hw,
+		HTTP:       hw,
 		FileWriter: fw,
 		Goos:       runtime.GOOS,
 		Goarch:     runtime.GOARCH,
@@ -65,8 +68,9 @@ func (k *K0s) context() context.Context {
 	return k.ctx
 }
 
+// GetLatestVersion returns the current stable k0s version.
 func (k *K0s) GetLatestVersion() (string, error) {
-	versionBytes, err := k.Http.Get("https://docs.k0sproject.io/stable.txt")
+	versionBytes, err := k.HTTP.Get("https://docs.k0sproject.io/stable.txt")
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch version info: %w", err)
 	}
@@ -105,7 +109,7 @@ func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
 
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 
-	if err := downloadToPath(k.FileWriter, k.Http, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
 		return "", err
 	}
 

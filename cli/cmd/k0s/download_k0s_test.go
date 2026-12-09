@@ -23,14 +23,14 @@ var _ = Describe("DownloadK0sk0s", func() {
 		globalOpts     *util.GlobalOptions
 		mockEnv        *env.MockEnv
 		mockFileWriter *intutil.MockFileIO
-		mockK0sManager *k0sinstaller.MockK0sManager
+		mockK0sManager *k0sinstaller.MockManager
 		mockK0sctl     *k0sinstaller.MockK0sctlManager
 	)
 
 	BeforeEach(func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
 		mockFileWriter = intutil.NewMockFileIO(GinkgoT())
-		mockK0sManager = k0sinstaller.NewMockK0sManager(GinkgoT())
+		mockK0sManager = k0sinstaller.NewMockManager(GinkgoT())
 		mockK0sctl = k0sinstaller.NewMockK0sctlManager(GinkgoT())
 		globalOpts = &util.GlobalOptions{}
 		opts = &k0s.DownloadK0sOpts{

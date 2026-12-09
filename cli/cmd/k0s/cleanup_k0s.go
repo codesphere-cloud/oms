@@ -51,7 +51,7 @@ func (c *CleanupK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 	nodeClient := node.NewSSHNodeClient(cmd.Context(), !c.Opts.Verbose)
 
 	var nodes []*node.Node
-	for _, ip := range k0sinstaller.K0sCleanupNodeIPs(config) {
+	for _, ip := range k0sinstaller.CleanupNodeIPs(config) {
 		nodes = append(nodes, &node.Node{
 			FileIO:     c.FileWriter,
 			KeyPath:    intutil.ExpandPath(c.Opts.SSHKeyPath),
@@ -128,7 +128,7 @@ func (c *CleanupK0sCmd) CleanupK0s(ctx context.Context, nodes []*node.Node) erro
 
 		log.Printf("Cleaning up k0s on %s...", n.GetName())
 
-		if err := n.RunSSHCommand("root", k0sinstaller.K0sCleanupScript()); err != nil {
+		if err := n.RunSSHCommand("root", k0sinstaller.CleanupScript()); err != nil {
 			errs = append(errs, fmt.Errorf("failed to clean up k0s on %s: %w", n.GetName(), err))
 			continue
 		}

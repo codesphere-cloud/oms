@@ -55,7 +55,7 @@ func (k *K0s) DownloadAirgapBundle(version, path string, opts DownloadOptions) (
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 	io.Verbosef(!opts.Quiet, "Downloading k0s airgap bundle from %s", downloadURL)
 
-	if err := downloadToPath(k.FileWriter, k.Http, path, downloadURL, opts.Quiet, 0644); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, path, downloadURL, opts.Quiet, 0644); err != nil {
 		return "", err
 	}
 
@@ -70,7 +70,7 @@ func (k *K0s) DownloadAirgapBundle(version, path string, opts DownloadOptions) (
 // "k0s-airgap-bundle-<version>-<os>-<arch>.tar", so the name is resolved from the
 // release metadata instead of being constructed.
 func (k *K0s) resolveAirgapBundleAssetName(version string) (string, error) {
-	release, err := getGitHubRelease(k.Http, k0sReleaseAPIURL+"/"+version, "k0s release "+version)
+	release, err := getGitHubRelease(k.HTTP, k0sReleaseAPIURL+"/"+version, "k0s release "+version)
 	if err != nil {
 		return "", err
 	}

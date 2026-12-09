@@ -14,7 +14,7 @@ import (
 )
 
 var _ = Describe("K0sCleanup", func() {
-	Describe("K0sCleanupNodeIPs", func() {
+	Describe("CleanupNodeIPs", func() {
 		It("returns control planes and workers without duplicates", func() {
 			installConfig := newTestConfig("test-dc", true, "10.0.1.10", "10.0.1.11")
 			installConfig.Kubernetes.Workers = []files.K8sNode{
@@ -22,24 +22,24 @@ var _ = Describe("K0sCleanup", func() {
 				{IPAddress: "10.0.1.20"},
 			}
 
-			Expect(k0s.K0sCleanupNodeIPs(installConfig)).To(Equal([]string{"10.0.1.10", "10.0.1.11", "10.0.1.20"}))
+			Expect(k0s.CleanupNodeIPs(installConfig)).To(Equal([]string{"10.0.1.10", "10.0.1.11", "10.0.1.20"}))
 		})
 
 		It("returns workers when there are no control planes", func() {
 			installConfig := newTestConfig("test-dc", true)
 			installConfig.Kubernetes.Workers = []files.K8sNode{{IPAddress: "10.0.1.20"}}
 
-			Expect(k0s.K0sCleanupNodeIPs(installConfig)).To(Equal([]string{"10.0.1.20"}))
+			Expect(k0s.CleanupNodeIPs(installConfig)).To(Equal([]string{"10.0.1.20"}))
 		})
 
 		It("returns nothing for an install-config without nodes", func() {
-			Expect(k0s.K0sCleanupNodeIPs(newTestConfig("test-dc", true))).To(BeEmpty())
+			Expect(k0s.CleanupNodeIPs(newTestConfig("test-dc", true))).To(BeEmpty())
 		})
 	})
 
-	Describe("K0sCleanupScript", func() {
+	Describe("CleanupScript", func() {
 		It("contains every cleanup step", func() {
-			script := k0s.K0sCleanupScript()
+			script := k0s.CleanupScript()
 
 			Expect(script).To(ContainSubstring("for svc in k0sworker k0scontroller"))
 			Expect(script).To(ContainSubstring(`systemctl stop "$svc.service"`))
@@ -53,7 +53,7 @@ var _ = Describe("K0sCleanup", func() {
 		})
 
 		It("unmounts only volumes below the k0s directories and refuses to delete through them", func() {
-			script := k0s.K0sCleanupScript()
+			script := k0s.CleanupScript()
 
 			Expect(script).To(ContainSubstring(`'$2 ~ "^/(var/lib/k0s|etc/k0s)/"`))
 
@@ -68,7 +68,7 @@ var _ = Describe("K0sCleanup", func() {
 		})
 
 		It("refuses to delete while a k0s service or kubelet is still running", func() {
-			script := k0s.K0sCleanupScript()
+			script := k0s.CleanupScript()
 
 			serviceCheck := strings.Index(script, `if systemctl is-active --quiet "$svc.service"; then`)
 			kubeletCheck := strings.Index(script, "if pgrep -x kubelet >/dev/null 2>&1; then")
@@ -81,7 +81,7 @@ var _ = Describe("K0sCleanup", func() {
 		})
 
 		It("runs k0s reset only while k0s data is left and fails after the cleanup if it fails", func() {
-			script := k0s.K0sCleanupScript()
+			script := k0s.CleanupScript()
 
 			Expect(script).To(ContainSubstring(`if [ -z "$(ls -A /var/lib/k0s 2>/dev/null)" ]; then`))
 			Expect(script).To(ContainSubstring(`"$K0S" reset || RESET_FAILED=1`))
@@ -92,7 +92,7 @@ var _ = Describe("K0sCleanup", func() {
 		})
 
 		It("keeps dedicated k0s mounts and deletes only their contents", func() {
-			script := k0s.K0sCleanupScript()
+			script := k0s.CleanupScript()
 
 			Expect(script).To(ContainSubstring(`if mountpoint -q "$dir"; then`))
 			Expect(script).To(ContainSubstring(`find "$dir" -mindepth 1 -maxdepth 1 -exec rm -rf --one-file-system {} + || exit 1`))

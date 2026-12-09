@@ -12,7 +12,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 )
 
-var _ = Describe("K0sConfig", func() {
+var _ = Describe("Config", func() {
 	Describe("GenerateK0sConfig", func() {
 		Context("with valid install-config", func() {
 			It("should generate k0s config with control plane settings", func() {
@@ -78,7 +78,7 @@ var _ = Describe("K0sConfig", func() {
 				Expect(yamlData).ToNot(BeEmpty())
 
 				// Verify it can be unmarshalled back
-				var parsedConfig k0s.K0sConfig
+				var parsedConfig k0s.Config
 
 				err = yaml.Unmarshal(yamlData, &parsedConfig)
 				Expect(err).ToNot(HaveOccurred())

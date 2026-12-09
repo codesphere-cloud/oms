@@ -78,7 +78,7 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 
 // DownloadK0s downloads the k0s and k0sctl binaries and, with --airgapped, the airgap
 // image bundle.
-func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.K0sManager, k0sctl k0sinstaller.K0sctlManager) error {
+func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.Manager, k0sctl k0sinstaller.K0sctlManager) error {
 	if c.Opts.Path != "" && !c.Opts.Airgap {
 		return fmt.Errorf("--path requires --airgapped")
 	}

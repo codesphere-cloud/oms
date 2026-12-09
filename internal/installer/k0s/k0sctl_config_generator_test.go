@@ -36,7 +36,7 @@ k8s-workers:
 	var (
 		mockFileWriter *util.MockFileIO
 		mockPM         *installer.MockPackageManager
-		mockK0s        *k0s.MockK0sManager
+		mockK0s        *k0s.MockManager
 		generator      k0s.K0sctlConfigGenerator
 		written        k0s.K0sctlConfig
 	)
@@ -44,7 +44,7 @@ k8s-workers:
 	BeforeEach(func() {
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 		mockPM = installer.NewMockPackageManager(GinkgoT())
-		mockK0s = k0s.NewMockK0sManager(GinkgoT())
+		mockK0s = k0s.NewMockManager(GinkgoT())
 		written = k0s.K0sctlConfig{}
 
 		generator = k0s.K0sctlConfigGenerator{

@@ -9,10 +9,10 @@ import (
 	"os/exec"
 )
 
-// K0sReadinessClient queries the local k0s service and registered nodes.
+// ReadinessClient queries the local k0s service and registered nodes.
 //
 //mockery:generate: true
-type K0sReadinessClient interface {
+type ReadinessClient interface {
 	Status(context.Context) ([]byte, error)
 	Nodes(context.Context) ([]byte, error)
 }
@@ -21,8 +21,8 @@ type k0sReadinessClient struct {
 	binary string
 }
 
-// NewK0sReadinessClient queries k0s using the installed binary.
-func NewK0sReadinessClient(binary string) K0sReadinessClient {
+// NewReadinessClient queries k0s using the installed binary.
+func NewReadinessClient(binary string) ReadinessClient {
 	return &k0sReadinessClient{binary: binary}
 }
 
