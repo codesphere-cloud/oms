@@ -5,9 +5,9 @@ Generate a k0sctl config for installing k0s
 ### Synopsis
 
 Generate a k0sctl configuration without installing k0s. Nothing is
-downloaded: the k0s binary is taken from the package or the OMS cache, see
-'oms download k0s'. The config can be generated on any platform, installing k0s with
-it is only supported on Linux amd64.
+downloaded: the k0s binary is taken from --k0s-binary, the package or the OMS cache,
+see 'oms download k0s'. The config can be generated on any platform, installing k0s
+with it is only supported on Linux amd64.
 
 The cluster is defined by a Codesphere install-config, an Ansible inventory and flags,
 with increasing precedence: install-config < Ansible inventory < flags. Each source
@@ -19,7 +19,9 @@ worker runs both roles.
 An existing k0sctl config is only overwritten after confirmation or with --yes.
 
 With --airgapped, the generated config makes k0sctl upload the k0s airgap image
-bundle to every node that runs a worker and stops k0s from pulling images.
+bundle to every node that runs a worker and stops k0s from pulling images. --path only
+replaces the airgap bundle of the OMS cache; use --k0s-binary or --package to also
+take the k0s binary from outside the OMS cache.
 
 ```
 oms init k0s-config [flags]
@@ -52,6 +54,9 @@ $ oms init k0s-config --install-config <path> --airgapped
 # Generate an airgap k0sctl config using the given airgap bundle
 $ oms init k0s-config --install-config <path> --airgapped --path <bundle>
 
+# Generate an airgap k0sctl config using the given airgap bundle and k0s binary, without the OMS cache
+$ oms init k0s-config --install-config <path> --airgapped --path <bundle> --k0s-binary <binary>
+
 ```
 
 ### Options
@@ -65,6 +70,7 @@ $ oms init k0s-config --install-config <path> --airgapped --path <bundle>
   -f, --force[=true|false]         Force extracting k0s from the package even if it was extracted before
   -h, --help[=true|false]          help for k0s-config
       --install-config string      Path to Codesphere install-config file
+      --k0s-binary string          Path to the k0s binary to upload to the nodes (default: the k0s binary of the package or the OMS cache)
       --no-download[=true|false]   Do not upload a k0s binary, the nodes download k0s themselves
   -o, --output string              Output file path for the k0sctl config (default: k0sctl-config-<datacenter>.yaml in the OMS workdir)
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
