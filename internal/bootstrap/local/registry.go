@@ -6,9 +6,12 @@ package local
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/google/go-containerregistry/pkg/authn"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -69,26 +72,77 @@ func (b *LocalBootstrapper) ensureCNPGPullSecret() error {
 }
 
 func (e *CodesphereEnvironment) registryPullAuths() (map[string]authn.AuthConfig, error) {
+	registries, err := e.cnpgVaultEntries()
+	if err != nil {
+		return nil, err
+	}
+
+	auths := make(map[string]authn.AuthConfig, len(registries))
+	for registry, entries := range registries {
+		if entries.username == files.SecretRegistryUsername {
+			auths[registry] = authn.AuthConfig{Username: e.RegistryUser, Password: e.RegistryPassword}
+			continue
+		}
+
+		username := vaultPassword(e.Vault, entries.username)
+
+		password := vaultPassword(e.Vault, entries.password)
+		if username == "" || password == "" {
+			return nil, fmt.Errorf("username and password are required for additional registry %q", registry)
+		}
+
+		auths[registry] = authn.AuthConfig{Username: username, Password: password}
+	}
+
+	return auths, nil
+}
+
+type registryVaultEntries struct {
+	username, password string
+}
+
+func (e *CodesphereEnvironment) cnpgVaultEntries() (map[string]registryVaultEntries, error) {
 	registry, err := e.registryURL()
 	if err != nil {
 		return nil, err
 	}
 
-	auths := map[string]authn.AuthConfig{
-		registry: {Username: e.RegistryUser, Password: e.RegistryPassword},
+	registries := map[string]registryVaultEntries{
+		registry: {username: files.SecretRegistryUsername, password: files.SecretRegistryPassword},
 	}
 	for _, additional := range e.InstallConfig.AdditionalRegistries {
-		username := vaultPassword(e.Vault, files.AdditionalRegistryUsernameSecret(additional.Name))
-
-		password := vaultPassword(e.Vault, files.AdditionalRegistryPasswordSecret(additional.Name))
-		if username == "" || password == "" {
-			return nil, fmt.Errorf("username and password are required for additional registry %q", additional.Name)
+		registries[additional.Registry] = registryVaultEntries{
+			username: files.AdditionalRegistryUsernameSecret(additional.Name),
+			password: files.AdditionalRegistryPasswordSecret(additional.Name),
 		}
-
-		auths[additional.Registry] = authn.AuthConfig{Username: username, Password: password}
 	}
 
-	return auths, nil
+	return registries, nil
+}
+
+func (e *CodesphereEnvironment) cnpgRegistryExternalSecretValues() (map[string]any, error) {
+	registries, err := e.cnpgVaultEntries()
+	if err != nil {
+		return nil, err
+	}
+
+	values := make([]map[string]string, 0, len(registries))
+	for _, registry := range slices.Sorted(maps.Keys(registries)) {
+		entries := registries[registry]
+		values = append(values, map[string]string{
+			"registry":         registry,
+			"usernameProperty": vault.PasswordKey(entries.username),
+			"passwordProperty": vault.PasswordKey(entries.password),
+		})
+	}
+
+	return map[string]any{
+		"enabled":            true,
+		"name":               cnpgPullSecretName,
+		"clusterSecretStore": cnpgVaultStore,
+		"vaultSecret":        vault.VaultSecretName,
+		"registries":         values,
+	}, nil
 }
 
 func vaultPassword(vault *files.InstallVault, name string) string {
