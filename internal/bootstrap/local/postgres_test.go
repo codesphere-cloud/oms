@@ -42,7 +42,7 @@ var _ = Describe("local bootstrap PostgreSQL credentials", func() {
 			InstallConfig: &config, Vault: vault,
 		}}
 
-		Expect(b.recordPostgresCredentials()).To(Succeed())
+		Expect(b.fetchPostgresCredentials()).To(Succeed())
 
 		Expect(config.Postgres.CACertPem).To(Equal("postgres-ca"))
 		Expect(vault.GetSecret(files.SecretPostgresPassword)).To(Equal(&files.SecretEntry{

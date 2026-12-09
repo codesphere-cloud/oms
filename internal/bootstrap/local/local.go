@@ -15,7 +15,6 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/bootstrap"
 	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
@@ -659,9 +658,6 @@ func (b *LocalBootstrapper) configureLocalClusterComponents() error {
 	operator.ManagedExternally = legacyOperator != nil
 	operator.Override = util.DeepMergeMaps(files.ChartValues{
 		"cloudnative-pg": map[string]any{
-			"imagePullSecrets":  []any{map[string]any{"name": pcapps.RegistryPullSecretName}},
-			"priorityClassName": "",
-			"monitoring":        map[string]any{"podMonitorEnabled": false},
 			"resources": map[string]any{
 				"requests": map[string]any{"cpu": "0", "memory": "0"},
 			},
