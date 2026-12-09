@@ -17,8 +17,8 @@ import (
 
 	"github.com/codesphere-cloud/oms/cli/cmd/k0s"
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 )
 
@@ -80,8 +80,8 @@ var _ = Describe("CleanupK0sCmd", func() {
 	Context("CleanupK0s method", func() {
 		It("cleans up and reboots every node", func() {
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", installer.K0sCleanupScript()).Return(nil).Once()
-				mockNodeClient.EXPECT().RunCommand(n, "root", installer.K0sRebootCommand).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.K0sRebootCommand).Return(nil).Once()
 			}
 
 			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
@@ -91,16 +91,16 @@ var _ = Describe("CleanupK0sCmd", func() {
 			c.Opts.SkipReboot = true
 
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", installer.K0sCleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
 			}
 
 			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
 		})
 
 		It("continues with the remaining nodes and skips the reboot of failed ones", func() {
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", installer.K0sCleanupScript()).Return(errors.New("connection refused")).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", installer.K0sCleanupScript()).Return(nil).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", installer.K0sRebootCommand).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sCleanupScript()).Return(errors.New("connection refused")).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.K0sRebootCommand).Return(nil).Once()
 
 			err := c.CleanupK0s(context.Background(), nodes)
 			Expect(err).To(MatchError(ContainSubstring("failed to clean up k0s on 10.0.0.1")))
@@ -110,8 +110,8 @@ var _ = Describe("CleanupK0sCmd", func() {
 		It("reports reboot failures", func() {
 			c.Opts.SkipReboot = false
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", installer.K0sCleanupScript()).Return(nil).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", installer.K0sRebootCommand).Return(errors.New("boom")).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sRebootCommand).Return(errors.New("boom")).Once()
 
 			err := c.CleanupK0s(context.Background(), nodes[:1])
 			Expect(err).To(MatchError(ContainSubstring("failed to reboot 10.0.0.1")))
@@ -128,7 +128,7 @@ var _ = Describe("CleanupK0sCmd", func() {
 			c.ConfirmReader = strings.NewReader("yes\n")
 
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", installer.K0sCleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
 			}
 
 			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
@@ -146,7 +146,7 @@ var _ = Describe("CleanupK0sCmd", func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", installer.K0sCleanupScript()).
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sCleanupScript()).
 				Run(func(*node.Node, string, string) { cancel() }).Return(nil).Once()
 
 			err := c.CleanupK0s(ctx, nodes)
@@ -158,8 +158,8 @@ var _ = Describe("CleanupK0sCmd", func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", installer.K0sCleanupScript()).Return(nil).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", installer.K0sCleanupScript()).
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sCleanupScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.K0sCleanupScript()).
 				Run(func(*node.Node, string, string) { cancel() }).Return(errors.New("connection refused")).Once()
 
 			err := c.CleanupK0s(ctx, nodes)

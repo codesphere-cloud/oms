@@ -1,15 +1,15 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"gopkg.in/yaml.v3"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 )
 
 var _ = Describe("K0sConfig", func() {
@@ -21,7 +21,7 @@ var _ = Describe("K0sConfig", func() {
 				installConfig.Kubernetes.PodCIDR = "10.244.0.0/16"
 				installConfig.Kubernetes.ServiceCIDR = "10.96.0.0/12"
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(k0sConfig).ToNot(BeNil())
 
@@ -59,7 +59,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle minimal configuration", func() {
 				installConfig := newTestConfig("minimal", true, "192.168.1.100")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(k0sConfig).ToNot(BeNil())
 				Expect(k0sConfig.Metadata.Name).To(Equal("codesphere-minimal"))
@@ -70,7 +70,7 @@ var _ = Describe("K0sConfig", func() {
 				installConfig.Kubernetes.PodCIDR = "10.244.0.0/16"
 				installConfig.Kubernetes.ServiceCIDR = "10.96.0.0/12"
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).ToNot(HaveOccurred())
 
 				yamlData, err := k0sConfig.Marshal()
@@ -78,7 +78,7 @@ var _ = Describe("K0sConfig", func() {
 				Expect(yamlData).ToNot(BeEmpty())
 
 				// Verify it can be unmarshalled back
-				var parsedConfig installer.K0sConfig
+				var parsedConfig k0s.K0sConfig
 
 				err = yaml.Unmarshal(yamlData, &parsedConfig)
 				Expect(err).ToNot(HaveOccurred())
@@ -88,7 +88,7 @@ var _ = Describe("K0sConfig", func() {
 
 		Context("with invalid input", func() {
 			It("should return error for nil install-config", func() {
-				k0sConfig, err := installer.GenerateK0sConfig(nil)
+				k0sConfig, err := k0s.GenerateK0sConfig(nil)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("installConfig cannot be nil"))
 				Expect(k0sConfig).To(BeNil())
@@ -101,7 +101,7 @@ var _ = Describe("K0sConfig", func() {
 				installConfig.Kubernetes.PodCIDR = "10.244.0.0/16"
 				installConfig.Kubernetes.ServiceCIDR = "10.96.0.0/12"
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(k0sConfig).ToNot(BeNil())
 				// Should still have basic structure but no specific config
@@ -113,7 +113,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle empty datacenter name", func() {
 				installConfig := newTestConfig("", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Metadata.Name).To(Equal("codesphere-"))
 			})
@@ -122,7 +122,7 @@ var _ = Describe("K0sConfig", func() {
 				installConfig := newTestConfig("test", true)
 				installConfig.Kubernetes.ControlPlanes = []files.K8sNode{}
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				// Should have basic structure but no API/Storage config
 				Expect(k0sConfig.Spec.API).To(BeNil())
@@ -132,7 +132,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle nil control plane addresses", func() {
 				installConfig := newTestConfig("test", true)
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.API).To(BeNil())
 			})
@@ -140,7 +140,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle missing APIServerHost", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.API.ExternalAddress).To(BeEmpty())
 				Expect(k0sConfig.Spec.API.SANs).To(ConsistOf("10.0.0.1"))
@@ -149,7 +149,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle missing network CIDRs", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.Network).NotTo(BeNil())
 				Expect(k0sConfig.Spec.Network.Provider).To(Equal("calico"))
@@ -158,7 +158,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should use default network provider", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.Network.Provider).To(Equal("calico"))
 			})
@@ -167,7 +167,7 @@ var _ = Describe("K0sConfig", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1")
 				installConfig.Kubernetes.APIServerHost = "api.example.com"
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.API.SANs).To(HaveLen(2))
 				Expect(k0sConfig.Spec.API.SANs).To(ContainElements("10.0.0.1", "api.example.com"))
@@ -176,7 +176,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should handle special characters in datacenter name", func() {
 				installConfig := newTestConfig("test-dc_01.prod", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Metadata.Name).To(Equal("codesphere-test-dc_01.prod"))
 			})
@@ -184,7 +184,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should set correct API port", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.API.Port).To(Equal(6443))
 			})
@@ -192,7 +192,7 @@ var _ = Describe("K0sConfig", func() {
 			It("should configure etcd with first control plane IP", func() {
 				installConfig := newTestConfig("test", true, "10.0.0.1", "10.0.0.2")
 
-				k0sConfig, err := installer.GenerateK0sConfig(installConfig)
+				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(k0sConfig.Spec.Storage.Type).To(Equal("etcd"))
 				Expect(k0sConfig.Spec.Storage.Etcd.PeerAddress).To(Equal("10.0.0.1"))

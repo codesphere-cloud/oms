@@ -1,7 +1,9 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+// Package k0s downloads k0s and k0sctl and generates and applies their configuration
+// to install k0s on the nodes of a Codesphere install-config.
+package k0s
 
 import (
 	"context"

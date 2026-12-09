@@ -15,7 +15,7 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/internal/installer/k0sctl\\.go/"
+        "/internal/installer/k0s/k0sctl\\.go/"
       ],
       "matchStrings": [
         "renovate: datasource=github-releases depName=(?<depName>[^\\s]+)\\nconst DefaultK0sctlVersion = \"(?<currentValue>[^\"]+)\""

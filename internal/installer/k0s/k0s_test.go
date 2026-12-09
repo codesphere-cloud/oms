@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
 import (
 	"context"
@@ -14,15 +14,15 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/codesphere-cloud/oms/internal/env"
-	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
 var _ = Describe("K0s", func() {
 	var (
-		k0s            installer.K0sManager
-		k0sImpl        *installer.K0s
+		k0sManager     k0s.K0sManager
+		k0sImpl        *k0s.K0s
 		mockEnv        *env.MockEnv
 		mockHttp       *portal.MockHttp
 		mockFileWriter *util.MockFileIO
@@ -40,17 +40,17 @@ var _ = Describe("K0s", func() {
 		workDir = filepath.Join(tempDir, "oms-workdir")
 		k0sPath = filepath.Join(workDir, "k0s-v1.29.1+k0s.0-amd64")
 
-		k0s = installer.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
-		k0sImpl = k0s.(*installer.K0s)
+		k0sManager = k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+		k0sImpl = k0sManager.(*k0s.K0s)
 	})
 
 	Describe("NewK0s", func() {
 		It("creates a new K0s with correct parameters", func() {
-			newK0s := installer.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+			newK0s := k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
 			Expect(newK0s).ToNot(BeNil())
 
 			// Type assertion to access fields
-			k0sStruct := newK0s.(*installer.K0s)
+			k0sStruct := newK0s.(*k0s.K0s)
 			Expect(k0sStruct.Http).To(Equal(mockHttp))
 			Expect(k0sStruct.Env).To(Equal(mockEnv))
 			Expect(k0sStruct.FileWriter).To(Equal(mockFileWriter))
@@ -59,7 +59,7 @@ var _ = Describe("K0s", func() {
 		})
 
 		It("implements K0sManager interface", func() {
-			var manager = installer.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
+			var manager = k0s.NewK0s(context.Background(), mockHttp, mockEnv, mockFileWriter)
 			Expect(manager).ToNot(BeNil())
 		})
 	})
@@ -69,7 +69,7 @@ var _ = Describe("K0s", func() {
 			It("returns the latest version", func() {
 				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return([]byte("v1.29.1+k0s.0"), nil)
 
-				version, err := k0s.GetLatestVersion()
+				version, err := k0sManager.GetLatestVersion()
 				Expect(err).ToNot(HaveOccurred())
 				Expect(version).To(Equal("v1.29.1+k0s.0"))
 			})
@@ -79,7 +79,7 @@ var _ = Describe("K0s", func() {
 			It("returns an error", func() {
 				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(nil, errors.New("network error"))
 
-				_, err := k0s.GetLatestVersion()
+				_, err := k0sManager.GetLatestVersion()
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to fetch version info"))
 				Expect(err.Error()).To(ContainSubstring("network error"))
@@ -91,7 +91,7 @@ var _ = Describe("K0s", func() {
 				emptyVersionBytes := []byte("   \n  ")
 				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(emptyVersionBytes, nil)
 
-				_, err := k0s.GetLatestVersion()
+				_, err := k0sManager.GetLatestVersion()
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("version info is empty"))
 			})
@@ -102,7 +102,7 @@ var _ = Describe("K0s", func() {
 				versionWithWhitespace := []byte("  v1.29.1+k0s.0  \n")
 				mockHttp.EXPECT().Get("https://docs.k0sproject.io/stable.txt").Return(versionWithWhitespace, nil)
 
-				version, err := k0s.GetLatestVersion()
+				version, err := k0sManager.GetLatestVersion()
 				Expect(err).ToNot(HaveOccurred())
 				Expect(version).To(Equal("v1.29.1+k0s.0"))
 			})
@@ -115,7 +115,7 @@ var _ = Describe("K0s", func() {
 				k0sImpl.Goos = "windows"
 				k0sImpl.Goarch = "amd64"
 
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				_, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
 				Expect(err.Error()).To(ContainSubstring("windows/amd64"))
@@ -125,7 +125,7 @@ var _ = Describe("K0s", func() {
 				k0sImpl.Goos = "linux"
 				k0sImpl.Goarch = "arm64"
 
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				_, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
 				Expect(err.Error()).To(ContainSubstring("linux/arm64"))
@@ -160,7 +160,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -182,7 +182,7 @@ var _ = Describe("K0s", func() {
 				Expect(err).ToNot(HaveOccurred())
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -206,7 +206,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -214,7 +214,7 @@ var _ = Describe("K0s", func() {
 			It("should fail instead of downloading a missing k0s binary when cache only is set", func() {
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
 
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{CacheOnly: true})
+				_, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{CacheOnly: true})
 				Expect(err).To(MatchError(ContainSubstring("k0s v1.29.1+k0s.0 not found in OMS cache")))
 			})
 
@@ -238,7 +238,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{Force: true})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{Force: true})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -257,7 +257,7 @@ var _ = Describe("K0s", func() {
 			It("should fail when file creation fails", func() {
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return("", errors.New("permission denied"))
 
-				_, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				_, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to create"))
 				Expect(err.Error()).To(ContainSubstring("permission denied"))
@@ -280,7 +280,7 @@ var _ = Describe("K0s", func() {
 				// The truncated destination must not stay behind as a reusable cache entry.
 				mockFileWriter.EXPECT().Remove(k0sPath + ".partial").Return(nil)
 
-				_, err = k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				_, err = k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to download https://github.com/k0sproject/k0s/releases/download/"))
 				Expect(err.Error()).To(ContainSubstring("download failed"))
@@ -303,7 +303,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -339,7 +339,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0s.Download("v1.29.1+k0s.0", installer.DownloadOptions{})
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})
@@ -408,7 +408,7 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Exists(bundlePath(version)).Return(false)
 				expectAirgapDownload(version, assetName, nil, otherAssets...)
 
-				path, err := k0s.DownloadAirgapBundle(version, "", installer.DownloadOptions{})
+				path, err := k0sManager.DownloadAirgapBundle(version, "", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(bundlePath(version)))
 			},
@@ -423,7 +423,7 @@ var _ = Describe("K0s", func() {
 		It("reuses a cached bundle without contacting the release API", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(modernVersion)).Return(true)
 
-			path, err := k0s.DownloadAirgapBundle(modernVersion, "", installer.DownloadOptions{})
+			path, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
 			Expect(path).To(Equal(bundlePath(modernVersion)))
 		})
@@ -431,14 +431,14 @@ var _ = Describe("K0s", func() {
 		It("fails instead of downloading a missing bundle when cache only is set", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(modernVersion)).Return(false)
 
-			_, err := k0s.DownloadAirgapBundle(modernVersion, "", installer.DownloadOptions{CacheOnly: true})
+			_, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{CacheOnly: true})
 			Expect(err).To(MatchError(ContainSubstring("k0s airgap bundle " + modernVersion + " not found")))
 		})
 
 		It("re-downloads a cached bundle when force is set", func() {
 			expectAirgapDownload(modernVersion, modernAsset, nil)
 
-			path, err := k0s.DownloadAirgapBundle(modernVersion, "", installer.DownloadOptions{Force: true})
+			path, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{Force: true})
 			Expect(err).ToNot(HaveOccurred())
 			Expect(path).To(Equal(bundlePath(modernVersion)))
 		})
@@ -447,7 +447,7 @@ var _ = Describe("K0s", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(modernVersion)).Return(false)
 			expectAirgapDownload(modernVersion, modernAsset, errors.New("connection reset"))
 
-			_, err := k0s.DownloadAirgapBundle(modernVersion, "", installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{})
 			Expect(err).To(MatchError(ContainSubstring("failed to download")))
 		})
 
@@ -456,7 +456,7 @@ var _ = Describe("K0s", func() {
 			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
 				Return(nil, errors.New("network error"))
 
-			_, err := k0s.DownloadAirgapBundle(legacyVersion, "", installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle(legacyVersion, "", k0s.DownloadOptions{})
 			Expect(err).To(MatchError(ContainSubstring("failed to fetch k0s release")))
 		})
 
@@ -465,7 +465,7 @@ var _ = Describe("K0s", func() {
 			mockHttp.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+legacyVersion).
 				Return(releaseJSON("k0s-v1.31.14+k0s.0-amd64"), nil)
 
-			_, err := k0s.DownloadAirgapBundle(legacyVersion, "", installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle(legacyVersion, "", k0s.DownloadOptions{})
 			Expect(err).To(MatchError(ContainSubstring("no airgap bundle for linux/amd64")))
 		})
 	})
@@ -479,7 +479,7 @@ var _ = Describe("K0s", func() {
 		It("fails when the cache directory cannot be determined", func() {
 			mockEnv.EXPECT().GetOmsCacheDir().Return("", errors.New("no cache dir"))
 
-			_, err := k0s.DownloadAirgapBundle("v1.31.14+k0s.0", "", installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle("v1.31.14+k0s.0", "", k0s.DownloadOptions{})
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("failed to determine cache directory"))
 		})
@@ -488,7 +488,7 @@ var _ = Describe("K0s", func() {
 			mockEnv.EXPECT().GetOmsCacheDir().Return(workDir, nil)
 			mockFileWriter.EXPECT().MkdirAll(workDir, os.FileMode(0755)).Return(errors.New("permission denied"))
 
-			_, err := k0s.DownloadAirgapBundle("v1.31.14+k0s.0", "", installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle("v1.31.14+k0s.0", "", k0s.DownloadOptions{})
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("failed to create cache directory"))
 		})
@@ -528,7 +528,7 @@ var _ = Describe("K0s", func() {
 			mockFileWriter.EXPECT().Chmod(bundlePath+".partial", os.FileMode(0644)).Return(nil)
 			mockFileWriter.EXPECT().Rename(bundlePath+".partial", bundlePath).Return(nil)
 
-			path, err := k0s.DownloadAirgapBundle(version, bundlePath, installer.DownloadOptions{})
+			path, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
 			Expect(path).To(Equal(bundlePath))
 		})
@@ -537,7 +537,7 @@ var _ = Describe("K0s", func() {
 			mockFileWriter.EXPECT().MkdirAll(bundleDir, os.FileMode(0755)).Return(nil)
 			mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
 
-			path, err := k0s.DownloadAirgapBundle(version, bundlePath, installer.DownloadOptions{})
+			path, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
 			Expect(path).To(Equal(bundlePath))
 		})
@@ -545,7 +545,7 @@ var _ = Describe("K0s", func() {
 		It("fails when the directory of the given path cannot be created", func() {
 			mockFileWriter.EXPECT().MkdirAll(bundleDir, os.FileMode(0755)).Return(errors.New("permission denied"))
 
-			_, err := k0s.DownloadAirgapBundle(version, bundlePath, installer.DownloadOptions{})
+			_, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
 			Expect(err).To(MatchError(ContainSubstring("failed to create directory for airgap bundle")))
 		})
 	})
