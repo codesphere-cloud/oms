@@ -55,9 +55,9 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 			Use:   "k0s-config",
 			Short: "Generate a k0sctl config for installing k0s",
 			Long: packageio.Long(`Generate a k0sctl configuration without installing k0s. Nothing is
-			downloaded: the k0s binary is taken from the package or the OMS cache, see
-			'oms download k0s'. The config can be generated on any platform, installing k0s with
-			it is only supported on Linux amd64.
+			downloaded: the k0s binary is taken from --k0s-binary, the package or the OMS cache,
+			see 'oms download k0s'. The config can be generated on any platform, installing k0s
+			with it is only supported on Linux amd64.
 
 			The cluster is defined by a Codesphere install-config, an Ansible inventory and flags,
 			with increasing precedence: install-config < Ansible inventory < flags. Each source
@@ -69,7 +69,9 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 			An existing k0sctl config is only overwritten after confirmation or with --yes.
 
 			With --airgapped, the generated config makes k0sctl upload the k0s airgap image
-			bundle to every node that runs a worker and stops k0s from pulling images.`),
+			bundle to every node that runs a worker and stops k0s from pulling images. --path only
+			replaces the airgap bundle of the OMS cache; use --k0s-binary or --package to also
+			take the k0s binary from outside the OMS cache.`),
 			Example: util.FormatExamples("init k0s-config", []packageio.Example{
 				{Cmd: "--install-config <path>", Desc: "Generate a k0sctl config into the OMS workdir"},
 				{Cmd: "--install-config <path> --output <path>", Desc: "Generate a k0sctl config at the given path"},
@@ -79,6 +81,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--install-config <path> --yes", Desc: "Regenerate the k0sctl config, overwriting an existing one without asking"},
 				{Cmd: "--install-config <path> --airgapped", Desc: "Generate an airgap k0sctl config using the airgap bundle from the OMS cache"},
 				{Cmd: "--install-config <path> --airgapped --path <bundle>", Desc: "Generate an airgap k0sctl config using the given airgap bundle"},
+				{Cmd: "--install-config <path> --airgapped --path <bundle> --k0s-binary <binary>", Desc: "Generate an airgap k0sctl config using the given airgap bundle and k0s binary, without the OMS cache"},
 			}),
 		},
 		Opts:       InitK0sConfigOpts{GlobalOptions: opts},
@@ -98,6 +101,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	flags.StringVar(&k0sConfig.Opts.SSHKeyPath, "ssh-key-path", "", "SSH private key path for remote installation")
 	flags.BoolVarP(&k0sConfig.Opts.Force, "force", "f", false, "Force extracting k0s from the package even if it was extracted before")
 	flags.BoolVar(&k0sConfig.Opts.NoDownload, "no-download", false, "Do not upload a k0s binary, the nodes download k0s themselves")
+	flags.StringVar(&k0sConfig.Opts.K0sBinaryPath, "k0s-binary", "", "Path to the k0s binary to upload to the nodes (default: the k0s binary of the package or the OMS cache)")
 	flags.BoolVar(&k0sConfig.Opts.Airgap, "airgapped", false, "Generate a config for installing k0s without internet access from the airgap image bundle")
 	flags.StringVar(&k0sConfig.Opts.AirgapBundlePath, "path", "", "Path to the k0s airgap image bundle (requires --airgapped; default: the bundle in the OMS cache)")
 	flags.BoolVarP(&k0sConfig.Opts.Yes, "yes", "y", false, "Overwrite an existing k0sctl config without asking")

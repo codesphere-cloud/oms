@@ -223,6 +223,42 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("airgap bundle v1.30.0+k0s.0 not found")))
 	})
 
+	It("uses the k0s binary given with --k0s-binary and the airgap bundle given with --path without the OMS cache", func() {
+		c.Opts.Airgap = true
+		c.Opts.AirgapBundlePath = "/opt/k0s/bundle.tar"
+		c.Opts.K0sBinaryPath = "/opt/k0s/k0s"
+
+		setupWorkdirMocks()
+		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
+		mockFileWriter.EXPECT().Exists("/opt/k0s/k0s").Return(true)
+		mockFileWriter.EXPECT().Exists("/opt/k0s/bundle.tar").Return(true)
+		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
+			return strings.Contains(string(data), "k0sBinaryPath: /opt/k0s/k0s") &&
+				strings.Contains(string(data), "src: /opt/k0s/bundle.tar")
+		}), os.FileMode(0644)).Return(nil)
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
+	})
+
+	It("fails when the k0s binary given with --k0s-binary does not exist", func() {
+		c.Opts.K0sBinaryPath = "/nonexistent/k0s"
+
+		setupWorkdirMocks()
+		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
+		mockFileWriter.EXPECT().Exists("/nonexistent/k0s").Return(false)
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("k0s binary '/nonexistent/k0s' does not exist")))
+	})
+
+	It("fails when --k0s-binary is combined with --package", func() {
+		c.Opts.K0sBinaryPath = "/opt/k0s/k0s"
+		c.Opts.Package = "test-package.tar.gz"
+
+		setupWorkdirMocks()
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("--k0s-binary cannot be combined with --package or --no-download")))
+	})
+
 	It("fails when --path is given without --airgapped", func() {
 		c.Opts.AirgapBundlePath = "/opt/k0s/bundle.tar"
 
