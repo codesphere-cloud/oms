@@ -19,11 +19,11 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("HttpWrapper", func() {
+var _ = Describe("HTTPWrapper", func() {
 	var (
-		httpWrapper    *portal.HttpWrapper
-		mockHttpClient *portal.MockHttpClient
-		testUrl        string
+		httpWrapper    *portal.HTTPWrapper
+		mockHTTPClient *portal.MockHttpClient
+		testURL        string
 		testMethod     string
 		testBody       io.Reader
 		response       *http.Response
@@ -32,11 +32,11 @@ var _ = Describe("HttpWrapper", func() {
 	)
 
 	BeforeEach(func() {
-		mockHttpClient = portal.NewMockHttpClient(GinkgoT())
-		httpWrapper = &portal.HttpWrapper{
-			HttpClient: mockHttpClient,
+		mockHTTPClient = portal.NewMockHttpClient(GinkgoT())
+		httpWrapper = &portal.HTTPWrapper{
+			HTTPClient: mockHTTPClient,
 		}
-		testUrl = "https://test.example.com/api/endpoint"
+		testURL = "https://test.example.com/api/endpoint"
 		testMethod = "GET"
 		testBody = nil
 		responseBody = []byte("test response body")
@@ -44,14 +44,14 @@ var _ = Describe("HttpWrapper", func() {
 	})
 
 	AfterEach(func() {
-		mockHttpClient.AssertExpectations(GinkgoT())
+		mockHTTPClient.AssertExpectations(GinkgoT())
 	})
 
 	Describe("NewHTTPWrapper", func() {
-		It("creates a new HttpWrapper with default client", func() {
+		It("creates a new HTTPWrapper with default client", func() {
 			wrapper := portal.NewHTTPWrapper(context.Background())
 			Expect(wrapper).ToNot(BeNil())
-			Expect(wrapper.HttpClient).ToNot(BeNil())
+			Expect(wrapper.HTTPClient).ToNot(BeNil())
 		})
 	})
 
@@ -63,13 +63,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == testMethod
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == testMethod
 				})).Return(response, responseError)
 			})
 
 			It("returns the response body", func() {
-				result, err := httpWrapper.Request(testUrl, testMethod, testBody)
+				result, err := httpWrapper.Request(testURL, testMethod, testBody)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(result).To(Equal(responseBody))
 			})
@@ -87,13 +87,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == testMethod
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == testMethod
 				})).Return(response, responseError)
 			})
 
 			It("returns the response body", func() {
-				result, err := httpWrapper.Request(testUrl, testMethod, testBody)
+				result, err := httpWrapper.Request(testURL, testMethod, testBody)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(result).To(Equal(responseBody))
 			})
@@ -110,13 +110,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == testMethod
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == testMethod
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				result, err := httpWrapper.Request(testUrl, testMethod, testBody)
+				result, err := httpWrapper.Request(testURL, testMethod, testBody)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to send request"))
 				Expect(err.Error()).To(ContainSubstring("network connection failed"))
@@ -131,13 +131,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == testMethod
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == testMethod
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				result, err := httpWrapper.Request(testUrl, testMethod, testBody)
+				result, err := httpWrapper.Request(testURL, testMethod, testBody)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed request with status: 400"))
 				Expect(result).To(Equal([]byte{}))
@@ -151,13 +151,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       &FailingReader{},
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == testMethod
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == testMethod
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				result, err := httpWrapper.Request(testUrl, testMethod, testBody)
+				result, err := httpWrapper.Request(testURL, testMethod, testBody)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to read response body"))
 				Expect(result).To(Equal([]byte{}))
@@ -173,13 +173,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
 			It("returns the response body", func() {
-				result, err := httpWrapper.Get(testUrl)
+				result, err := httpWrapper.Get(testURL)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(result).To(Equal(responseBody))
 			})
@@ -196,13 +196,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				result, err := httpWrapper.Get(testUrl)
+				result, err := httpWrapper.Get(testURL)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to send request"))
 				Expect(err.Error()).To(ContainSubstring("DNS resolution failed"))
@@ -231,8 +231,8 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(strings.NewReader(downloadContent)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
@@ -245,11 +245,27 @@ var _ = Describe("HttpWrapper", func() {
 				log.SetOutput(&logBuf)
 				defer log.SetOutput(prev)
 
-				err := httpWrapper.Download(testUrl, testWriter, quiet)
+				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(testWriter.String()).To(Equal(downloadContent))
 				Expect(logBuf.String()).To(ContainSubstring("Downloading..."))
 				Expect(logBuf.String()).To(ContainSubstring("Download finished successfully"))
+			})
+
+			It("shows a progress bar when the content length is known", func() {
+				response.ContentLength = int64(len(downloadContent))
+
+				var logBuf bytes.Buffer
+
+				prev := log.Writer()
+
+				log.SetOutput(&logBuf)
+				defer log.SetOutput(prev)
+
+				err := httpWrapper.Download(testURL, testWriter, quiet)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(testWriter.String()).To(Equal(downloadContent))
+				Expect(logBuf.String()).To(MatchRegexp(`100% 24 B / 24 B \x1b\[K\n.*Download finished successfully`))
 			})
 
 			It("downloads content without showing progress", func() {
@@ -262,7 +278,7 @@ var _ = Describe("HttpWrapper", func() {
 				log.SetOutput(&logBuf)
 				defer log.SetOutput(prev)
 
-				err := httpWrapper.Download(testUrl, testWriter, quiet)
+				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(testWriter.String()).To(Equal(downloadContent))
 				Expect(logBuf.String()).To(Not(ContainSubstring("Downloading...")))
@@ -281,13 +297,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(strings.NewReader(downloadContent)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				err := httpWrapper.Download(testUrl, testWriter, quiet)
+				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to send request"))
 				Expect(err.Error()).To(ContainSubstring("connection timeout"))
@@ -302,13 +318,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(strings.NewReader("Access denied")),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				err := httpWrapper.Download(testUrl, testWriter, quiet)
+				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to get body: 403"))
 				Expect(testWriter.String()).To(BeEmpty())
@@ -322,13 +338,13 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       &FailingReader{},
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
 			It("returns an error", func() {
-				err := httpWrapper.Download(testUrl, testWriter, quiet)
+				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to copy response body to file"))
 				Expect(err.Error()).To(ContainSubstring("simulated read error"))
@@ -342,8 +358,8 @@ var _ = Describe("HttpWrapper", func() {
 					Body:       io.NopCloser(strings.NewReader(downloadContent)),
 				}
 
-				mockHttpClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
-					return req.URL.String() == testUrl && req.Method == "GET"
+				mockHTTPClient.EXPECT().Do(mock.MatchedBy(func(req *http.Request) bool {
+					return req.URL.String() == testURL && req.Method == "GET"
 				})).Return(response, responseError)
 			})
 
@@ -351,7 +367,7 @@ var _ = Describe("HttpWrapper", func() {
 				// Use a failing writer
 				failingWriter := &FailingWriter{}
 
-				err := httpWrapper.Download(testUrl, failingWriter, quiet)
+				err := httpWrapper.Download(testURL, failingWriter, quiet)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to copy response body to file"))
 			})
@@ -372,7 +388,7 @@ func NewTestWriter() *TestWriter {
 
 type FailingReader struct{}
 
-func (fr *FailingReader) Read(p []byte) (n int, err error) {
+func (fr *FailingReader) Read(_ []byte) (n int, err error) {
 	return 0, errors.New("simulated read error")
 }
 
@@ -382,6 +398,6 @@ func (fr *FailingReader) Close() error {
 
 type FailingWriter struct{}
 
-func (fw *FailingWriter) Write(p []byte) (n int, err error) {
+func (fw *FailingWriter) Write(_ []byte) (n int, err error) {
 	return 0, errors.New("simulated write error")
 }
