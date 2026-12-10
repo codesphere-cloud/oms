@@ -358,7 +358,7 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0
 // getLocalK0sBinaryPath returns the absolute path of the k0s binary given in the options and
 // fails if it does not exist.
 func (g *K0sctlConfigGenerator) getLocalK0sBinaryPath() (string, error) {
-	binaryPath, err := absolutePath(g.Opts.K0sBinaryPath)
+	binaryPath, err := localFilePath(g.Opts.K0sBinaryPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve k0s binary path: %w", err)
 	}
@@ -378,7 +378,7 @@ func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s Manager, k0sVersion stri
 	}
 
 	if g.Opts.AirgapBundlePath != "" {
-		bundlePath, err := absolutePath(g.Opts.AirgapBundlePath)
+		bundlePath, err := localFilePath(g.Opts.AirgapBundlePath)
 		if err != nil {
 			return "", fmt.Errorf("failed to resolve airgap bundle path: %w", err)
 		}
@@ -412,6 +412,12 @@ func absolutePath(path string) (string, error) {
 	}
 
 	return absPath, nil
+}
+
+// localFilePath makes the path of a file that oms checks on this host absolute. Unlike
+// absolutePath, it expands a leading '~/', as the existence check does not.
+func localFilePath(path string) (string, error) {
+	return absolutePath(util.ExpandPath(path))
 }
 
 func (g *K0sctlConfigGenerator) writeK0sctlConfig(config *files.RootConfig, options K0sctlOptions, path string) (string, error) {

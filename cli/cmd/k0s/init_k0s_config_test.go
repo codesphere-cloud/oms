@@ -165,6 +165,28 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
 	})
 
+	It("expands ~ in --k0s-binary and --path before checking that they exist", func() {
+		c.Opts.Airgap = true
+		c.Opts.AirgapBundlePath = "~/k0s/bundle.tar"
+		c.Opts.K0sBinaryPath = "~/k0s/k0s"
+		home, err := os.UserHomeDir()
+		Expect(err).NotTo(HaveOccurred())
+
+		binaryPath := filepath.Join(home, "k0s/k0s")
+		bundlePath := filepath.Join(home, "k0s/bundle.tar")
+
+		setupWorkdirMocks()
+		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
+		mockFileWriter.EXPECT().Exists(binaryPath).Return(true)
+		mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
+		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
+			return strings.Contains(string(data), "k0sBinaryPath: "+binaryPath) &&
+				strings.Contains(string(data), "src: "+bundlePath)
+		}), os.FileMode(0644)).Return(nil)
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
+	})
+
 	It("keeps an SSH key path starting with ~ for k0sctl to expand", func() {
 		c.Opts.SSHKeyPath = "~/.ssh/id_rsa"
 
