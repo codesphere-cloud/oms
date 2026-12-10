@@ -165,6 +165,25 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
 	})
 
+	It("expands ~ in --path before checking that the airgap bundle exists", func() {
+		c.Opts.Airgap = true
+		c.Opts.AirgapBundlePath = "~/k0s/bundle.tar"
+		home, err := os.UserHomeDir()
+		Expect(err).NotTo(HaveOccurred())
+
+		bundlePath := filepath.Join(home, "k0s/bundle.tar")
+
+		setupWorkdirMocks()
+		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
+		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
+			return strings.Contains(string(data), "src: "+bundlePath)
+		}), os.FileMode(0644)).Return(nil)
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
+	})
+
 	It("keeps an SSH key path starting with ~ for k0sctl to expand", func() {
 		c.Opts.SSHKeyPath = "~/.ssh/id_rsa"
 

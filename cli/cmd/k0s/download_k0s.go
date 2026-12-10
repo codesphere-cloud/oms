@@ -58,7 +58,10 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 			them in the cache and does not need internet access.
 
 			The binaries are always for Linux amd64, the platform k0s is installed on, so they
-			can also be downloaded on macOS or Windows and copied to the installation host.`),
+			can also be downloaded on macOS or Windows and copied to the installation host.
+
+			The OMS cache is OMS_CACHE_DIR, or the oms directory in the user cache directory
+			(~/.cache/oms on Linux) when it is unset.`),
 			Example: util.FormatExamples("download k0s", []packageio.Example{
 				{Cmd: "", Desc: "Download k0s using the Go-native implementation"},
 				{Cmd: "--version 1.22.0", Desc: "Download a specific version of k0s"},
@@ -67,6 +70,7 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--no-progress", Desc: "Download without showing a progress bar"},
 				{Cmd: "--airgapped", Desc: "Also download the airgap image bundle for that version into the OMS cache"},
 				{Cmd: "--airgapped --path <file>", Desc: "Also download the airgap image bundle for that version to the given file"},
+				{Cmd: "--airgapped", Desc: "With OMS_CACHE_DIR=<dir>, download k0s, k0sctl and the airgap image bundle into <dir> to copy to an airgapped host"},
 			}),
 		},
 		Opts:       DownloadK0sOpts{GlobalOptions: opts},

@@ -57,7 +57,8 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 			Long: packageio.Long(`Generate a k0sctl configuration without installing k0s. Nothing is
 			downloaded: the k0s binary is taken from the package or the OMS cache, see
 			'oms download k0s'. The config can be generated on any platform, installing k0s with
-			it is only supported on Linux amd64.
+			it is only supported on Linux amd64. The OMS cache is OMS_CACHE_DIR, or the oms
+			directory in the user cache directory (~/.cache/oms on Linux) when it is unset.
 
 			The cluster is defined by a Codesphere install-config, an Ansible inventory and flags,
 			with increasing precedence: install-config < Ansible inventory < flags. Each source
@@ -79,6 +80,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--install-config <path> --yes", Desc: "Regenerate the k0sctl config, overwriting an existing one without asking"},
 				{Cmd: "--install-config <path> --airgapped", Desc: "Generate an airgap k0sctl config using the airgap bundle from the OMS cache"},
 				{Cmd: "--install-config <path> --airgapped --path <bundle>", Desc: "Generate an airgap k0sctl config using the given airgap bundle"},
+				{Cmd: "--install-config <path> --airgapped", Desc: "With OMS_CACHE_DIR=<dir>, generate an airgap k0sctl config using k0s and the airgap bundle from <dir>"},
 			}),
 		},
 		Opts:       InitK0sConfigOpts{GlobalOptions: opts},

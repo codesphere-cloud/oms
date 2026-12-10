@@ -338,7 +338,7 @@ func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s Manager, k0sVersion stri
 	}
 
 	if g.Opts.AirgapBundlePath != "" {
-		bundlePath, err := absolutePath(g.Opts.AirgapBundlePath)
+		bundlePath, err := localFilePath(g.Opts.AirgapBundlePath)
 		if err != nil {
 			return "", fmt.Errorf("failed to resolve airgap bundle path: %w", err)
 		}
@@ -372,6 +372,12 @@ func absolutePath(path string) (string, error) {
 	}
 
 	return absPath, nil
+}
+
+// localFilePath makes the path of a file that oms checks on this host absolute. Unlike
+// absolutePath, it expands a leading '~/', as the existence check does not.
+func localFilePath(path string) (string, error) {
+	return absolutePath(util.ExpandPath(path))
 }
 
 func (g *K0sctlConfigGenerator) writeK0sctlConfig(config *files.RootConfig, options K0sctlOptions, path string) (string, error) {

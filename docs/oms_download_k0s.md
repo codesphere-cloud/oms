@@ -11,6 +11,9 @@ them in the cache and does not need internet access.
 The binaries are always for Linux amd64, the platform k0s is installed on, so they
 can also be downloaded on macOS or Windows and copied to the installation host.
 
+The OMS cache is OMS_CACHE_DIR, or the oms directory in the user cache directory
+(~/.cache/oms on Linux) when it is unset.
+
 ```
 oms download k0s [flags]
 ```
@@ -38,6 +41,9 @@ $ oms download k0s --airgapped
 
 # Also download the airgap image bundle for that version to the given file
 $ oms download k0s --airgapped --path <file>
+
+# With OMS_CACHE_DIR=<dir>, download k0s, k0sctl and the airgap image bundle into <dir> to copy to an airgapped host
+$ oms download k0s --airgapped
 
 ```
 
