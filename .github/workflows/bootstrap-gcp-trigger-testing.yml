@@ -102,8 +102,8 @@ jobs:
 
   bootstrap-gcp-airgapped:
     name: bootstrap-gcp-airgapped
-    # Only for pull requests labeled bootstrap-gcp-airgapped; manual runs choose airgapped and
-    # RHEL through the inputs of the bootstrap-gcp job. It runs in addition to that job, also on
+    # Only for pull requests labeled bootstrap-gcp-airgapped; manual runs choose airgapped through
+    # the inputs of the bootstrap-gcp job. It runs in addition to that job, also on
     # PRs changing the workflows. A PR created with the label fires both opened and labeled, so
     # only labeled starts it, and every later push or reopen runs it again while the label is set.
     if: >-
@@ -123,4 +123,3 @@ jobs:
       name: oms-ag-${{ github.head_ref }}
       oms-version: source
       airgapped: true
-      os: rhel-9
