@@ -142,7 +142,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 			RegistryType:               gcp.RegistryTypeGitHub,
 			RegistryUser:               "registry-user",
 			GitHubPAT:                  "fake-pat",
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			SSHPublicKeyPath:           "key.pub",
 			RootDiskSize:               50,

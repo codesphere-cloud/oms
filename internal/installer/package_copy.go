@@ -159,12 +159,14 @@ func splitReference(source string) (repository, tag, digest string) {
 	return repository, tag, digest
 }
 
-// destinationRepository keeps Codesphere images at the same repository path used by
-// the admission policy. Other images retain their flattened source registry segment,
-// matching the existing BOM image layout.
+// destinationRepository keeps Codesphere images from GHCR and the Codesphere registry at
+// the same codesphere-cloud repository path used by the admission policy. Other images
+// retain their flattened source registry segment, matching the existing BOM image layout.
 func destinationRepository(repository string) string {
-	if strings.HasPrefix(repository, codesphereImagePrefix) {
-		return strings.TrimPrefix(repository, DefaultRegistryURL+"/")
+	for _, prefix := range codesphereImagePrefixes {
+		if path, found := strings.CutPrefix(repository, prefix); found {
+			return codesphereRepository + path
+		}
 	}
 
 	registry, path, found := strings.Cut(repository, "/")
@@ -187,7 +189,7 @@ func PackageImageDestination(source, dest string) (string, error) {
 // ChartsRepositoryPath is the repository path the Codesphere Helm charts keep below a mirror they
 // are copied into by PackageChartDestination, and so where ArgoCD and pc-applications pull them
 // from on a mirrored registry.
-const ChartsRepositoryPath = "/codesphere-cloud/charts"
+const ChartsRepositoryPath = "/" + codesphereRepository + "charts"
 
 // PackageChartDestination maps an OCI Helm chart below a destination registry or repository
 // prefix. An installation does not rewrite its chart references and addresses them by their

@@ -106,7 +106,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			DNSZoneName:                "test-zone",
 			SSHPublicKeyPath:           "key.pub",
 			ProjectID:                  "pid",
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			InternalFlags:              gcp.DefaultInternalFlags,
 			PreviewFlags:               gcp.DefaultPreviewFlags,

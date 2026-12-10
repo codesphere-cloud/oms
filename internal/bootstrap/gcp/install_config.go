@@ -204,10 +204,6 @@ func (b *GCPBootstrapper) UpdateInstallConfig() error {
 	return b.updateInstallConfig(b.primaryDC())
 }
 
-// DefaultCodesphereRegistry is the Codesphere registry installations log in to unless development
-// overrides it.
-const DefaultCodesphereRegistry = "registry.codesphere.com"
-
 // CodesphereRegistryName is the name of the Codesphere registry in additionalRegistries, which
 // also prefixes its vault entries.
 const CodesphereRegistryName = "codesphere"
