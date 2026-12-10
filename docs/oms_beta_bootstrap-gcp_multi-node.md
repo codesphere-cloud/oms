@@ -36,6 +36,7 @@ oms beta bootstrap-gcp multi-node [flags]
       --custom-pg-ip string                       Custom PostgreSQL IP (optional)
       --datacenter-id int                         Datacenter ID (default: 1) (default 1)
       --datacenter-name string                    Datacenter name (default: dev) (default "dev")
+      --deployment-mode string                    Deployment mode (classic or in-cluster); in-cluster uses CNPG and Rook-Ceph
       --dns-project-id string                     GCP Project ID for Cloud DNS (optional)
       --dns-zone-name string                      Cloud DNS Zone Name (optional) (default "oms-testing")
       --external-loki-endpoint string             External Loki endpoint for Grafana Alloy log forwarding (optional)
