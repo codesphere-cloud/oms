@@ -60,6 +60,10 @@ func (c *InstallCodesphereDepenciesCmd) Run(ctx context.Context) error {
 }
 
 func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, env env.Env) error {
+	if cfg.InCluster() && installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
+		return fmt.Errorf("deployment.mode in-cluster requires the argocd step")
+	}
+
 	workdir := env.GetOmsWorkdir()
 
 	pm := installer.NewPackage(workdir, opts.Package)
@@ -88,7 +92,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		SkipImageBuilding: opts.LocalComponents,
 	}
 
-	_, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to get vault and Kubernetes config: %w", err)
 	}
@@ -121,10 +125,22 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		return fmt.Errorf("failed to ensure Codesphere prerequisites: %w", err)
 	}
 
+	var storage files.DeploymentStorageConfig
 	if !installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
 		err = ci.ExtractAndValidatePackage(pm)
 		if err != nil {
 			return fmt.Errorf("failed to extract and validate package: %w", err)
+		}
+
+		if cfg.InCluster() {
+			if err := stlog.Step("Configure in-cluster storage and CloudNativePG", func() error {
+				resolvedStorage, err := prepareInClusterDependencies(ctx, opts, &cfg, pm, kubeClient, restConfig)
+				storage = resolvedStorage
+
+				return err
+			}); err != nil {
+				return fmt.Errorf("configure in-cluster storage and CloudNativePG: %w", err)
+			}
 		}
 
 		appsConfig := cfg
@@ -143,6 +159,14 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 
 	if err := ci.Install(ctx, pm, cm, im, runtime.GOOS, runtime.GOARCH); err != nil {
 		return fmt.Errorf("failed to install dependencies: %w", err)
+	}
+
+	if cfg.InCluster() {
+		if err := stlog.Step("Provision the in-cluster PostgreSQL database", func() error {
+			return provisionInClusterDatabase(ctx, opts, cfg, kubeClient, installVault, storage)
+		}); err != nil {
+			return fmt.Errorf("provision the in-cluster PostgreSQL database: %w", err)
+		}
 	}
 
 	return nil
@@ -188,20 +212,13 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 			return fmt.Errorf("failed to load vault data and REST config: %w", err)
 		}
 
-		registryPassword := ""
-		if secret := installVault.GetSecret(files.SecretRegistryPassword); secret != nil && secret.Fields != nil {
-			registryPassword = secret.Fields.Password
-		}
-
+		registryPassword := installVault.Password(files.SecretRegistryPassword)
 		if registryPassword == "" {
 			return fmt.Errorf("registry password not found in vault (secret %q)", files.SecretRegistryPassword)
 		}
 		// A mirrored registry has a user of its own, so ArgoCD is given the same credentials the
 		// rest of the installation pulls with instead of the GHCR default.
-		registryUsername := ""
-		if secret := installVault.GetSecret(files.SecretRegistryUsername); secret != nil && secret.Fields != nil {
-			registryUsername = secret.Fields.Password
-		}
+		registryUsername := installVault.Password(files.SecretRegistryUsername)
 
 		argoCDInstall, err := argocdinstaller.NewInstaller(argocdinstaller.InstallerConfig{
 			Version:           chartSelection.Version,

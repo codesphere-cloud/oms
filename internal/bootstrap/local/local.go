@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
@@ -642,35 +643,14 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 }
 
 func (b *LocalBootstrapper) configureLocalClusterComponents() error {
-	legacyOperator, err := b.helmClient.FindReleaseIncludingPending(codesphereNamespace, legacyCNPGReleaseName)
-	if err != nil {
-		return fmt.Errorf("checking for the legacy local CloudNativePG release: %w", err)
-	}
-
-	if legacyOperator != nil && legacyOperator.Failed {
-		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s failed. Inspect it with 'helm status %s --namespace %s', repair the release in place, then rerun bootstrap",
-			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
-	}
-
-	if legacyOperator != nil && legacyOperator.Pending {
-		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s is pending. Inspect it with 'helm status %s --namespace %s'. Wait for the operation to finish or recover the interrupted release in place before rerunning bootstrap",
-			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
-	}
-
 	config := b.Env.InstallConfig
-	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{
-		Enabled: false,
+	if err := postgres.ConfigureOperator(b.helmClient, &config.Cluster); err != nil {
+		return fmt.Errorf("configure the local CloudNativePG operator: %w", err)
 	}
 
-	if config.Cluster.PgOperator == nil {
-		config.Cluster.PgOperator = &files.PgOperatorConfig{}
-	}
+	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{Enabled: false}
 
 	operator := config.Cluster.PgOperator
-	// Older bootstraps already own the shared CNPG CRDs through a Helm release
-	// in codesphere. Keep that operator on reruns to avoid competing releases.
-	operator.Enabled = legacyOperator == nil
-	operator.ManagedExternally = legacyOperator != nil
 	operator.Override = util.DeepMergeMaps(files.ChartValues{
 		"cloudnative-pg": map[string]any{
 			"resources": map[string]any{
@@ -694,9 +674,9 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	}
 
 	b.Env.InstallConfig.Postgres.Mode = "external"
-	b.Env.InstallConfig.Postgres.Database = cnpgDatabaseName
+	b.Env.InstallConfig.Postgres.Database = postgres.DatabaseName
 
-	b.Env.InstallConfig.Postgres.ServerAddress = "masterdata-rw.codesphere.svc.cluster.local"
+	b.Env.InstallConfig.Postgres.ServerAddress = postgres.ServiceAddress
 	b.Env.InstallConfig.Postgres.Port = files.PostgresPort
 	b.Env.InstallConfig.Postgres.Primary = nil
 	b.Env.InstallConfig.Postgres.Replica = nil
