@@ -13,7 +13,19 @@
 - Generally use verb-first commands and keep presentation in the command layer.
 - Wrap errors with useful context and `%w`.
 - Include the existing copyright/SPDX header in Go files and format changes with `gofmt`.
-- Treat `--skip-steps` and `operations.skip` as controls for work in the current install run. Never use them to change ArgoCD chart enablement or values. Derive chart state from the install configuration and package metadata so a run that skips a step leaves existing Applications managed.
+
+## pc-applications (ArgoCD) values
+
+Charts move from the PC installer (plain Helm) to pc-applications (ArgoCD). OMS supplies each chart's values; the pc-applications chart decides whether it is deployed.
+
+- Never write `enabled: true` for a pc-applications entry. The pinned pc-applications version enables it, in the same package that drops the installer install, so older packages keep working with a newer OMS. Write `enabled: false` only where the install configuration says the installation does not want the component.
+- Do not use the package BOM to decide whether the PC installer still installs a chart. Packaging adds every chart pc-applications references to the package `bom.json`, so the chart is always listed.
+- Treat `--skip-steps` and `operations.skip` as controls for work in the current install run. Never use them to change ArgoCD chart enablement or values. Derive chart state from the install configuration so a run that skips a step leaves existing Applications managed.
+- Always pass the derived `valuesObject`, even while the entry is disabled. Merge the component's `override`, the `pcApps` block and `--pc-apps-values` last, so they still win.
+- Reproduce the values the PC installer rendered for the same chart version. Compare `helm template` of the chart with the installer's values and with OMS's values; every difference must be explained in the PR, because ArgoCD adopts the running objects in place (LoadBalancer IPs, secrets and routing must not change).
+- Read secrets from the private-cloud `cs-vault` entries the installer writes, not the chart defaults: those name SaaS-only vault keys (EC S3 outage, oms#1082). Pass vault references for ExternalSecrets; never resolve secrets into `valuesObject`, it ends up in plain text in the Application.
+- Spell chart keys, step names and vault keys once as constants (`internal/installer/argocd/pcapps`).
+- PR descriptions state the rollout order and that packages enabling the chart need this OMS version or newer. OMS is released first; until pc-applications enables the entry, the change must render nothing new.
 
 ## Testing
 
