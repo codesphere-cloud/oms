@@ -43,7 +43,7 @@ var _ = Describe("Single VM configuration", func() {
 		b = &GCPBootstrapper{
 			Env: &CodesphereEnvironment{
 				BaseDomain: "example.com", ProjectID: "project", DNSProjectID: "dns-project", OmsWorkdir: "/work", Jumpbox: n, GoogleACMEIssuer: true,
-				CodesphereRegistry: DefaultCodesphereRegistry, CodesphereRegistryPassword: "portal-api-key",
+				CodesphereRegistry: installer.CodesphereRegistryURL, CodesphereRegistryPassword: "portal-api-key",
 			},
 			GCPClient: client, icg: manager, fw: fw,
 		}
@@ -120,7 +120,7 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.provideSingleVMConfig()).To(Succeed())
 		Expect(uploadedConfig.AdditionalRegistries).To(ContainElement(files.AdditionalRegistryConfig{
 			Name:     CodesphereRegistryName,
-			Registry: DefaultCodesphereRegistry,
+			Registry: installer.CodesphereRegistryURL,
 		}))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryUsernameSecret(CodesphereRegistryName)).Fields.Password).To(Equal(CodesphereRegistryUsername))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryPasswordSecret(CodesphereRegistryName)).Fields.Password).To(Equal("portal-api-key"))

@@ -124,7 +124,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			InternalFlags:              gcp.DefaultInternalFlags,
 			PreviewFlags:               gcp.DefaultPreviewFlags,
 			FeatureFlags:               gcp.DefaultFeatureFlags,
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			InstallConfig: &files.RootConfig{
 				Registry: &files.RegistryConfig{},
