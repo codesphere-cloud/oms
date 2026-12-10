@@ -70,7 +70,7 @@ $ oms init k0s-config --install-config <path> --airgapped --path <bundle>
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
       --path string                Path to the k0s airgap image bundle (requires --airgapped; default: the bundle in the OMS cache)
       --ssh-key-path string        SSH private key path for remote installation
-  -v, --version string             Version of k0s to install (default "v1.36.5+k0s.0")
+  -v, --version string             Version of k0s to install (default "v1.36.7+k0s.0")
       --worker strings             IP addresses of the Kubernetes worker nodes, replacing the ones of the install-config and the Ansible inventory
   -y, --yes[=true|false]           Overwrite an existing k0sctl config without asking
 ```

@@ -33,7 +33,7 @@ $ oms install k0s --install-config <path> --yes
 # Path to an existing k0sctl config to apply
 $ oms install k0s --config <path>
 
-# Version of k0s to install (e.g., v1.36.5+k0s.0)
+# Version of k0s to install (e.g., v1.36.7+k0s.0)
 $ oms install k0s --version <version>
 
 # Version of k0sctl to use (e.g., v0.17.4)
@@ -63,7 +63,7 @@ $ oms install k0s --single --package <file>
   -f, --force[=true|false]         Force new download and installation
   -h, --help[=true|false]          help for k0s
       --install-config string      Path to Codesphere install-config file to generate the k0sctl config from
-      --k0sctl-version string      Version of k0sctl to use (default "v0.34.0")
+      --k0sctl-version string      Version of k0sctl to use (default "v0.35.0")
       --no-download[=true|false]   Skip downloading k0s binary
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
       --single[=true|false]        Install a single-node controller and worker on this machine
@@ -71,7 +71,7 @@ $ oms install k0s --single --package <file>
       --vault string               Path to prod.vault.yaml to save the kubeconfig into (optional)
       --vault-priv-key string      Path to the age private key to decrypt the vault (optional, for SOPS-encrypted vaults)
       --vault-type string          Vault storage type (sops or plain) (default "sops")
-  -v, --version string             Version of k0s to install (default "v1.36.5+k0s.0")
+  -v, --version string             Version of k0s to install (default "v1.36.7+k0s.0")
   -y, --yes[=true|false]           Overwrite an existing generated k0sctl config without asking
 ```
 
