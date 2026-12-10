@@ -43,7 +43,7 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyTy
 		return fmt.Errorf("ensure ssh workspace proxy host key: %w", err)
 	}
 
-	if config.Postgres.Primary != nil {
+	if config.Postgres.Primary != nil && config.Postgres.Mode != files.PostgresModeInCluster {
 		if err := EnsurePostgresSecrets(vault, &config.Postgres); err != nil {
 			return fmt.Errorf("ensure postgres secrets: %w", err)
 		}

@@ -4,19 +4,19 @@
 package local
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 
 	"github.com/codesphere-cloud/oms/cli/cmd/codesphere"
 	cmdutil "github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 )
 
 // RunInstallCodesphereCommand runs the dependency and platform phases after
 // preparing the local cluster and its vault.
-func (b *LocalBootstrapper) RunInstallCodesphereCommand() (err error) {
+func (b *LocalBootstrapper) RunInstallCodesphereCommand() error {
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" {
 		return nil
 	}
@@ -65,30 +65,25 @@ func (b *LocalBootstrapper) RunInstallCodesphereCommand() (err error) {
 		return fmt.Errorf("oms install codesphere dependencies failed: %w", err)
 	}
 
-	if err := b.stlog.Substep("Deploy masterdata PostgreSQL database", b.DeployPostgresDatabase); err != nil {
-		return fmt.Errorf("failed to deploy masterdata PostgreSQL database: %w", err)
-	}
-
-	if err := b.fetchPostgresCredentials(); err != nil {
-		return err
-	}
-
-	if err := b.writeInstallInputs(); err != nil {
-		return err
-	}
-
-	dbHost, dbPort, cleanup, err := b.createTemporaryPostgresNodePortEndpoint()
+	// The bootstrap also keeps a user-facing vault alongside the installer vault.
+	// Carry the credential selected by the dependencies phase into that copy.
+	installerVault, err := vault.New(vault.TypeSOPS, vault.Options{Path: vaultPath, AgeKey: privKeyPath})
 	if err != nil {
-		return err
+		return fmt.Errorf("open installer vault: %w", err)
 	}
-	defer cleanup()
 
-	restore, err := b.configurePostgresForMigration(dbHost, dbPort)
+	updatedVault, err := installerVault.Load()
 	if err != nil {
-		return err
+		return fmt.Errorf("read updated installer vault: %w", err)
 	}
 
-	defer func() { err = errors.Join(err, restore()) }()
+	if entry := updatedVault.GetSecret(files.SecretPostgresPassword); entry != nil {
+		b.Env.Vault.SetSecret(*entry)
+
+		if err := b.icg.WriteVault(b.Env.SecretsFilePath, true); err != nil {
+			return fmt.Errorf("update bootstrap vault: %w", err)
+		}
+	}
 
 	platform := &codesphere.InstallCodespherePlatformCmd{Opts: opts, Env: commandEnv}
 

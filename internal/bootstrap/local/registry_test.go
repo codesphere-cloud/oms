@@ -24,7 +24,7 @@ var _ = Describe("Local bootstrap registry configuration", func() {
 		b = &LocalBootstrapper{
 			icg: manager,
 			Env: &CodesphereEnvironment{
-				InstallConfig: &config, RegistryUser: "user", RegistryPassword: "password",
+				InstallConfig: &config, Vault: vault, RegistryUser: "user", RegistryPassword: "password",
 			},
 		}
 	})
@@ -48,6 +48,20 @@ var _ = Describe("Local bootstrap registry configuration", func() {
 		b.Env.RegistryURL = "registry.example.com/custom"
 		Expect(b.EnsureGitHubAccessConfigured()).To(Succeed())
 		Expect(b.Env.InstallConfig.Registry.Server).To(Equal("registry.example.com/custom"))
+	})
+
+	It("configures image admission and chart pulls with the Codesphere registry and its credentials", func() {
+		config := b.Env.InstallConfig
+		config.SetAdditionalRegistry(files.AdditionalRegistryConfig{Name: files.CodesphereRegistryName, Registry: "registry.codesphere.com"})
+		vault.SetSecret(files.SecretEntry{Name: "codesphereRegistryUsername", Fields: &files.SecretFields{Password: "portal-user"}})
+		vault.SetSecret(files.SecretEntry{Name: "codesphereRegistryPassword", Fields: &files.SecretFields{Password: "portal-key"}})
+
+		Expect(b.EnsureGitHubAccessConfigured()).To(Succeed())
+		Expect(config.Registry.Server).To(Equal("registry.codesphere.com"))
+		Expect(config.Registry.ReplaceImagesInBom).To(BeFalse())
+		Expect(config.PcApps["chartsRegistry"]).To(Equal("registry.codesphere.com/codesphere-cloud/charts"))
+		Expect(vault.GetSecret(files.SecretRegistryUsername).Fields.Password).To(Equal("portal-user"))
+		Expect(vault.GetSecret(files.SecretRegistryPassword).Fields.Password).To(Equal("portal-key"))
 	})
 
 	It("keeps the GitHub registry default when no URL is provided", func() {

@@ -45,9 +45,8 @@ const maxReleaseHistory = 10
 type ReleaseInfo struct {
 	Name             string
 	ChartName        string // name from the installed chart metadata
-	InstalledVersion string // chart version currently deployed
+	InstalledVersion string // chart version recorded by Helm
 	Failed           bool
-	Pending          bool
 }
 
 // ChartConfig describes *what* to install/upgrade and *where*.
@@ -80,9 +79,6 @@ type UpgradeChartOptions struct {
 type HelmClient interface {
 	// FindRelease returns info about an existing release, or nil if none exists.
 	FindRelease(namespace, releaseName string) (*ReleaseInfo, error)
-
-	// FindReleaseIncludingPending also finds releases mid-install, upgrade, or rollback.
-	FindReleaseIncludingPending(namespace, releaseName string) (*ReleaseInfo, error)
 
 	// InstallChart performs a fresh Helm install and returns an error on failure.
 	InstallChart(ctx context.Context, cfg ChartConfig, opts InstallChartOptions) error
@@ -301,14 +297,6 @@ func waitStrategy(s kube.WaitStrategy) kube.WaitStrategy {
 }
 
 func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, error) {
-	return h.findRelease(namespace, releaseName, false)
-}
-
-func (h *helmClient) FindReleaseIncludingPending(namespace, releaseName string) (*ReleaseInfo, error) {
-	return h.findRelease(namespace, releaseName, true)
-}
-
-func (h *helmClient) findRelease(namespace, releaseName string, includePending bool) (*ReleaseInfo, error) {
 	env, err := h.newHelmEnv(namespace)
 	if err != nil {
 		return nil, err
@@ -320,7 +308,6 @@ func (h *helmClient) findRelease(namespace, releaseName string, includePending b
 	// Also include failed releases in the search, since a failed release with the same name would block installation of a new release with that name.
 	// We want to detect that case and be able to update the failed release.
 	listClient.Failed = true
-	listClient.Pending = includePending
 	listClient.SetStateMask()
 
 	releases, err := listClient.Run()
@@ -346,14 +333,12 @@ func (h *helmClient) findRelease(namespace, releaseName string, includePending b
 		metadata := chartAcc.MetadataAsMap()
 		chartName, _ := metadata["Name"].(string)
 		version, _ := metadata["Version"].(string)
-		status := releasecommon.Status(acc.Status())
 
 		return &ReleaseInfo{
 			Name:             acc.Name(),
 			ChartName:        chartName,
 			InstalledVersion: version,
-			Failed:           status == releasecommon.StatusFailed,
-			Pending:          status.IsPending(),
+			Failed:           acc.Status() == string(releasecommon.StatusFailed),
 		}, nil
 	}
 

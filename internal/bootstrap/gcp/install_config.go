@@ -206,7 +206,7 @@ func (b *GCPBootstrapper) UpdateInstallConfig() error {
 
 // CodesphereRegistryName is the name of the Codesphere registry in additionalRegistries, which
 // also prefixes its vault entries.
-const CodesphereRegistryName = "codesphere"
+const CodesphereRegistryName = files.CodesphereRegistryName
 
 // CodesphereRegistryUsername is the user every installation logs in to the Codesphere registry
 // with; the OMS portal API key is its password.

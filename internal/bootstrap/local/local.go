@@ -157,11 +157,6 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 		return fmt.Errorf("failed to ensure namespaces: %w", err)
 	}
 
-	err = b.stlog.Step("Configure local cluster components", b.configureLocalClusterComponents)
-	if err != nil {
-		return fmt.Errorf("failed to configure local cluster components: %w", err)
-	}
-
 	if b.Env.StorageEngine == StorageEngineLocal {
 		err = b.stlog.Step("Install local CSI provisioner", b.InstallLocalCSIProvisioner)
 		if err != nil {
@@ -641,47 +636,6 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) configureLocalClusterComponents() error {
-	legacyOperator, err := b.helmClient.FindReleaseIncludingPending(codesphereNamespace, legacyCNPGReleaseName)
-	if err != nil {
-		return fmt.Errorf("checking for the legacy local CloudNativePG release: %w", err)
-	}
-
-	if legacyOperator != nil && legacyOperator.Failed {
-		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s failed. Inspect it with 'helm status %s --namespace %s', repair the release in place, then rerun bootstrap",
-			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
-	}
-
-	if legacyOperator != nil && legacyOperator.Pending {
-		return fmt.Errorf("legacy CloudNativePG Helm release %s/%s is pending. Inspect it with 'helm status %s --namespace %s'. Wait for the operation to finish or recover the interrupted release in place before rerunning bootstrap",
-			codesphereNamespace, legacyCNPGReleaseName, legacyCNPGReleaseName, codesphereNamespace)
-	}
-
-	config := b.Env.InstallConfig
-	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{
-		Enabled: false,
-	}
-
-	if config.Cluster.PgOperator == nil {
-		config.Cluster.PgOperator = &files.PgOperatorConfig{}
-	}
-
-	operator := config.Cluster.PgOperator
-	// Older bootstraps already own the shared CNPG CRDs through a Helm release
-	// in codesphere. Keep that operator on reruns to avoid competing releases.
-	operator.Enabled = legacyOperator == nil
-	operator.ManagedExternally = legacyOperator != nil
-	operator.Override = util.DeepMergeMaps(files.ChartValues{
-		"cloudnative-pg": map[string]any{
-			"resources": map[string]any{
-				"requests": map[string]any{"cpu": "0", "memory": "0"},
-			},
-		},
-	}, operator.Override)
-
-	return nil
-}
-
 // UpdateInstallConfig writes the config and vault needed by the dependency installer.
 func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	b.Env.InstallConfig.Secrets.BaseDir = filepath.Join(b.Env.InstallDir, "secrets")
@@ -693,13 +647,17 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 		return fmt.Errorf("failed to ensure GitHub access is configured: %w", err)
 	}
 
-	b.Env.InstallConfig.Postgres.Mode = "external"
-	b.Env.InstallConfig.Postgres.Database = cnpgDatabaseName
+	pg := &b.Env.InstallConfig.Postgres
+	pg.Mode = files.PostgresModeInCluster
 
-	b.Env.InstallConfig.Postgres.ServerAddress = "masterdata-rw.codesphere.svc.cluster.local"
-	b.Env.InstallConfig.Postgres.Port = files.PostgresPort
-	b.Env.InstallConfig.Postgres.Primary = nil
-	b.Env.InstallConfig.Postgres.Replica = nil
+	pg.Primary, pg.Replica = nil, nil
+	if pg.K8sManagedConfig == nil {
+		pg.K8sManagedConfig = &files.K8sManagedPostgresConfig{}
+	}
+
+	if pg.K8sManagedConfig.StorageClass == "" {
+		pg.K8sManagedConfig.StorageClass = b.storageClassName()
+	}
 
 	// Store the active kubeconfig in the vault so that install-components.js
 	// can retrieve it via SecretManagerSops when deploying Helm charts.
@@ -716,6 +674,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 		},
 	})
 
+	b.Env.InstallConfig.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{Enabled: false}
 	b.Env.InstallConfig.Cluster.RgwLoadBalancer = &files.RgwLoadBalancerConfig{
 		Enabled: new(b.Env.StorageEngine != StorageEngineLocal),
 	}
@@ -877,21 +836,21 @@ func (b *LocalBootstrapper) configureStorageValues() {
 }
 
 func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
-	if b.Env.RegistryPassword == "" {
+	server, username, password, err := b.Env.registrySettings()
+	if err != nil {
+		return err
+	}
+
+	if password == "" {
 		return fmt.Errorf("registry password is not set")
 	}
 
+	chartsRegistry, err := installer.ChartRegistryURL(server)
+	if err != nil {
+		return fmt.Errorf("resolve local chart registry URL: %w", err)
+	}
+
 	registry := b.Env.InstallConfig.EnsureRegistry()
-
-	server, err := b.Env.registryURL()
-	if err != nil {
-		return err
-	}
-
-	chartsRegistry, err := b.Env.chartsRegistryURL()
-	if err != nil {
-		return err
-	}
 
 	registry.Server = server
 
@@ -900,8 +859,8 @@ func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
 	}
 
 	b.Env.InstallConfig.PcApps["chartsRegistry"] = chartsRegistry
-	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryUsername, Fields: &files.SecretFields{Password: b.Env.RegistryUser}})
-	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: b.Env.RegistryPassword}})
+	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryUsername, Fields: &files.SecretFields{Password: username}})
+	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: password}})
 
 	registry.ReplaceImagesInBom = false
 	registry.LoadContainerImages = false

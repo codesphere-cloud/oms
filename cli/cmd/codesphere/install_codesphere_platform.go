@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"errors"
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
@@ -17,6 +18,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/csapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/system"
 	"github.com/spf13/cobra"
@@ -81,14 +83,21 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 	}
 
 	var (
+		err              error
 		kubeClient       client.Client
 		installerBOM     *bom.Config
 		installedVersion string
 	)
 
-	if viaArgoCD {
-		var err error
+	managedPostgres := cfg.Postgres.Mode == files.PostgresModeInCluster && !codesphereSkipped
+	if viaArgoCD || managedPostgres {
+		kubeClient, err = newKubeClient(opts, cfg)
+		if err != nil {
+			return err
+		}
+	}
 
+	if viaArgoCD {
 		// ci.Install migrates the database before the ArgoCD deploy, so a BOM the deploy
 		// cannot use must stop the install here.
 		installerBOM, err = csapps.ReadBOM(pm, opts.Force, opts.Verbose)
@@ -96,19 +105,11 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 			return fmt.Errorf("failed to read the BOM for the ArgoCD deploy: %w", err)
 		}
 
-		kubeClient, err = newKubeClient(opts, cfg)
-		if err != nil {
-			return err
-		}
-
 		installedVersion, err = csapps.InstalledVersion(ctx, kubeClient, &cfg)
 		if err != nil {
 			return fmt.Errorf("failed to read the installed Codesphere version: %w", err)
 		}
 	}
-
-	cm := installer.NewConfig()
-	im := system.NewImage(ctx)
 
 	ci := &installer.CodesphereInstaller{
 		ConfigPath:        opts.ConfigPath,
@@ -130,7 +131,7 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 		// release it could read the version from.
 		InstalledVersion: installedVersion,
 	}
-	if err := ci.Install(ctx, pm, cm, im, runtime.GOOS, runtime.GOARCH); err != nil {
+	if err := runPlatformInstaller(ctx, ci, pm, &cfg, kubeClient, managedPostgres); err != nil {
 		return fmt.Errorf("failed to install platform: %w", err)
 	}
 
@@ -138,6 +139,28 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 		if err := csapps.Install(ctx, kubeClient, &cfg, installerBOM, opts.VaultSecretName); err != nil {
 			return fmt.Errorf("failed to deploy Codesphere through ArgoCD: %w", err)
 		}
+	}
+
+	return nil
+}
+
+// runPlatformInstaller releases any temporary migration endpoint before the ArgoCD rollout.
+func runPlatformInstaller(ctx context.Context, ci *installer.CodesphereInstaller, pm installer.PackageManager, cfg *files.RootConfig, kubeClient client.Client, managedPostgres bool) (platformErr error) {
+	if managedPostgres {
+		db := postgres.Database{Context: ctx, KubeClient: kubeClient}
+
+		cleanup, err := db.PreparePlatform(ci.ConfigPath, cfg, pm, ci.Force, ci.Verbose)
+		if err != nil {
+			return fmt.Errorf("prepare PostgreSQL for platform installation: %w", err)
+		}
+
+		if cleanup != nil {
+			defer func() { platformErr = errors.Join(platformErr, cleanup()) }()
+		}
+	}
+
+	if err := ci.Install(ctx, pm, installer.NewConfig(), system.NewImage(ctx), runtime.GOOS, runtime.GOARCH); err != nil {
+		return fmt.Errorf("run packaged platform installer: %w", err)
 	}
 
 	return nil

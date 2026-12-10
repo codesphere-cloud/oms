@@ -3,7 +3,9 @@
 
 package pcapps
 
-import "github.com/codesphere-cloud/oms/internal/installer/files"
+import (
+	"github.com/codesphere-cloud/oms/internal/installer/files"
+)
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
@@ -13,14 +15,34 @@ const (
 )
 
 // InstallerChartsPcAppsValues derives chart values from the install config.
-// Charts requested by the config use the pc-applications enablement default.
+// Masterdata selects the shared operator. Other charts use their packaged enablement defaults.
 func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	applications := files.ChartValues{}
 	setApplication(applications, MsBackendS3, msBackendS3Installed(config), msBackendS3Values(config))
 	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
 	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
+	if config.Postgres.Mode == files.PostgresModeInCluster {
+		applications["postgres-operator"] = postgresOperatorApplication(config)
+	}
+
 	return files.ChartValues{"applications": applications}
+}
+
+// postgresOperatorApplication enables the operator for masterdata even on pc-applications
+// releases where the chart defaults to disabled. The package supplies the chart version.
+func postgresOperatorApplication(config *files.RootConfig) files.ChartValues {
+	operator := config.Cluster.PgOperator
+	if operator != nil && !operator.Enabled {
+		return files.ChartValues{"enabled": false}
+	}
+
+	application := files.ChartValues{"enabled": true}
+	if operator != nil && len(operator.Override) > 0 {
+		application["valuesObject"] = operator.Override
+	}
+
+	return application
 }
 
 // setApplication sets the entry of a chart: `enabled: false` when the config does not request it,

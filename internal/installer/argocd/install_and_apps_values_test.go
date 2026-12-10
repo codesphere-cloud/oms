@@ -61,6 +61,29 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		Expect(application("ms-backend-s3")).To(HaveKey("valuesObject"))
 	})
 
+	It("enables the pc-apps operator for in-cluster masterdata by default", func() {
+		config.Postgres.Mode = files.PostgresModeInCluster
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": true}))
+	})
+
+	It("enables the packaged postgres-operator for masterdata with the configured overrides", func() {
+		config.Postgres.Mode = files.PostgresModeInCluster
+		config.Cluster.PgOperator = &files.PgOperatorConfig{Enabled: true, Override: files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}}}
+		config.Operations = &files.OperationsConfig{Skip: []string{"postgres", installer.SetUpClusterStep}}
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": true, "valuesObject": files.ChartValues{"cloudnative-pg": files.ChartValues{
+			"replicaCount": 2,
+		}}}))
+	})
+
+	It("honors an explicitly configured external CNPG operator", func() {
+		config.Postgres.Mode = files.PostgresModeInCluster
+		config.Cluster.PgOperator = &files.PgOperatorConfig{Enabled: false, ManagedExternally: true}
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": false}))
+	})
+
 	Context("with a pcApps block in the config", func() {
 		BeforeEach(func() {
 			config.PcApps = files.ChartValues{"applications": files.ChartValues{"rgw-load-balancer": files.ChartValues{
