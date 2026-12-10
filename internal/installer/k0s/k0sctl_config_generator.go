@@ -28,9 +28,6 @@ type K0sctlConfigOpts struct {
 	SSHKeyPath    string
 	Force         bool
 	NoDownload    bool
-	// K0sBinaryPath is the local k0s binary to upload. Empty takes it from the package or
-	// the OMS cache.
-	K0sBinaryPath string
 	// Airgap uploads the airgap image bundle to the nodes and stops k0s from pulling images.
 	Airgap bool
 	// AirgapBundlePath is the airgap image bundle to upload. Empty uses the OMS cache.
@@ -63,8 +60,8 @@ type K0sctlConfigGenerator struct {
 // Generate writes the k0sctl config to outputPath, or to the OMS workdir when outputPath
 // is empty, and returns its path.
 func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s Manager, outputPath string) (string, error) {
-	if err := g.validateK0sSource(); err != nil {
-		return "", err
+	if g.Opts.NoDownload && g.Opts.Airgap {
+		return "", fmt.Errorf("--no-download cannot be combined with --airgapped, as the nodes would download k0s from the internet")
 	}
 
 	config, err := g.loadClusterConfig()
@@ -108,24 +105,6 @@ func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s Manage
 	}
 
 	return g.writeK0sctlConfig(config, k0sctlOptions, outputPath)
-}
-
-// validateK0sSource fails for options that take the k0s binary from more than one source,
-// or that make airgapped nodes download k0s from the internet.
-func (g *K0sctlConfigGenerator) validateK0sSource() error {
-	if g.Opts.NoDownload && g.Opts.Airgap {
-		return fmt.Errorf("--no-download cannot be combined with --airgapped, as the nodes would download k0s from the internet")
-	}
-
-	if g.Opts.K0sBinaryPath == "" {
-		return nil
-	}
-
-	if g.Opts.Package != "" || g.Opts.NoDownload {
-		return fmt.Errorf("--k0s-binary cannot be combined with --package or --no-download")
-	}
-
-	return nil
 }
 
 // confirmOverwrite fails if a k0sctl config already exists at path, unless it may be
@@ -335,10 +314,6 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0
 		return "", nil
 	}
 
-	if g.Opts.K0sBinaryPath != "" {
-		return g.getLocalK0sBinaryPath()
-	}
-
 	if g.Opts.Package != "" {
 		if err := pm.ExtractDependency(defaultK0sPath, g.Opts.Force, g.Verbose); err != nil {
 			return "", fmt.Errorf("failed to extract k0s from package: %w", err)
@@ -353,21 +328,6 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0
 	}
 
 	return k0sBinaryPath, nil
-}
-
-// getLocalK0sBinaryPath returns the absolute path of the k0s binary given in the options and
-// fails if it does not exist.
-func (g *K0sctlConfigGenerator) getLocalK0sBinaryPath() (string, error) {
-	binaryPath, err := localFilePath(g.Opts.K0sBinaryPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to resolve k0s binary path: %w", err)
-	}
-
-	if !g.FileWriter.Exists(binaryPath) {
-		return "", fmt.Errorf("k0s binary '%s' does not exist", binaryPath)
-	}
-
-	return binaryPath, nil
 }
 
 // getAirgapBundlePath returns the local airgap image bundle that k0sctl uploads to the

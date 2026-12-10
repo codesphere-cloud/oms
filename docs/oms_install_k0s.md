@@ -17,6 +17,10 @@ An existing generated k0sctl config is only overwritten after confirmation or wi
 
 Alternatively, apply a k0sctl config created with 'oms init k0s-config' with --config.
 
+k0s and k0sctl are taken from the OMS cache when they are there, see 'oms download k0s'.
+The OMS cache is OMS_CACHE_DIR, or the oms directory in the user cache directory
+(~/.cache/oms on Linux) when it is unset.
+
 ```
 oms install k0s [flags]
 ```

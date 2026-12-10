@@ -137,7 +137,7 @@ Commands that run on the jumpbox download further artifacts:
 | `oms install codesphere` | Nothing from the internet apart from the registry pulls below. The installer Node.js runtime, `sops`, container runtime dependencies and the Argo CD chart come from the installer package. | The installer package |
 | `oms update oms` | A new `oms` release. | `github.com` and `api.github.com` |
 
-`oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in the user cache directory, `~/.cache/oms` on Linux, so running `oms download k0s --airgapped` first, or copying that directory to the jumpbox, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
+`oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in `OMS_CACHE_DIR`, or in the user cache directory, `~/.cache/oms` on Linux, when it is unset. Running `oms download k0s --airgapped` first, or copying that directory to the jumpbox and pointing `OMS_CACHE_DIR` at it, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
 
 ##### Nodes
 
