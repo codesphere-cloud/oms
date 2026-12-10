@@ -158,6 +158,18 @@ var _ = Describe("DownloadK0sk0s", func() {
 			Expect(err.Error()).To(ContainSubstring("network error"))
 		})
 
+		It("passes --no-progress to the downloads", func() {
+			c.Opts.Version = "v1.29.1+k0s.0"
+			c.Opts.NoProgress = true
+
+			opts := k0sinstaller.DownloadOptions{Quiet: true, NoProgress: true}
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("/cache/k0sctl", nil)
+
+			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
+			Expect(err).ToNot(HaveOccurred())
+		})
+
 		It("succeeds when version is auto-detected and download works", func() {
 			c.Opts.Version = "" // Test auto-version detection
 			c.Opts.Force = true

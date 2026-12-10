@@ -56,7 +56,7 @@ func (k *K0s) DownloadAirgapBundle(version, path string, opts DownloadOptions) (
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 	io.Verbosef(!opts.Quiet, "Downloading k0s airgap bundle from %s", downloadURL)
 
-	if err := downloadToPath(k.FileWriter, k.HTTP, path, downloadURL, opts.Quiet, 0644); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, path, downloadURL, opts.NoProgress, 0644); err != nil {
 		return "", err
 	}
 

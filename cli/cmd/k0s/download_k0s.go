@@ -33,6 +33,7 @@ type DownloadK0sOpts struct {
 	Force         bool
 	Airgap        bool
 	Path          string
+	NoProgress    bool
 }
 
 // RunE downloads k0s and k0sctl with the real k0s and k0sctl implementations.
@@ -63,6 +64,7 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--version 1.22.0", Desc: "Download a specific version of k0s"},
 				{Cmd: "--k0sctl-version v0.35.0", Desc: "Download a specific version of k0sctl"},
 				{Cmd: "--force", Desc: "Force download even if k0s binary exists"},
+				{Cmd: "--no-progress", Desc: "Download without showing a progress bar"},
 				{Cmd: "--airgapped", Desc: "Also download the airgap image bundle for that version into the OMS cache"},
 				{Cmd: "--airgapped --path <file>", Desc: "Also download the airgap image bundle for that version to the given file"},
 			}),
@@ -76,6 +78,7 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.Flags().BoolVarP(&k0s.Opts.Force, "force", "f", false, "Force download even if k0s binary exists")
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.Airgap, "airgapped", false, "Also download the airgap image bundle for that version")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.Path, "path", "", "File to save the airgap image bundle to (requires --airgapped; default: the OMS cache)")
+	k0s.cmd.Flags().BoolVar(&k0s.Opts.NoProgress, "no-progress", false, "Suppress the download progress bar")
 
 	util.AddCmd(download, k0s.cmd)
 
@@ -94,7 +97,7 @@ func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.Manager, k0sctl k0sinstall
 		return fmt.Errorf("failed to resolve k0s version: %w", err)
 	}
 
-	opts := k0sinstaller.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose}
+	opts := k0sinstaller.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose, NoProgress: c.Opts.NoProgress}
 
 	k0sPath, err := k0s.Download(version, opts)
 	if err != nil {
