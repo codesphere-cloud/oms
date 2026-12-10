@@ -45,7 +45,7 @@ type K0sctlManager interface {
 // K0sctl downloads k0sctl releases from GitHub into the OMS cache and runs k0sctl.
 type K0sctl struct {
 	Env        env.Env
-	HTTP       portal.Http
+	HTTP       portal.HTTP
 	FileWriter util.FileIO
 	// Goos and Goarch are the platform oms runs on. The downloaded binary is always for
 	// the installation platform, see installer.InstallGoos and installer.InstallGoarch.
@@ -57,7 +57,7 @@ type K0sctl struct {
 
 // NewK0sctl returns a K0sctl manager whose started binaries are interrupted once ctx is cancelled.
 // HTTP requests are cancelled through hw, which carries its own context.
-func NewK0sctl(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) *K0sctl {
+func NewK0sctl(ctx context.Context, hw portal.HTTP, env env.Env, fw util.FileIO) *K0sctl {
 	return &K0sctl{
 		Env:        env,
 		HTTP:       hw,
@@ -125,7 +125,7 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) 
 
 	io.Verbosef(!opts.Quiet, "Downloading k0sctl %s from %s", version, downloadURL)
 
-	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.NoProgress, 0755); err != nil {
 		return "", err
 	}
 

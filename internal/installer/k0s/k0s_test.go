@@ -24,7 +24,7 @@ var _ = Describe("K0s", func() {
 		k0sManager     k0s.Manager
 		k0sImpl        *k0s.K0s
 		mockEnv        *env.MockEnv
-		mockHTTP       *portal.MockHttp
+		mockHTTP       *portal.MockHTTP
 		mockFileWriter *util.MockFileIO
 		tempDir        string
 		workDir        string
@@ -33,7 +33,7 @@ var _ = Describe("K0s", func() {
 
 	BeforeEach(func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
-		mockHTTP = portal.NewMockHttp(GinkgoT())
+		mockHTTP = portal.NewMockHTTP(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 
 		tempDir = GinkgoT().TempDir()
@@ -59,7 +59,7 @@ var _ = Describe("K0s", func() {
 		})
 
 		It("implements Manager interface", func() {
-			var manager = k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
+			manager := k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 			Expect(manager).ToNot(BeNil())
 		})
 	})
@@ -133,6 +133,24 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
 				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				Expect(err).ToNot(HaveOccurred())
+				Expect(path).To(Equal(k0sPath))
+			})
+
+			It("hides the download progress with NoProgress but not with Quiet", func() {
+				Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
+				realFile, err := os.Create(filepath.Join(workDir, "download"))
+				Expect(err).ToNot(HaveOccurred())
+				DeferCleanup(util.CloseFileIgnoreError, realFile)
+
+				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
+				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, true).Return(nil)
+				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
+				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
+
+				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{NoProgress: true})
 				Expect(err).ToNot(HaveOccurred())
 				Expect(path).To(Equal(k0sPath))
 			})

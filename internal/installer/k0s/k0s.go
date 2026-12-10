@@ -39,7 +39,7 @@ type Manager interface {
 // K0s downloads k0s releases from GitHub into the OMS cache.
 type K0s struct {
 	Env        env.Env
-	HTTP       portal.Http
+	HTTP       portal.HTTP
 	FileWriter util.FileIO
 	// Goos and Goarch are the platform oms runs on. The downloaded artifacts are always
 	// for the installation platform, see installer.InstallGoos and installer.InstallGoarch.
@@ -51,7 +51,7 @@ type K0s struct {
 
 // NewK0s returns a K0s manager whose started binaries are interrupted once ctx is cancelled.
 // HTTP requests are cancelled through hw, which carries its own context.
-func NewK0s(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) Manager {
+func NewK0s(ctx context.Context, hw portal.HTTP, env env.Env, fw util.FileIO) Manager {
 	return &K0s{
 		Env:        env,
 		HTTP:       hw,
@@ -110,7 +110,7 @@ func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
 
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 
-	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.NoProgress, 0755); err != nil {
 		return "", err
 	}
 

@@ -19,7 +19,7 @@ import (
 var _ = Describe("K0sctl", func() {
 	var (
 		mockEnv        *env.MockEnv
-		mockHTTP       *portal.MockHttp
+		mockHTTP       *portal.MockHTTP
 		mockFileWriter *util.MockFileIO
 		cacheDir       string
 		cachedPath     string
@@ -28,7 +28,7 @@ var _ = Describe("K0sctl", func() {
 
 	BeforeEach(func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
-		mockHTTP = portal.NewMockHttp(GinkgoT())
+		mockHTTP = portal.NewMockHTTP(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 		cacheDir = GinkgoT().TempDir()
 		cachedPath = filepath.Join(cacheDir, "k0sctl-v0.32.1")
