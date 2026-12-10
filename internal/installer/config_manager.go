@@ -166,40 +166,12 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 		errors = append(errors, err.Error())
 	}
 
-	if g.Config.Postgres.Mode == "" {
-		errors = append(errors, "postgres mode is required (install or external)")
-	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" {
-		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", g.Config.Postgres.Mode))
+	if err := g.Config.Deployment.Validate(); err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	switch g.Config.Postgres.Mode {
-	case "install":
-		if err := validatePostgresServerAddress(g.Config.Postgres); err != nil {
-			errors = append(errors, err.Error())
-		}
-		if g.Config.Postgres.Primary == nil {
-			errors = append(errors, "postgres primary configuration is required when mode is 'install'")
-		} else {
-			if g.Config.Postgres.Primary.IP == "" {
-				errors = append(errors, "postgres primary IP is required")
-			}
-			if g.Config.Postgres.Primary.Hostname == "" {
-				errors = append(errors, "postgres primary hostname is required")
-			}
-		}
-	case "external":
-		if g.Config.Postgres.ServerAddress == "" {
-			errors = append(errors, "postgres server address is required when mode is 'external'")
-		}
-	}
-
-	if len(g.Config.Ceph.Hosts) == 0 {
-		errors = append(errors, "at least one Ceph host is required")
-	}
-	for _, host := range g.Config.Ceph.Hosts {
-		if !IsValidIP(host.IPAddress) {
-			errors = append(errors, fmt.Sprintf("invalid Ceph host IP: %s", host.IPAddress))
-		}
+	if !g.Config.InCluster() {
+		errors = append(errors, validateClassicStorage(g.Config)...)
 	}
 
 	if g.Config.Kubernetes.ManagedByCodesphere {
@@ -253,7 +225,7 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 	errors = append(errors, validateOpenFga(g.Config.Codesphere.OpenFga)...)
 
 	// OpenFGA's database is a CloudNativePG cluster; without the operator's CRDs ArgoCD cannot sync it.
-	if pg := g.Config.Cluster.PgOperator; pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
+	if pg := g.Config.Cluster.PgOperator; !g.Config.InCluster() && pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
 		errors = append(errors, "cluster.pgOperator.enabled must be true when this data center deploys OpenFGA (codesphere.openFga.deploy unset or true), unless cluster.pgOperator.managedExternally is true")
 	}
 
@@ -261,6 +233,50 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 }
 
 // validateOpenFga checks the codesphere.openFga block. A data center that does not deploy
+func validateClassicStorage(config *files.RootConfig) []string {
+	var errors []string
+	if config.Postgres.Mode == "" {
+		errors = append(errors, "postgres mode is required (install or external)")
+	} else if config.Postgres.Mode != "install" && config.Postgres.Mode != "external" {
+		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", config.Postgres.Mode))
+	}
+
+	switch config.Postgres.Mode {
+	case "install":
+		if err := validatePostgresServerAddress(config.Postgres); err != nil {
+			errors = append(errors, err.Error())
+		}
+
+		if config.Postgres.Primary == nil {
+			errors = append(errors, "postgres primary configuration is required when mode is 'install'")
+		} else {
+			if config.Postgres.Primary.IP == "" {
+				errors = append(errors, "postgres primary IP is required")
+			}
+
+			if config.Postgres.Primary.Hostname == "" {
+				errors = append(errors, "postgres primary hostname is required")
+			}
+		}
+	case "external":
+		if config.Postgres.ServerAddress == "" {
+			errors = append(errors, "postgres server address is required when mode is 'external'")
+		}
+	}
+
+	if len(config.Ceph.Hosts) == 0 {
+		errors = append(errors, "at least one Ceph host is required")
+	}
+
+	for _, host := range config.Ceph.Hosts {
+		if !IsValidIP(host.IPAddress) {
+			errors = append(errors, fmt.Sprintf("invalid Ceph host IP: %s", host.IPAddress))
+		}
+	}
+
+	return errors
+}
+
 // OpenFGA has nowhere to fall back to, so it must name the instance it uses; a data center that
 // exposes one must say under which host.
 func validateOpenFga(config *files.OpenFgaConfig) []string {

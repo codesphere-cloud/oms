@@ -37,6 +37,10 @@ func (c *InstallCodesphereInfraCmd) RunE(_ *cobra.Command, _ []string) error {
 	}
 	defer cleanup()
 
+	if cfg.InCluster() {
+		return fmt.Errorf("deployment.mode in-cluster uses an existing Kubernetes cluster; use install codesphere")
+	}
+
 	if err := ensureCodespherePackageForVersion(effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}

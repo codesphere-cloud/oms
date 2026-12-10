@@ -44,7 +44,7 @@ func (ci *CodesphereInstaller) runDatabaseSetupJob(pm PackageManager, cfg files.
 		ctx = context.Background()
 	}
 
-	_, restConfig, err := VaultAndRESTConfig(ci.VaultPath, ci.PrivKey, ci.VaultType, cfg)
+	installVault, restConfig, err := VaultAndRESTConfig(ci.VaultPath, ci.PrivKey, ci.VaultType, cfg)
 	if err != nil {
 		return fmt.Errorf("load Kubernetes credentials: %w", err)
 	}
@@ -100,6 +100,12 @@ func (ci *CodesphereInstaller) runDatabaseSetupJob(pm PackageManager, cfg files.
 		}
 	}
 
+	if cfg.InCluster() {
+		if err := loginDatabaseSetupRegistry(ctx, helm, installVault, chartRepository); err != nil {
+			return err
+		}
+	}
+
 	chartConfig := ChartConfig{
 		ReleaseName: "database-setup",
 		ChartName:   "oci://" + path.Join(chartRepository, path.Base(chart.Name())),
@@ -110,6 +116,26 @@ func (ci *CodesphereInstaller) runDatabaseSetupJob(pm PackageManager, cfg files.
 	}
 	if err := helm.UpgradeChart(ctx, chartConfig, UpgradeChartOptions{InstallIfNotExist: true}); err != nil {
 		return fmt.Errorf("run database setup chart %q: %w", path.Base(chart.Name()), err)
+	}
+
+	return nil
+}
+
+func loginDatabaseSetupRegistry(ctx context.Context, helm HelmClient, state *files.InstallVault, repository string) error {
+	password := state.GetSecret(files.SecretRegistryPassword)
+	if password == nil || password.Fields == nil || password.Fields.Password == "" {
+		return nil
+	}
+
+	user := state.GetSecret(files.SecretRegistryUsername)
+
+	username := ""
+	if user != nil && user.Fields != nil {
+		username = user.Fields.Password
+	}
+
+	if err := helm.LoginRegistry(ctx, RegistryHost(repository), username, password.Fields.Password); err != nil {
+		return fmt.Errorf("log in to database setup chart registry: %w", err)
 	}
 
 	return nil

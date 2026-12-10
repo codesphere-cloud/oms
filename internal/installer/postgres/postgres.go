@@ -16,9 +16,11 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/util/retry"
@@ -65,6 +67,7 @@ type Installer struct {
 	RegistryUser     string
 	RegistryPassword string
 	StorageClass     string
+	DeploymentConfig *files.K8sManagedPostgresConfig
 	Version          string
 	StorageSize      string
 	OperatorValues   map[string]interface{}
@@ -99,7 +102,7 @@ func (b *Installer) InstallOperator() error {
 		return fmt.Errorf("CloudNativePG chart is missing from BOM component %q", cnpgBOMComponent)
 	}
 
-	repoURL := b.RegistryURL
+	repoURL := cmp.Or(b.RegistryURL, path.Dir(chart.Name()))
 
 	// The BOM component is Codesphere's wrapper chart around the upstream
 	// cloudnative-pg chart. Its tag is the wrapper's own version, so it must be
@@ -127,6 +130,12 @@ func (b *Installer) InstallOperator() error {
 					},
 				},
 			},
+		}
+	}
+
+	if b.RegistryPassword != "" && b.DeploymentConfig != nil {
+		if err := b.configureOperatorRegistry(repoURL, values); err != nil {
+			return err
 		}
 	}
 
@@ -179,15 +188,21 @@ func (b *Installer) DeployDatabase() error {
 		},
 	}
 
-	_, err := controllerutil.CreateOrUpdate(b.Context, b.KubeClient, postgresCluster, func() error {
-		postgresCluster.Spec = cnpgv1.ClusterSpec{
-			ImageName: fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s-system-trixie", cmp.Or(b.Version, cnpgDatabaseVersion)),
-			Instances: 1,
-			StorageConfiguration: cnpgv1.StorageConfiguration{
-				StorageClass: ptr.To(b.StorageClass),
-				Size:         cmp.Or(b.StorageSize, cnpgDatabaseStorageSize),
-			},
-			EnableSuperuserAccess: ptr.To(true),
+	spec, err := b.databaseSpec()
+	if err != nil {
+		return err
+	}
+
+	_, err = controllerutil.CreateOrUpdate(b.Context, b.KubeClient, postgresCluster, func() error {
+		postgresCluster.Spec.ImageName = spec.ImageName
+		postgresCluster.Spec.Instances = spec.Instances
+		postgresCluster.Spec.StorageConfiguration = spec.StorageConfiguration
+
+		postgresCluster.Spec.EnableSuperuserAccess = spec.EnableSuperuserAccess
+		if b.DeploymentConfig != nil {
+			postgresCluster.Spec.Resources = spec.Resources
+			postgresCluster.Spec.Affinity = spec.Affinity
+			postgresCluster.Spec.PostgresConfiguration.Synchronous = spec.PostgresConfiguration.Synchronous
 		}
 
 		return nil
@@ -201,6 +216,73 @@ func (b *Installer) DeployDatabase() error {
 	}
 
 	return nil
+}
+
+func (b *Installer) databaseSpec() (cnpgv1.ClusterSpec, error) {
+	version := cmp.Or(b.Version, cnpgDatabaseVersion)
+	size := cmp.Or(b.StorageSize, cnpgDatabaseStorageSize)
+
+	spec := cnpgv1.ClusterSpec{
+		Instances:             1,
+		EnableSuperuserAccess: ptr.To(true),
+	}
+	if b.StorageClass != "" {
+		spec.StorageConfiguration.StorageClass = ptr.To(b.StorageClass)
+	}
+
+	if config := b.DeploymentConfig; config != nil {
+		version = cmp.Or(config.Version, version)
+		size = cmp.Or(config.StorageSize, size)
+		spec.Instances = cmp.Or(config.Instances, 1)
+
+		affinity := cmp.Or(config.PodAntiAffinityType, "preferred")
+		if affinity != "preferred" && affinity != "required" {
+			return spec, fmt.Errorf("invalid PostgreSQL podAntiAffinityType %q", affinity)
+		}
+
+		spec.Affinity = cnpgv1.AffinityConfiguration{EnablePodAntiAffinity: ptr.To(true), PodAntiAffinityType: affinity}
+		if config.SynchronousReplicas != nil && *config.SynchronousReplicas > 0 {
+			spec.PostgresConfiguration.Synchronous = &cnpgv1.SynchronousReplicaConfiguration{
+				Method: "any", Number: *config.SynchronousReplicas, DataDurability: "required",
+			}
+		}
+
+		if spec.Instances < 1 || (config.SynchronousReplicas != nil && (*config.SynchronousReplicas < 0 || *config.SynchronousReplicas >= spec.Instances)) {
+			return spec, fmt.Errorf("PostgreSQL requires at least one instance and fewer synchronous replicas than instances")
+		}
+
+		requests, err := postgresResources(config.Requests)
+		if err != nil {
+			return spec, err
+		}
+
+		limits, err := postgresResources(config.Limits)
+		if err != nil {
+			return spec, err
+		}
+
+		spec.Resources = corev1.ResourceRequirements{Requests: requests, Limits: limits}
+	}
+
+	spec.ImageName = fmt.Sprintf("ghcr.io/cloudnative-pg/postgresql:%s-system-trixie", version)
+	spec.StorageConfiguration.Size = size
+
+	return spec, nil
+}
+
+func postgresResources(values map[string]string) (corev1.ResourceList, error) {
+	resources := corev1.ResourceList{}
+
+	for name, value := range values {
+		quantity, err := resource.ParseQuantity(value)
+		if err != nil || quantity.Sign() < 0 {
+			return nil, fmt.Errorf("invalid PostgreSQL resource quantity %s=%q", name, value)
+		}
+
+		resources[corev1.ResourceName(name)] = quantity
+	}
+
+	return resources, nil
 }
 
 // WaitForDatabaseReady waits until CNPG reports a ready database instance.

@@ -49,6 +49,12 @@ func (c *InstallCodespherePlatformCmd) RunE(cmd *cobra.Command, _ []string) erro
 }
 
 func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, env env.Env) error {
+	if cfg.InCluster() {
+		if err := configureInClusterPlatform(ctx, opts, &cfg); err != nil {
+			return err
+		}
+	}
+
 	if err := installer.EnsureClusterAdminSecret(ctx, opts.Vault, opts.PrivKey, opts.VaultType, cfg); err != nil {
 		return fmt.Errorf("failed to set cluster admin email: %w", err)
 	}

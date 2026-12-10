@@ -505,3 +505,42 @@ OCI repository, and `--argo-values` files use upstream settings at the root.
 A custom `--argo-repo` requires `--argo-version`; without a version override the
 packaged chart remains the default. Explicit upstream installs retain the
 upstream installer's downgrade protection.
+
+## Installing on an existing Kubernetes cluster
+
+Set `deployment.mode: in-cluster` to install through the Kubernetes API. Run
+`oms install codesphere -c config.yaml --vault prod.vault.yaml -k age_key.txt`
+with the cluster's kubeconfig in the vault. The installer package must
+include the database setup Job chart and support `skipDatabaseSetup`. OMS
+deploys PostgreSQL through CloudNativePG and uses the Job to set up and
+migrate the database through the in-cluster read-write Service.
+
+```yaml
+deployment:
+  mode: in-cluster
+  storage:
+    provider: existing-csi
+    workspaceStorageClass: customer-rwx
+    postgresStorageClass: customer-rwo
+    prometheusStorageClass: customer-rwo
+```
+
+With `existing-csi`, omitted class names use the cluster default. The
+workspace class must dynamically provision a `ReadWriteMany` filesystem.
+PostgreSQL and Prometheus can use a `ReadWriteOnce` class. PostgreSQL defaults
+to 18.7. Set deployment overrides such as version, instances or storage size
+under `postgres.k8sManagedConfig`.
+
+The `rook-ceph` provider installs Rook and creates CephFS and RBD classes
+without changing the cluster-wide default. On an existing cluster, set
+`deployment.storage.rookDevicePathFilter` to select dedicated, unused OSD
+devices on at least three eligible nodes. Set `deployment.storage.kubeletDir`
+if the cluster uses a different kubelet root. This option needs access to the
+Rook Helm repository and container images.
+
+For a new GCP deployment, use
+`oms beta bootstrap-gcp multi-node --deployment-mode in-cluster`. Bootstrap
+provisions and selects the OSD disks on the Kubernetes VMs, then installs the
+same in-cluster deployment with Rook. This mode is for one Kubernetes cluster
+across several VMs. It requires a separate data migration for existing
+Ceph-backed deployments.

@@ -36,6 +36,9 @@ func (b *GCPBootstrapper) EnsureInstallConfig() error {
 	}
 
 	cfg := b.primaryDC().InstallConfig
+	if err := b.configureDeploymentMode(cfg); err != nil {
+		return err
+	}
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" && cfg != nil && cfg.Operations != nil && cfg.Operations.Codesphere.Version != "" {
 		b.Env.InstallVersion = cfg.Operations.Codesphere.Version
 		if b.Env.InstallHash == "" {
@@ -247,40 +250,8 @@ func (b *GCPBootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	previousPrimaryIP, previousPrimaryHostname := b.applyPostgresConfig(dc)
 	b.applyDataCenterTopology(dc)
 
-	dc.InstallConfig.Ceph.CsiKubeletDir = "/var/lib/k0s/kubelet"
-	// All data centers share the project's subnet; their Ceph clusters stay separate because
-	// each has its own hosts, monitors and FSID.
-	dc.InstallConfig.Ceph.NodesSubnet = vpcSubnetCIDR
-	dc.InstallConfig.Ceph.Hosts = []files.CephHost{
-		{
-			Hostname:  dc.CephNodes[0].GetName(),
-			IsMaster:  true,
-			IPAddress: dc.CephNodes[0].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[1].GetName(),
-			IPAddress: dc.CephNodes[1].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[2].GetName(),
-			IPAddress: dc.CephNodes[2].GetInternalIP(),
-		},
-	}
-	dc.InstallConfig.Ceph.OSDs = []files.CephOSD{
-		{
-			SpecID: "default",
-			Placement: files.CephPlacement{
-				HostPattern: "*",
-			},
-			DataDevices: files.CephDataDevices{
-				Size:  "50G:",
-				Limit: 1,
-			},
-			DBDevices: files.CephDBDevices{
-				Size:  "10G:50G",
-				Limit: 1,
-			},
-		},
+	if !dc.InstallConfig.InCluster() {
+		configureCephHosts(dc)
 	}
 
 	dc.InstallConfig.Kubernetes = files.KubernetesConfig{
@@ -651,6 +622,44 @@ func (b *GCPBootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCe
 	}
 }
 
+func configureCephHosts(dc *datacenter.DataCenter) {
+	dc.InstallConfig.Ceph.CsiKubeletDir = "/var/lib/k0s/kubelet"
+	// All data centers share the project's subnet; their Ceph clusters stay separate because
+	// each has its own hosts, monitors and FSID.
+	dc.InstallConfig.Ceph.NodesSubnet = vpcSubnetCIDR
+	dc.InstallConfig.Ceph.Hosts = []files.CephHost{
+		{
+			Hostname:  dc.CephNodes[0].GetName(),
+			IsMaster:  true,
+			IPAddress: dc.CephNodes[0].GetInternalIP(),
+		},
+		{
+			Hostname:  dc.CephNodes[1].GetName(),
+			IPAddress: dc.CephNodes[1].GetInternalIP(),
+		},
+		{
+			Hostname:  dc.CephNodes[2].GetName(),
+			IPAddress: dc.CephNodes[2].GetInternalIP(),
+		},
+	}
+	dc.InstallConfig.Ceph.OSDs = []files.CephOSD{
+		{
+			SpecID: "default",
+			Placement: files.CephPlacement{
+				HostPattern: "*",
+			},
+			DataDevices: files.CephDataDevices{
+				Size:  "50G:",
+				Limit: 1,
+			},
+			DBDevices: files.CephDBDevices{
+				Size:  "10G:50G",
+				Limit: 1,
+			},
+		},
+	}
+}
+
 // applyPostgresConfig points the data center at its PostgreSQL server. The primary data center
 // installs the server on its own node; every other data center connects to that same server as
 // an external one and skips the postgres install step.
@@ -658,6 +667,9 @@ func (b *GCPBootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCe
 // Returns the primary IP and hostname the config held before, so regeneratePostgresCerts can
 // tell whether the server's identity changed.
 func (b *GCPBootstrapper) applyPostgresConfig(dc *datacenter.DataCenter) (previousIP, previousHostname string) {
+	if dc.InstallConfig.InCluster() {
+		return "", ""
+	}
 	if dc.ExternalPostgres {
 		dc.InstallConfig.Postgres = files.PostgresConfig{
 			Mode: "external",

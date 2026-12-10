@@ -35,6 +35,18 @@ var _ = Describe("GCE", func() {
 			}))
 		})
 
+		It("provisions only the jumpbox and Kubernetes VMs with dedicated OSD disks in in-cluster mode", func() {
+			env := &gcp.CodesphereEnvironment{DeploymentMode: "in-cluster"}
+
+			defs := gcp.VMDefsForEnv(env)
+
+			Expect(vmNames(defs)).To(Equal([]string{"jumpbox", "k0s-1", "k0s-2", "k0s-3"}))
+			Expect(defs[0].AdditionalDisks).To(BeEmpty())
+			Expect(defs[1].AdditionalDisks).To(Equal([]int64{200}))
+			Expect(defs[2].AdditionalDisks).To(Equal([]int64{200}))
+			Expect(defs[3].AdditionalDisks).To(Equal([]int64{200}))
+		})
+
 		It("adds suffixed ceph and k0s nodes per additional data center", func() {
 			env := &gcp.CodesphereEnvironment{MultiDC: true}
 			env.DataCenters = gcp.BuildDataCenters(env)

@@ -127,7 +127,10 @@ func (b *GCPBootstrapper) secondaryDCs() []*datacenter.DataCenter {
 // allNodes returns every node of the project: the jumpbox, the shared postgres node and all
 // data centers' Ceph and k0s nodes.
 func (b *GCPBootstrapper) allNodes() []*node.Node {
-	nodes := []*node.Node{b.Env.Jumpbox, b.Env.PostgreSQLNode}
+	nodes := []*node.Node{b.Env.Jumpbox}
+	if b.Env.PostgreSQLNode != nil {
+		nodes = append(nodes, b.Env.PostgreSQLNode)
+	}
 	return append(nodes, b.clusterNodes()...)
 }
 
@@ -152,9 +155,10 @@ type CodesphereEnvironment struct {
 	PostgreSQLNode *node.Node `json:"postgres_node"`
 	// MultiDC bootstraps two data centers that share the PostgreSQL server but run separate
 	// Kubernetes and Ceph clusters.
-	MultiDC     bool   `json:"multi_dc"`
-	SingleVM    bool   `json:"single_vm,omitempty"`
-	MachineType string `json:"machine_type,omitempty"`
+	MultiDC        bool   `json:"multi_dc"`
+	DeploymentMode string `json:"deployment_mode,omitempty"`
+	SingleVM       bool   `json:"single_vm,omitempty"`
+	MachineType    string `json:"machine_type,omitempty"`
 	// HostOS is the operating system the VMs boot. Existing VMs keep the one they were created with.
 	HostOS HostOS `json:"host_os,omitempty"`
 	// DataCenters holds the per-data-center state. It always has at least one entry.
@@ -1125,7 +1129,10 @@ func (b *GCPBootstrapper) EnsureHostsConfigured() error {
 		return fmt.Errorf("failed to get the host OS settings: %w", err)
 	}
 
-	allNodes := append([]*node.Node{b.Env.PostgreSQLNode}, b.clusterNodes()...)
+	allNodes := b.clusterNodes()
+	if b.Env.PostgreSQLNode != nil {
+		allNodes = append([]*node.Node{b.Env.PostgreSQLNode}, allNodes...)
+	}
 
 	for _, node := range allNodes {
 		if err := b.ensureNodePackageProxy(node, hostOSSettings); err != nil {

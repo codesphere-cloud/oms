@@ -59,6 +59,10 @@ func (c *InstallCodesphereDepenciesCmd) RunE(cmd *cobra.Command, _ []string) err
 }
 
 func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, env env.Env) error {
+	if cfg.InCluster() && installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
+		return fmt.Errorf("deployment.mode in-cluster requires the argocd step")
+	}
+
 	workdir := env.GetOmsWorkdir()
 	pm := installer.NewPackage(workdir, opts.Package)
 	if opts.LocalComponents {
@@ -122,6 +126,14 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		err = ci.ExtractAndValidatePackage(pm)
 		if err != nil {
 			return fmt.Errorf("failed to extract and validate package: %w", err)
+		}
+
+		if cfg.InCluster() {
+			if err := stlog.Step("Prepare in-cluster storage and PostgreSQL", func() error {
+				return installInClusterDependencies(ctx, opts, &cfg, pm, kubeClient, restConfig)
+			}); err != nil {
+				return fmt.Errorf("prepare in-cluster storage and PostgreSQL: %w", err)
+			}
 		}
 
 		appsConfig := cfg

@@ -15,6 +15,7 @@ import (
 	"cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/datacenter"
 	"github.com/codesphere-cloud/oms/internal/github"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -86,13 +87,26 @@ func VMDefsForEnv(env *CodesphereEnvironment) []VMDef {
 
 	defs := sharedVMDefs()
 
+	inCluster := env.DeploymentMode == files.DeploymentInCluster
+	if inCluster {
+		defs = defs[:1] // jumpbox
+	}
+
 	dcs := env.DataCenters
 	if len(dcs) == 0 {
 		dcs = []*datacenter.DataCenter{{ID: datacenter.PrimaryID}}
 	}
 
 	for _, dc := range dcs {
-		defs = append(defs, dataCenterVMDefs(dc.ID, dc.Suffix)...)
+		nodes := dataCenterVMDefs(dc.ID, dc.Suffix)
+		if inCluster {
+			nodes = nodes[cephNodesPerDataCenter:]
+			for i := range nodes {
+				nodes[i].AdditionalDisks = []int64{200}
+			}
+		}
+
+		defs = append(defs, nodes...)
 	}
 
 	if env.MachineType != "" {
@@ -217,6 +231,7 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 		FileIO:     b.fw,
 		KeyPath:    util.ExpandPath(b.Env.SSHPrivateKeyPath),
 	}
+	b.Env.PostgreSQLNode = nil
 	dcByID := map[int]*datacenter.DataCenter{}
 
 	for _, dc := range b.Env.DataCenters {
@@ -359,7 +374,7 @@ func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKey
 		},
 	}
 	for _, diskSize := range vm.AdditionalDisks {
-		disks = append(disks, &computepb.AttachedDisk{
+		disk := &computepb.AttachedDisk{
 			Boot:       protoBool(false),
 			AutoDelete: protoBool(true),
 			Type:       protoString("PERSISTENT"),
@@ -367,7 +382,12 @@ func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKey
 				DiskSizeGb: protoInt64(diskSize),
 				DiskType:   &diskType,
 			},
-		})
+		}
+		if b.Env.DeploymentMode == files.DeploymentInCluster {
+			disk.DeviceName = protoString(rookOSDDeviceName)
+		}
+
+		disks = append(disks, disk)
 	}
 
 	serviceAccount := fmt.Sprintf("cloud-controller@%s.iam.gserviceaccount.com", projectID)

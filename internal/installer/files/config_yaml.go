@@ -101,6 +101,7 @@ type SecretFields struct {
 
 // RootConfig represents the relevant parts of the configuration file
 type RootConfig struct {
+	Deployment             *DeploymentConfig             `yaml:"deployment,omitempty"`
 	Datacenter             DatacenterConfig              `yaml:"dataCenter"`
 	DataCenters            []DatacenterConfig            `yaml:"dataCenters,omitempty"`
 	DefaultDataCenterID    int                           `yaml:"defaultDataCenterId,omitempty"`
@@ -275,16 +276,17 @@ type RegistryConfig struct {
 const PostgresPort = 5432
 
 type PostgresConfig struct {
-	Mode          string                 `yaml:"mode,omitempty"`
-	CACertPem     string                 `yaml:"caCertPem,omitempty"`
-	Primary       *PostgresPrimaryConfig `yaml:"primary,omitempty"`
-	Replica       *PostgresReplicaConfig `yaml:"replica,omitempty"`
-	ServerAddress string                 `yaml:"serverAddress,omitempty"`
-	UseSSL        *bool                  `yaml:"useSsl,omitempty"`
-	AltName       string                 `yaml:"altName,omitempty"`
-	Port          int                    `yaml:"port,omitempty"`
-	Database      string                 `yaml:"database,omitempty"`
-	RolesPrefix   string                 `yaml:"rolesPrefix,omitempty"`
+	K8sManagedConfig *K8sManagedPostgresConfig `yaml:"k8sManagedConfig,omitempty"`
+	Mode             string                    `yaml:"mode,omitempty"`
+	CACertPem        string                    `yaml:"caCertPem,omitempty"`
+	Primary          *PostgresPrimaryConfig    `yaml:"primary,omitempty"`
+	Replica          *PostgresReplicaConfig    `yaml:"replica,omitempty"`
+	ServerAddress    string                    `yaml:"serverAddress,omitempty"`
+	UseSSL           *bool                     `yaml:"useSsl,omitempty"`
+	AltName          string                    `yaml:"altName,omitempty"`
+	Port             int                       `yaml:"port,omitempty"`
+	Database         string                    `yaml:"database,omitempty"`
+	RolesPrefix      string                    `yaml:"rolesPrefix,omitempty"`
 }
 
 type PostgresPrimaryConfig struct {
