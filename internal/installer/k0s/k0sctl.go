@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+package k0s
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -28,8 +29,10 @@ const (
 // against, while users can override k0sctl via --k0sctl-version.
 //
 // renovate: datasource=github-releases depName=k0sproject/k0sctl
-const DefaultK0sctlVersion = "v0.34.0"
+const DefaultK0sctlVersion = "v0.35.0"
 
+// K0sctlManager downloads k0sctl and runs it to install, reset and access k0s clusters.
+//
 //mockery:generate: true
 type K0sctlManager interface {
 	GetLatestVersion() (string, error)
@@ -39,12 +42,15 @@ type K0sctlManager interface {
 	GetKubeconfig(configPath string, k0sctlPath string) (string, error)
 }
 
+// K0sctl downloads k0sctl releases from GitHub into the OMS cache and runs k0sctl.
 type K0sctl struct {
 	Env        env.Env
-	Http       portal.Http
+	HTTP       portal.Http
 	FileWriter util.FileIO
-	Goos       string
-	Goarch     string
+	// Goos and Goarch are the platform oms runs on. The downloaded binary is always for
+	// the installation platform, see installer.InstallGoos and installer.InstallGoarch.
+	Goos   string
+	Goarch string
 	// ctx is the command context. The binaries started by this manager are interrupted with it.
 	ctx context.Context
 }
@@ -54,7 +60,7 @@ type K0sctl struct {
 func NewK0sctl(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) *K0sctl {
 	return &K0sctl{
 		Env:        env,
-		Http:       hw,
+		HTTP:       hw,
 		FileWriter: fw,
 		Goos:       runtime.GOOS,
 		Goarch:     runtime.GOARCH,
@@ -71,8 +77,9 @@ func (k *K0sctl) context() context.Context {
 	return k.ctx
 }
 
+// GetLatestVersion returns the version of the latest k0sctl release.
 func (k *K0sctl) GetLatestVersion() (string, error) {
-	release, err := getGitHubRelease(k.Http, k0sctlReleaseAPIURL, "latest k0sctl release")
+	release, err := getGitHubRelease(k.HTTP, k0sctlReleaseAPIURL, "latest k0sctl release")
 	if err != nil {
 		return "", err
 	}
@@ -84,8 +91,9 @@ func (k *K0sctl) GetLatestVersion() (string, error) {
 	return release.TagName, nil
 }
 
-// Download stores the k0sctl binary of the requested version in the OMS cache dir and
-// returns its path. An empty version resolves to the latest release.
+// Download stores the Linux amd64 k0sctl binary of the requested version in the OMS cache
+// dir and returns its path. It works on every host platform, so the binary can be prepared
+// elsewhere and copied to the installation host. An empty version resolves to the latest release.
 func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) {
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
 	if err != nil {
@@ -105,17 +113,19 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) 
 		version = "v" + version
 	}
 
-	cachePath := filepath.Join(cacheDir, k0sctlBinaryName)
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, opts) {
+	// The version is part of the name, so a host that cannot run the binary to ask for its
+	// version still finds the right one in the cache.
+	cachePath := filepath.Join(cacheDir, fmt.Sprintf("%s-%s", k0sctlBinaryName, version))
+	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
 		return cachePath, nil
 	}
 
-	assetName := fmt.Sprintf("%s-%s-%s", k0sctlBinaryName, k.Goos, k.Goarch)
+	assetName := fmt.Sprintf("%s-%s-%s", k0sctlBinaryName, installer.InstallGoos, installer.InstallGoarch)
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sctlReleaseURL, version, assetName)
 
 	io.Verbosef(!opts.Quiet, "Downloading k0sctl %s from %s", version, downloadURL)
 
-	if err := downloadToPath(k.FileWriter, k.Http, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
 		return "", err
 	}
 
@@ -138,6 +148,7 @@ func (k *K0sctl) requireBinaryAndConfig(configPath, k0sctlPath string) error {
 	return nil
 }
 
+// Apply deploys the k0s cluster of the k0sctl config at configPath.
 func (k *K0sctl) Apply(configPath string, k0sctlPath string, force bool) error {
 	if err := k.requireBinaryAndConfig(configPath, k0sctlPath); err != nil {
 		return err
@@ -166,6 +177,8 @@ func (k *K0sctl) Apply(configPath string, k0sctlPath string, force bool) error {
 	return nil
 }
 
+// Reset removes k0s from all hosts of the k0sctl config at configPath. It does nothing
+// if the k0sctl binary does not exist.
 func (k *K0sctl) Reset(configPath string, k0sctlPath string) error {
 	if !k.FileWriter.Exists(k0sctlPath) {
 		return nil
@@ -189,6 +202,7 @@ func (k *K0sctl) Reset(configPath string, k0sctlPath string) error {
 	return nil
 }
 
+// GetKubeconfig returns the admin kubeconfig of the k0s cluster of the k0sctl config at configPath.
 func (k *K0sctl) GetKubeconfig(configPath string, k0sctlPath string) (string, error) {
 	if err := k.requireBinaryAndConfig(configPath, k0sctlPath); err != nil {
 		return "", err

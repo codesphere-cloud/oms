@@ -1,7 +1,9 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+// Package k0s downloads k0s and k0sctl and generates and applies their configuration
+// to install k0s on the nodes of a Codesphere install-config.
+package k0s
 
 import (
 	"context"
@@ -12,41 +14,47 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
 const (
 	// DefaultK0sVersion is the k0s version installed unless another one is requested.
-	DefaultK0sVersion = "v1.36.5+k0s.0"
+	DefaultK0sVersion = "v1.36.7+k0s.0"
 	k0sReleaseURL     = "https://github.com/k0sproject/k0s/releases/download"
 	k0sReleaseAPIURL  = "https://api.github.com/repos/k0sproject/k0s/releases/tags"
 	k0sBinaryName     = "k0s"
 )
 
+// Manager resolves k0s versions and downloads the k0s binary and airgap bundle.
+//
 //mockery:generate: true
-type K0sManager interface {
+type Manager interface {
 	GetLatestVersion() (string, error)
 	Download(version string, opts DownloadOptions) (string, error)
 	DownloadAirgapBundle(version, path string, opts DownloadOptions) (string, error)
 }
 
+// K0s downloads k0s releases from GitHub into the OMS cache.
 type K0s struct {
 	Env        env.Env
-	Http       portal.Http
+	HTTP       portal.Http
 	FileWriter util.FileIO
-	Goos       string
-	Goarch     string
+	// Goos and Goarch are the platform oms runs on. The downloaded artifacts are always
+	// for the installation platform, see installer.InstallGoos and installer.InstallGoarch.
+	Goos   string
+	Goarch string
 	// ctx is the command context. The binaries started by this manager are interrupted with it.
 	ctx context.Context
 }
 
 // NewK0s returns a K0s manager whose started binaries are interrupted once ctx is cancelled.
 // HTTP requests are cancelled through hw, which carries its own context.
-func NewK0s(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) K0sManager {
+func NewK0s(ctx context.Context, hw portal.Http, env env.Env, fw util.FileIO) Manager {
 	return &K0s{
 		Env:        env,
-		Http:       hw,
+		HTTP:       hw,
 		FileWriter: fw,
 		Goos:       runtime.GOOS,
 		Goarch:     runtime.GOARCH,
@@ -63,8 +71,9 @@ func (k *K0s) context() context.Context {
 	return k.ctx
 }
 
+// GetLatestVersion returns the current stable k0s version.
 func (k *K0s) GetLatestVersion() (string, error) {
-	versionBytes, err := k.Http.Get("https://docs.k0sproject.io/stable.txt")
+	versionBytes, err := k.HTTP.Get("https://docs.k0sproject.io/stable.txt")
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch version info: %w", err)
 	}
@@ -77,12 +86,10 @@ func (k *K0s) GetLatestVersion() (string, error) {
 	return version, nil
 }
 
-// Download downloads the k0s binary for the specified version and saves it to the OMS cache dir.
+// Download downloads the Linux amd64 k0s binary of the specified version to the OMS cache
+// dir. It works on every host platform, so the binary can be prepared elsewhere and copied
+// to the installation host.
 func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
-	if k.Goos != "linux" || k.Goarch != "amd64" {
-		return "", fmt.Errorf("codesphere installation is only supported on Linux amd64. Current platform: %s/%s", k.Goos, k.Goarch)
-	}
-
 	log.Printf("Downloading k0s version %s", version)
 
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
@@ -90,10 +97,10 @@ func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
 		return "", err
 	}
 
-	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, k.Goarch)
+	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, installer.InstallGoarch)
 
 	cachePath := filepath.Join(cacheDir, assetName)
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, opts) {
+	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
 		return cachePath, nil
 	}
 
@@ -103,7 +110,7 @@ func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
 
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 
-	if err := downloadToPath(k.FileWriter, k.Http, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
+	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.Quiet, 0755); err != nil {
 		return "", err
 	}
 

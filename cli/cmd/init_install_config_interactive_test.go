@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 	inttesting "github.com/codesphere-cloud/oms/internal/util/testing"
@@ -151,7 +152,7 @@ var _ = Describe("Interactive profile usage", func() {
 			mockIcg.EXPECT().CollectInteractively(context.Background()).Return(nil)
 			mockIcg.EXPECT().GetInstallConfig().Return(config)
 			mockIcg.EXPECT().ValidateInstallConfig().Return([]string{"configuration validation failed"})
-			mockIcg.EXPECT().GenerateSecrets().Return(nil)
+			mockIcg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			mockIcg.EXPECT().WriteInstallConfig("config.yaml", false).Return(nil)
 			mockIcg.EXPECT().WriteVault("vault.yaml", false).Return(nil)
 
@@ -467,7 +468,7 @@ var _ = Describe("init install-config package selection", func() {
 		}
 
 		manager.EXPECT().ValidateInstallConfig().Return(nil)
-		manager.EXPECT().GenerateSecrets().Return(nil)
+		manager.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 		manager.EXPECT().WriteInstallConfig("config.yaml", false).Run(func(_ string, _ bool) {
 			Expect(cfg.Operations.Codesphere).To(Equal(expected))
 			Expect(cfg.Operations.Skip).To(Equal([]string{"ceph"}))
@@ -485,6 +486,29 @@ var _ = Describe("init install-config package selection", func() {
 		Entry("interactive pinned build", true, "abc123", false),
 		Entry("interactive answers override flag defaults", true, "abc123", true),
 	)
+	It("rejects an unsupported SSH key type before generating files", func() {
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{SSHKeyType: "dsa"}}
+		Expect(command.InitInstallConfig(context.Background(), installer.NewMockInstallConfigManager(GinkgoT()))).
+			To(MatchError(ContainSubstring(`invalid --ssh-key-type: unsupported SSH key type "dsa"`)))
+	})
+	It("generates secrets with the requested SSH key type", func() {
+		manager := installer.NewMockInstallConfigManager(GinkgoT())
+		cfg := &files.RootConfig{}
+
+		manager.EXPECT().ApplyProfile("dev").Return(nil)
+		manager.EXPECT().CollectInteractively(context.Background()).Return(nil)
+		manager.EXPECT().GetInstallConfig().Return(cfg)
+		manager.EXPECT().ValidateInstallConfig().Return(nil)
+		manager.EXPECT().GenerateSecrets(secrets.SSHKeyTypeRSA).Return(nil)
+		manager.EXPECT().WriteInstallConfig("config.yaml", false).Return(nil)
+		manager.EXPECT().WriteVault("vault.yaml", false).Return(nil)
+
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
+			GlobalOptions: &util.GlobalOptions{}, Profile: "dev", Interactive: true,
+			ConfigFile: "config.yaml", VaultFile: "vault.yaml", SSHKeyType: "rsa",
+		}}
+		Expect(command.InitInstallConfig(context.Background(), manager)).To(Succeed())
+	})
 	It("rejects a hash without a version before generating files", func() {
 		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{CodesphereHash: "abc123"}}
 		Expect(command.InitInstallConfig(context.Background(), installer.NewMockInstallConfigManager(GinkgoT()))).To(MatchError("--codesphere-hash requires --codesphere-version"))

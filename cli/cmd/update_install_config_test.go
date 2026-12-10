@@ -16,6 +16,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/cli/cmd/testutil"
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
@@ -560,6 +561,16 @@ codesphere:
 	})
 })
 
+var _ = Describe("UpdateInstallConfig SSH key type", func() {
+	It("rejects an unsupported --ssh-key-type before loading any files", func() {
+		cmd := &UpdateInstallConfigCmd{Opts: &UpdateInstallConfigOpts{GlobalOptions: &util.GlobalOptions{}, SSHKeyType: "dsa"}}
+
+		err := cmd.UpdateInstallConfig(installer.NewMockInstallConfigManager(GinkgoT()))
+
+		Expect(err).To(MatchError(ContainSubstring(`invalid --ssh-key-type: unsupported SSH key type "dsa"`)))
+	})
+})
+
 var _ = Describe("SecretDependencyTracker", func() {
 	var tracker *SecretDependencyTracker
 
@@ -589,7 +600,7 @@ var _ = Describe("missingSecrets", func() {
 		config := &files.RootConfig{}
 		vault := &files.InstallVault{}
 
-		missing, err := missingSecrets(config, vault)
+		missing, err := missingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(missing).To(ContainElement(files.SecretMounterHmacSecret))
@@ -600,10 +611,10 @@ var _ = Describe("missingSecrets", func() {
 	It("reports nothing once the secrets are there", func() {
 		config := &files.RootConfig{}
 		vault := &files.InstallVault{}
-		_, err := addMissingSecrets(config, vault)
+		_, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 		Expect(err).ToNot(HaveOccurred())
 
-		Expect(missingSecrets(config, vault)).To(BeEmpty())
+		Expect(missingSecrets(config, vault, secrets.DefaultSSHKeyType)).To(BeEmpty())
 	})
 })
 
@@ -617,7 +628,7 @@ var _ = Describe("addMissingSecrets", func() {
 	It("adds a secret the vault does not have", func() {
 		vault := &files.InstallVault{}
 
-		added, err := addMissingSecrets(config, vault)
+		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(added).To(ContainElement(files.SecretMounterHmacSecret))
@@ -626,16 +637,26 @@ var _ = Describe("addMissingSecrets", func() {
 
 	It("reports nothing on a second run and keeps the generated value", func() {
 		vault := &files.InstallVault{}
-		_, err := addMissingSecrets(config, vault)
+		_, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 		Expect(err).ToNot(HaveOccurred())
 
 		secret := vault.GetSecret(files.SecretMounterHmacSecret).Fields.Password
 
-		added, err := addMissingSecrets(config, vault)
+		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(added).To(BeEmpty())
 		Expect(vault.GetSecret(files.SecretMounterHmacSecret).Fields.Password).To(Equal(secret))
+	})
+
+	It("generates missing SSH keys with the requested key type", func() {
+		vault := &files.InstallVault{}
+
+		_, err := addMissingSecrets(config, vault, secrets.SSHKeyTypeRSA)
+
+		Expect(err).ToNot(HaveOccurred())
+		Expect(vault.GetSecret(files.SecretCephSshPrivateKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(vault.GetSecret(files.SecretSshWorkspaceProxyHostKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
 	})
 
 	It("does not offer the OpenFGA preshared key to a data center that uses another data center's OpenFGA", func() {
@@ -643,7 +664,7 @@ var _ = Describe("addMissingSecrets", func() {
 		config.Codesphere.OpenFga = &files.OpenFgaConfig{Deploy: &deploy, APIURL: "https://openfga.1.cs.example.com"}
 		vault := &files.InstallVault{}
 
-		added, err := addMissingSecrets(config, vault)
+		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(added).ToNot(ContainElement(files.SecretOpenFgaPresharedKey))
@@ -662,7 +683,7 @@ var _ = Describe("addMissingSecrets", func() {
 			Fields: &files.SecretFields{Password: "a-real-token"},
 		})
 
-		added, err := addMissingSecrets(config, vault)
+		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(added).ToNot(ContainElement(files.SecretMounterHmacSecret))

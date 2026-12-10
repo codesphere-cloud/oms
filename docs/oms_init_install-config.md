@@ -95,6 +95,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --public-ip string                               Public IP that custom domains' A records point to (public gateway IP)
       --registry-server string                         Server for container registry
       --secrets-dir string                             Secrets base directory (default "/root/secrets")
+      --ssh-key-type string                            Type of the generated SSH keys (ecdsa for ECDSA P-384, rsa for RSA-4096) (default "ecdsa")
       --ssh-proxy-load-balancer-ip string              Fixed IP of the SSH workspace proxy load balancer (only for service type LoadBalancer)
       --ssh-proxy-node-port int                        Node port of the SSH workspace proxy service (only for service type NodePort) (default 30022)
       --ssh-proxy-service-annotations stringToString   Annotations of the SSH workspace proxy service, e.g. to pin a cloud or MetalLB load balancer IP (key=value, comma-separated) (default [])
