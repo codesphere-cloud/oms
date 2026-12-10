@@ -8,7 +8,6 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
-	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
@@ -18,10 +17,9 @@ var _ = Describe("CloudNativePG chart", func() {
 	It("uses the default registry and supplied password with the BOM chart name and version", func() {
 		helm := installer.NewMockHelmClient(GinkgoT())
 		helm.EXPECT().LoginRegistry(mock.Anything, "ghcr.io", "user", "provided-password").Return(nil)
-		helm.EXPECT().FindRelease(codesphereNamespace, postgres.ReleaseName).Return(nil, nil)
-		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
+		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/postgres-operator" && cfg.Version == "1.2.3"
-		}), installer.InstallChartOptions{}).Return(nil)
+		}), installer.UpgradeChartOptions{InstallIfNotExist: true}).Return(nil)
 		b := &LocalBootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{RegistryUser: "user", RegistryPassword: "provided-password"},
@@ -37,11 +35,10 @@ var _ = Describe("CloudNativePG chart", func() {
 	It("uses the configured registry with the BOM chart name and version", func() {
 		helm := installer.NewMockHelmClient(GinkgoT())
 		helm.EXPECT().LoginRegistry(mock.Anything, "registry.example.com", "user", "password").Return(nil)
-		helm.EXPECT().FindRelease(codesphereNamespace, postgres.ReleaseName).Return(nil, nil)
-		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
+		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ChartName == "oci://registry.example.com/team/codesphere-cloud/charts/postgres-operator" &&
 				cfg.Version == "1.2.3" && cfg.Namespace == codesphereNamespace
-		}), installer.InstallChartOptions{}).Return(nil)
+		}), installer.UpgradeChartOptions{InstallIfNotExist: true}).Return(nil)
 		b := &LocalBootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{
@@ -57,14 +54,13 @@ var _ = Describe("CloudNativePG chart", func() {
 		Expect(b.InstallCloudNativePGHelmChart()).To(Succeed())
 	})
 
-	It("upgrades from a registry URL without the OCI scheme", func() {
+	It("supports a registry URL without the OCI scheme", func() {
 		helm := installer.NewMockHelmClient(GinkgoT())
 		helm.EXPECT().LoginRegistry(mock.Anything, "registry.example.com", "user", "password").Return(nil)
-		helm.EXPECT().FindRelease(codesphereNamespace, postgres.ReleaseName).Return(&installer.ReleaseInfo{Name: postgres.ReleaseName}, nil)
 		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ChartName == "oci://registry.example.com/custom/codesphere-cloud/charts/postgres-operator" &&
 				cfg.Version == "1.2.3" && cfg.Namespace == codesphereNamespace
-		}), installer.UpgradeChartOptions{}).Return(nil)
+		}), installer.UpgradeChartOptions{InstallIfNotExist: true}).Return(nil)
 		b := &LocalBootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{

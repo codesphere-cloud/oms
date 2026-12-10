@@ -6,9 +6,11 @@ package installer
 import (
 	"context"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/util"
 )
 
 const (
@@ -17,6 +19,12 @@ const (
 	rookStorageChartVersion = "v1.19.6"
 )
 
+// RookOperatorChart is the pinned operator shared by both bootstrap modes.
+func RookOperatorChart(values map[string]any) ChartConfig {
+	return ChartConfig{ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: rookStorageChartRepo,
+		Namespace: rookStorageNamespace, Version: rookStorageChartVersion, Values: values}
+}
+
 // InstallRookStorage installs the operator and a cluster with dedicated OSD devices and no RGW.
 func InstallRookStorage(ctx context.Context, helm HelmClient, storage files.DeploymentStorageConfig) error {
 	operatorValues := map[string]any{}
@@ -24,82 +32,67 @@ func InstallRookStorage(ctx context.Context, helm HelmClient, storage files.Depl
 		operatorValues["csi"] = map[string]any{"kubeletDirPath": storage.KubeletDir}
 	}
 
-	charts := []ChartConfig{
-		{ReleaseName: "rook-ceph", ChartName: "rook-ceph", Values: operatorValues},
-		{ReleaseName: "rook-ceph-cluster", ChartName: "rook-ceph-cluster", Values: rookStorageValues(storage)},
-	}
-	for _, chart := range charts {
-		chart.RepoURL = rookStorageChartRepo
-		chart.Namespace = rookStorageNamespace
-		chart.Version = rookStorageChartVersion
+	for _, chart := range []ChartConfig{
+		RookOperatorChart(operatorValues),
+		{ReleaseName: "rook-ceph-cluster", ChartName: "rook-ceph-cluster", RepoURL: rookStorageChartRepo,
+			Namespace: rookStorageNamespace, Version: rookStorageChartVersion, ValuesFromDefaults: rookStorageValues(storage)},
+	} {
 		chart.Timeout = 30 * time.Minute
-
-		chart.CreateNamespace = true
-		if err := helm.UpgradeChart(ctx, chart, UpgradeChartOptions{InstallIfNotExist: true}); err != nil {
-			return fmt.Errorf("install %s: %w", chart.ChartName, err)
+		if err := InstallPrerequisiteChart(ctx, helm, chart, "", ""); err != nil {
+			return err
 		}
 	}
 
 	return nil
 }
 
-func rookStorageValues(storage files.DeploymentStorageConfig) map[string]any {
-	return map[string]any{
-		"cephClusterSpec": map[string]any{
-			"storage": map[string]any{
+// Keep Rook's pinned pool definitions, replication, reclaim policy, and CSI
+// parameters. Helm replaces lists, so patch the chart's pool entries in place
+// on a copy instead of constructing a second copy of the upstream defaults.
+func rookStorageValues(storage files.DeploymentStorageConfig) func(map[string]any) (map[string]any, error) {
+	return func(defaults map[string]any) (map[string]any, error) {
+		block, err := rookPoolValues(defaults, "cephBlockPools", "replicapool", storage.PostgresStorageClass)
+		if err != nil {
+			return nil, err
+		}
+
+		filesystem, err := rookPoolValues(defaults, "cephFileSystems", "ceph-filesystem", storage.WorkspaceStorageClass)
+		if err != nil {
+			return nil, err
+		}
+
+		return map[string]any{
+			"cephClusterSpec": map[string]any{"storage": map[string]any{
 				"useAllNodes": true, "useAllDevices": false, "devicePathFilter": storage.RookDevicePathFilter,
-			},
-		},
-		"cephObjectStores": []any{},
-		"cephBlockPools": []any{
-			map[string]any{
-				"name": "replicapool",
-				"spec": map[string]any{"failureDomain": "host", "replicated": map[string]any{"size": 3}},
-				"storageClass": rookStorageClass(storage.PostgresStorageClass, "rbd", map[string]any{
-					"imageFormat": "2", "imageFeatures": "layering",
-				}),
-			},
-		},
-		"cephFileSystems": []any{
-			map[string]any{
-				"name": "ceph-filesystem",
-				"spec": map[string]any{
-					"metadataPool": map[string]any{"replicated": map[string]any{"size": 3}},
-					"dataPools": []any{map[string]any{
-						"name": "data0", "failureDomain": "host", "replicated": map[string]any{"size": 3},
-					}},
-					"metadataServer": map[string]any{"activeCount": 1, "activeStandby": true},
-				},
-				"storageClass": rookStorageClass(storage.WorkspaceStorageClass, "cephfs", map[string]any{"pool": "data0"}),
-			},
-		},
+			}},
+			"cephBlockPools":   []any{block},
+			"cephFileSystems":  []any{filesystem},
+			"cephObjectStores": []any{},
+		}, nil
 	}
 }
 
-func rookStorageClass(name, driver string, options map[string]any) map[string]any {
-	class := map[string]any{
-		"enabled": true, "isDefault": false, "name": name, "allowVolumeExpansion": true,
-		"volumeBindingMode": "Immediate", "reclaimPolicy": "Delete",
-	}
-	if pool, ok := options["pool"]; ok {
-		class["pool"] = pool
-
-		delete(options, "pool")
+func rookPoolValues(defaults map[string]any, key, poolName, className string) (map[string]any, error) {
+	pools, ok := defaults[key].([]any)
+	if !ok || len(pools) != 1 {
+		return nil, fmt.Errorf("expected one default Rook pool in %s", key)
 	}
 
-	for _, operation := range []string{"provisioner", "controller-expand", "controller-publish", "node-stage"} {
-		suffix := "provisioner"
-		if operation == "node-stage" {
-			suffix = "node"
-		}
-
-		prefix := "csi.storage.k8s.io/" + operation + "-secret-"
-		options[prefix+"name"] = "rook-csi-" + driver + "-" + suffix
-		options[prefix+"namespace"] = rookStorageNamespace
+	pool, ok := pools[0].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("invalid default Rook pool in %s", key)
 	}
 
-	options["csi.storage.k8s.io/fstype"] = "ext4"
-	class["parameters"] = options
+	class, ok := pool["storageClass"].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("missing default Rook StorageClass in %s", key)
+	}
 
-	return class
+	result := maps.Clone(pool)
+	result["name"] = poolName
+	result["storageClass"] = util.DeepMergeMaps(maps.Clone(class), map[string]any{
+		"name": className, "isDefault": false,
+	})
+
+	return result, nil
 }

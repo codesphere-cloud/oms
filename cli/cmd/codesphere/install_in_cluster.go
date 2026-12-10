@@ -22,7 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOpts, cfg *files.RootConfig, pm installer.PackageManager, kube client.Client, restConfig *rest.Config) error {
+func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOpts, cfg *files.RootConfig, pm installer.PackageManager, kube client.Client, restConfig *rest.Config, state *files.InstallVault) error {
 	packageBOM, err := bom.Parse(pm.GetDependencyPath("bom.json"))
 	if err != nil {
 		return fmt.Errorf("read CNPG chart from BOM: %w", err)
@@ -41,7 +41,7 @@ func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOp
 		return fmt.Errorf("resolve deployment storage: %w", err)
 	}
 
-	if err := configureInClusterConfig(opts.ConfigPath, cfg, storage, ""); err != nil {
+	if err := validateInClusterStorage(cfg, storage); err != nil {
 		return err
 	}
 
@@ -58,11 +58,6 @@ func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOp
 		if _, err := installer.ResolveDeploymentStorage(ctx, kube, *cfg.Deployment, true); err != nil {
 			return fmt.Errorf("verify Rook storage classes: %w", err)
 		}
-	}
-
-	state, _, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, *cfg)
-	if err != nil {
-		return fmt.Errorf("load installer vault: %w", err)
 	}
 
 	registry := ""
@@ -82,10 +77,9 @@ func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOp
 
 	pg := postgres.Installer{
 		Context: ctx, KubeClient: kube, HelmClient: helm, BOM: packageBOM,
-		RegistryURL: chartRegistry, RegistryUser: vaultPassword(state, files.SecretRegistryUsername),
-		RegistryPassword: vaultPassword(state, files.SecretRegistryPassword),
+		RegistryURL: chartRegistry, RegistryUser: state.Password(files.SecretRegistryUsername),
+		RegistryPassword: state.Password(files.SecretRegistryPassword),
 		StorageClass:     storage.PostgresStorageClass, DeploymentConfig: databaseConfig,
-		Version: files.DefaultInClusterPostgresVersion,
 	}
 	if err := pg.InstallOperator(); err != nil {
 		return fmt.Errorf("install CloudNativePG: %w", err)
@@ -105,12 +99,7 @@ func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOp
 		return fmt.Errorf("read masterdata CA: %w", err)
 	}
 
-	vaultPath, err := installer.ResolveVaultPath(opts.Vault, *cfg)
-	if err != nil {
-		return fmt.Errorf("resolve installer vault path: %w", err)
-	}
-
-	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: vaultPath, AgeKey: opts.PrivKey})
+	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: opts.Vault, AgeKey: opts.PrivKey})
 	if err != nil {
 		return fmt.Errorf("open installer vault: %w", err)
 	}
@@ -122,14 +111,6 @@ func installInClusterDependencies(ctx context.Context, opts *InstallCodesphereOp
 	}
 
 	return configureInClusterComponentConfig(opts, cfg, storage, ca)
-}
-
-func vaultPassword(state *files.InstallVault, name string) string {
-	if secret := state.GetSecret(name); secret != nil && secret.Fields != nil {
-		return secret.Fields.Password
-	}
-
-	return ""
 }
 
 func configureInClusterPlatform(ctx context.Context, opts *InstallCodesphereOpts, cfg *files.RootConfig) error {
@@ -182,19 +163,62 @@ func configureInClusterComponentConfig(opts *InstallCodesphereOpts, cfg *files.R
 
 // Configure only the shared install settings needed by the bundled component installer.
 func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.DeploymentStorageConfig, ca string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("read install configuration: %w", err)
-	}
-
-	var raw map[string]any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
-		return fmt.Errorf("parse install configuration: %w", err)
-	}
-
 	flags := util.AppendUnique(slices.Clone(cfg.Codesphere.Internal), files.WorkspacePVCStorageFlag)
 	services := slices.DeleteFunc(slices.Clone(cfg.Codesphere.ManagedServices), func(s files.ManagedServiceConfig) bool { return s.Name == "s3" })
 
+	if err := validateInClusterStorage(cfg, storage); err != nil {
+		return err
+	}
+
+	pg := cfg.Postgres.K8sManagedConfig
+
+	data, err := util.EditYAMLMapping(path, func(raw map[string]any) {
+		delete(raw, "ceph")
+		util.ChildMapping(raw, "secrets")["baseDir"] = cfg.Secrets.BaseDir
+
+		codesphere := util.ChildMapping(raw, "codesphere")
+		codesphere["internal"], codesphere["managedServices"], codesphere["skipDatabaseSetup"] = flags, services, true
+		global := util.ChildMapping(codesphere, "override", "global")
+		util.ChildMapping(global, "ceph")["storageClass"] = storage.WorkspaceStorageClass
+		util.ChildMapping(global, "workspaceObservability")["openSearchStorageClass"] = storage.PostgresStorageClass
+
+		cluster := util.ChildMapping(raw, "cluster")
+		util.ChildMapping(cluster, "rookExternalCluster")["enabled"] = false
+		util.ChildMapping(cluster, "rgwLoadBalancer")["enabled"] = false
+		operator := util.ChildMapping(cluster, "pgOperator")
+		operator["enabled"], operator["managedExternally"] = false, true
+
+		prometheus := util.ChildMapping(cluster, "monitoring", "prometheus", "override")
+		util.ChildMapping(prometheus, "global")["storageClass"] = storage.PrometheusStorageClass
+		claim := util.ChildMapping(prometheus, "kube-prometheus-stack", "prometheus", "prometheusSpec",
+			"storageSpec", "volumeClaimTemplate", "spec")
+		claim["storageClassName"] = storage.PrometheusStorageClass
+
+		applications := util.ChildMapping(raw, "pcApps", "applications")
+		for _, name := range []string{"rook-ceph", "rgw", "rgw-load-balancer", "ms-backend-s3"} {
+			util.ChildMapping(applications, name)["enabled"] = false
+		}
+
+		util.ChildMapping(applications, "openfga", "valuesObject", "postgres", "storage")["storageClass"] = storage.PostgresStorageClass
+		util.ChildMapping(raw, "managedServiceBackends", "s3")["enabled"] = false
+
+		raw["postgres"] = files.PostgresConfig{
+			Mode: "external", ServerAddress: postgres.ServiceAddress, Database: postgres.DatabaseName,
+			Port: files.PostgresPort, CACertPem: ca, UseSSL: ptr.To(true), K8sManagedConfig: pg,
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("update in-cluster configuration: %w", err)
+	}
+
+	if err := yaml.Unmarshal(data, cfg); err != nil {
+		return fmt.Errorf("load in-cluster install configuration: %w", err)
+	}
+
+	return nil
+}
+
+func validateInClusterStorage(cfg *files.RootConfig, storage files.DeploymentStorageConfig) error {
 	pg := cfg.Postgres.K8sManagedConfig
 	if pg != nil && pg.StorageClass != "" && pg.StorageClass != storage.PostgresStorageClass {
 		return fmt.Errorf("postgres.k8sManagedConfig.storageClass %q conflicts with the deployment PostgreSQL StorageClass %q", pg.StorageClass, storage.PostgresStorageClass)
@@ -203,56 +227,6 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 	legacyClass := nestedConfigValue(cfg.Codesphere.Override, "global", "ceph", "storageClass")
 	if class, ok := legacyClass.(string); ok && class != "" && class != storage.WorkspaceStorageClass {
 		return fmt.Errorf("workspace StorageClass in the Codesphere Helm override %q conflicts with deployment StorageClass %q", class, storage.WorkspaceStorageClass)
-	}
-
-	raw = util.DeepMergeMaps(raw, map[string]any{
-		"secrets": map[string]any{"baseDir": cfg.Secrets.BaseDir},
-		"codesphere": map[string]any{
-			"internal": flags, "managedServices": services, "skipDatabaseSetup": true,
-			"override": map[string]any{"global": map[string]any{
-				"ceph":                   map[string]any{"storageClass": storage.WorkspaceStorageClass},
-				"workspaceObservability": map[string]any{"openSearchStorageClass": storage.PostgresStorageClass},
-			}},
-		},
-		"cluster": map[string]any{
-			"rookExternalCluster": map[string]any{"enabled": false},
-			"rgwLoadBalancer":     map[string]any{"enabled": false},
-			"pgOperator":          map[string]any{"enabled": false, "managedExternally": true},
-			"monitoring": map[string]any{"prometheus": map[string]any{"override": map[string]any{
-				"global": map[string]any{"storageClass": storage.PrometheusStorageClass},
-				"kube-prometheus-stack": map[string]any{"prometheus": map[string]any{"prometheusSpec": map[string]any{"storageSpec": map[string]any{
-					"volumeClaimTemplate": map[string]any{"spec": map[string]any{"storageClassName": storage.PrometheusStorageClass}},
-				}}}},
-			}}},
-		},
-		"pcApps": map[string]any{"applications": map[string]any{
-			"rook-ceph":         map[string]any{"enabled": false},
-			"rgw":               map[string]any{"enabled": false},
-			"rgw-load-balancer": map[string]any{"enabled": false},
-			"ms-backend-s3":     map[string]any{"enabled": false},
-			"openfga": map[string]any{"valuesObject": map[string]any{"postgres": map[string]any{
-				"storage": map[string]any{"storageClass": storage.PostgresStorageClass},
-			}}},
-		}},
-		"managedServiceBackends": map[string]any{"s3": map[string]any{"enabled": false}},
-	})
-	delete(raw, "ceph")
-	raw["postgres"] = files.PostgresConfig{
-		Mode: "external", ServerAddress: postgres.ServiceAddress, Database: postgres.DatabaseName,
-		Port: files.PostgresPort, CACertPem: ca, UseSSL: ptr.To(true), K8sManagedConfig: pg,
-	}
-
-	data, err = yaml.Marshal(raw)
-	if err != nil {
-		return fmt.Errorf("encode in-cluster install configuration: %w", err)
-	}
-
-	if err := yaml.Unmarshal(data, cfg); err != nil {
-		return fmt.Errorf("load in-cluster install configuration: %w", err)
-	}
-
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		return fmt.Errorf("write in-cluster install configuration: %w", err)
 	}
 
 	return nil

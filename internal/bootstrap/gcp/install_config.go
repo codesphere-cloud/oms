@@ -624,24 +624,15 @@ func (b *GCPBootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCe
 
 func configureCephHosts(dc *datacenter.DataCenter) {
 	dc.InstallConfig.Ceph.CsiKubeletDir = "/var/lib/k0s/kubelet"
-	// All data centers share the project's subnet; their Ceph clusters stay separate because
-	// each has its own hosts, monitors and FSID.
 	dc.InstallConfig.Ceph.NodesSubnet = vpcSubnetCIDR
-	dc.InstallConfig.Ceph.Hosts = []files.CephHost{
-		{
-			Hostname:  dc.CephNodes[0].GetName(),
-			IsMaster:  true,
-			IPAddress: dc.CephNodes[0].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[1].GetName(),
-			IPAddress: dc.CephNodes[1].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[2].GetName(),
-			IPAddress: dc.CephNodes[2].GetInternalIP(),
-		},
+
+	dc.InstallConfig.Ceph.Hosts = make([]files.CephHost, len(dc.CephNodes))
+	for i, node := range dc.CephNodes {
+		dc.InstallConfig.Ceph.Hosts[i] = files.CephHost{
+			Hostname: node.GetName(), IPAddress: node.GetInternalIP(), IsMaster: i == 0,
+		}
 	}
+
 	dc.InstallConfig.Ceph.OSDs = []files.CephOSD{
 		{
 			SpecID: "default",

@@ -89,7 +89,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		Context:           ctx,
 	}
 
-	_, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to get vault and Kubernetes config: %w", err)
 	}
@@ -130,7 +130,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 
 		if cfg.InCluster() {
 			if err := stlog.Step("Prepare in-cluster storage and PostgreSQL", func() error {
-				return installInClusterDependencies(ctx, opts, &cfg, pm, kubeClient, restConfig)
+				return installInClusterDependencies(ctx, opts, &cfg, pm, kubeClient, restConfig, installVault)
 			}); err != nil {
 				return fmt.Errorf("prepare in-cluster storage and PostgreSQL: %w", err)
 			}
@@ -194,19 +194,14 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 		if err != nil {
 			return fmt.Errorf("failed to load vault data and REST config: %w", err)
 		}
-		registryPassword := ""
-		if secret := installVault.GetSecret(files.SecretRegistryPassword); secret != nil && secret.Fields != nil {
-			registryPassword = secret.Fields.Password
-		}
+
+		registryPassword := installVault.Password(files.SecretRegistryPassword)
 		if registryPassword == "" {
 			return fmt.Errorf("registry password not found in vault (secret %q)", files.SecretRegistryPassword)
 		}
 		// A mirrored registry has a user of its own, so ArgoCD is given the same credentials the
 		// rest of the installation pulls with instead of the GHCR default.
-		registryUsername := ""
-		if secret := installVault.GetSecret(files.SecretRegistryUsername); secret != nil && secret.Fields != nil {
-			registryUsername = secret.Fields.Password
-		}
+		registryUsername := installVault.Password(files.SecretRegistryUsername)
 
 		argoCDInstall, err := argocdinstaller.NewInstaller(argocdinstaller.InstallerConfig{
 			Version:           chartSelection.Version,

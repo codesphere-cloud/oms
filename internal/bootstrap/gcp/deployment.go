@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"slices"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 )
@@ -56,7 +56,7 @@ func (b *GCPBootstrapper) configureDeploymentMode(cfg *files.RootConfig) error {
 		return fmt.Errorf("deployment.mode in-cluster requires --write-config to pass the generated storage configuration to OMS")
 	}
 
-	if slices.Contains(b.Env.InstallSkipSteps, "argocd") || (cfg.Operations != nil && slices.Contains(cfg.Operations.Skip, "argocd")) {
+	if installer.IsStepSkipped(*cfg, b.Env.InstallSkipSteps, installer.ArgoCDStep) {
 		return fmt.Errorf("deployment.mode in-cluster requires the argocd step")
 	}
 

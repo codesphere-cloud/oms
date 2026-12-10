@@ -33,14 +33,13 @@ var _ = Describe("local CSI storage", func() {
 		).Build()
 		helm := installer.NewMockHelmClient(GinkgoT())
 		helm.EXPECT().LoginRegistry(mock.Anything, "ghcr.io", "user", "password").Return(nil)
-		helm.EXPECT().FindRelease(localCSINamespace, localCSIReleaseName).Return(nil, nil)
-		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
+		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
 
 			return ok && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
 				cfg.Version == "0.2.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
 				storageClass["name"] == "local-rwx" && storageClass["isDefault"] == true
-		}), installer.InstallChartOptions{}).Return(nil)
+		}), installer.UpgradeChartOptions{InstallIfNotExist: true}).Return(nil)
 		b := &LocalBootstrapper{
 			ctx: context.Background(), helmClient: helm, kubeClient: kube,
 			Env: &CodesphereEnvironment{RegistryUser: "user", RegistryPassword: "password"},

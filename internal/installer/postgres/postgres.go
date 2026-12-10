@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"strings"
 	"time"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
@@ -68,8 +67,6 @@ type Installer struct {
 	RegistryPassword string
 	StorageClass     string
 	DeploymentConfig *files.K8sManagedPostgresConfig
-	Version          string
-	StorageSize      string
 	OperatorValues   map[string]interface{}
 }
 
@@ -139,41 +136,11 @@ func (b *Installer) InstallOperator() error {
 		}
 	}
 
-	return b.installChart(path.Base(chart.Name()), repoURL, chart.Tag(), values)
-}
-
-func (b *Installer) installChart(chartName, repoURL, version string, values map[string]interface{}) error {
-	if b.HelmClient == nil {
-		return fmt.Errorf("helm client is not set")
-	}
-
-	if !strings.HasPrefix(repoURL, "https://") && !strings.HasPrefix(repoURL, "http://") {
-		repoURL = strings.TrimPrefix(repoURL, "oci://")
-		if err := b.HelmClient.LoginRegistry(b.Context, installer.RegistryHost(repoURL), b.RegistryUser, b.RegistryPassword); err != nil {
-			return fmt.Errorf("failed to log in to chart registry: %w", err)
-		}
-
-		chartName = "oci://" + strings.TrimSuffix(repoURL, "/") + "/" + chartName
-		repoURL = ""
-	}
-
-	config := installer.ChartConfig{ReleaseName: ReleaseName, ChartName: chartName, RepoURL: repoURL, Namespace: b.namespace(), Version: version, Values: values, CreateNamespace: true}
-
-	release, err := b.HelmClient.FindRelease(b.namespace(), ReleaseName)
-	if err != nil {
-		return fmt.Errorf("failed to find Helm release %q: %w", ReleaseName, err)
-	}
-
-	if release == nil {
-		if err := b.HelmClient.InstallChart(b.Context, config, installer.InstallChartOptions{}); err != nil {
-			return fmt.Errorf("failed to install Helm chart %q: %w", ReleaseName, err)
-		}
-
-		return nil
-	}
-
-	if err := b.HelmClient.UpgradeChart(b.Context, config, installer.UpgradeChartOptions{}); err != nil {
-		return fmt.Errorf("failed to upgrade Helm chart %q: %w", ReleaseName, err)
+	if err := installer.InstallPrerequisiteChart(b.Context, b.HelmClient, installer.ChartConfig{
+		ReleaseName: ReleaseName, ChartName: path.Base(chart.Name()), RepoURL: repoURL,
+		Namespace: b.namespace(), Version: chart.Tag(), Values: values,
+	}, b.RegistryUser, b.RegistryPassword); err != nil {
+		return fmt.Errorf("install CloudNativePG operator chart: %w", err)
 	}
 
 	return nil
@@ -219,8 +186,7 @@ func (b *Installer) DeployDatabase() error {
 }
 
 func (b *Installer) databaseSpec() (cnpgv1.ClusterSpec, error) {
-	version := cmp.Or(b.Version, cnpgDatabaseVersion)
-	size := cmp.Or(b.StorageSize, cnpgDatabaseStorageSize)
+	version, size := cnpgDatabaseVersion, cnpgDatabaseStorageSize
 
 	spec := cnpgv1.ClusterSpec{
 		Instances:             1,
@@ -231,7 +197,7 @@ func (b *Installer) databaseSpec() (cnpgv1.ClusterSpec, error) {
 	}
 
 	if config := b.DeploymentConfig; config != nil {
-		version = cmp.Or(config.Version, version)
+		version = cmp.Or(config.Version, files.DefaultInClusterPostgresVersion)
 		size = cmp.Or(config.StorageSize, size)
 		spec.Instances = cmp.Or(config.Instances, 1)
 

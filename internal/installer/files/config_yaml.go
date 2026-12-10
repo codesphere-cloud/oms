@@ -34,6 +34,15 @@ func (v *InstallVault) GetSecret(name string) *SecretEntry {
 	return nil
 }
 
+// Password returns the password field of a vault entry, when present.
+func (v *InstallVault) Password(name string) string {
+	if secret := v.GetSecret(name); secret != nil && secret.Fields != nil {
+		return secret.Fields.Password
+	}
+
+	return ""
+}
+
 // SetSecret adds or updates a secret entry in the vault.
 func (v *InstallVault) SetSecret(entry SecretEntry) {
 	for i, s := range v.Secrets {

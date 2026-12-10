@@ -7,8 +7,6 @@ package argocd
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -343,26 +341,12 @@ func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 		host = "ghcr.io"
 	}
 
-	username := ociUsernameOrDefault(a.OciUsername)
-
-	config, err := json.Marshal(map[string]any{
-		"auths": map[string]any{
-			host: map[string]string{
-				"username": username,
-				"password": a.OciPassword,
-				"auth":     base64.StdEncoding.EncodeToString([]byte(username + ":" + a.OciPassword)),
-			},
-		},
-	})
+	secret, err := installer.RegistryPullSecret(DefaultNamespace, imagePullSecretName, host, ociUsernameOrDefault(a.OciUsername), a.OciPassword)
 	if err != nil {
-		return nil, fmt.Errorf("encoding ArgoCD image pull credentials: %w", err)
+		return nil, fmt.Errorf("build ArgoCD image pull secret: %w", err)
 	}
 
-	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: imagePullSecretName, Namespace: DefaultNamespace},
-		Type:       corev1.SecretTypeDockerConfigJson,
-		Data:       map[string][]byte{corev1.DockerConfigJsonKey: config},
-	}, nil
+	return secret, nil
 }
 
 // configureRegistryCA adds the OCI registry's certificate authority to Helm's registry client

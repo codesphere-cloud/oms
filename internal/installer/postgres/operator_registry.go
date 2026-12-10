@@ -4,34 +4,27 @@
 package postgres
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/distribution/reference"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const operatorImageSecret = "oms-cnpg-regcred"
 
 func (b *Installer) configureOperatorRegistry(repoURL string, values map[string]any) error {
-	host := installer.RegistryHost(repoURL)
-	auth := base64.StdEncoding.EncodeToString([]byte(b.RegistryUser + ":" + b.RegistryPassword))
-
-	data, err := json.Marshal(map[string]any{"auths": map[string]any{host: map[string]string{"auth": auth}}})
+	desired, err := installer.RegistryPullSecret(b.namespace(), operatorImageSecret,
+		installer.RegistryHost(repoURL), b.RegistryUser, b.RegistryPassword)
 	if err != nil {
-		return fmt.Errorf("encode CNPG image pull credentials: %w", err)
+		return fmt.Errorf("build CNPG image pull secret: %w", err)
 	}
 
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: operatorImageSecret, Namespace: b.namespace()}}
+	secret := &corev1.Secret{ObjectMeta: desired.ObjectMeta}
 	if _, err := controllerutil.CreateOrUpdate(b.Context, b.KubeClient, secret, func() error {
-		secret.Type = corev1.SecretTypeDockerConfigJson
-		secret.Data = map[string][]byte{corev1.DockerConfigJsonKey: data}
-
+		secret.Type, secret.Data = desired.Type, desired.Data
 		return nil
 	}); err != nil {
 		return fmt.Errorf("configure CNPG image pull credentials: %w", err)

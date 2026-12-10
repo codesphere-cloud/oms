@@ -13,6 +13,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/codesphere-cloud/oms/internal/util"
+
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/loader"
@@ -56,6 +58,8 @@ type ChartConfig struct {
 	CreateNamespace bool
 	WaitStrategy    kube.WaitStrategy // "" defaults to kube.StatusWatcherStrategy
 	Timeout         time.Duration     // zero uses the default Helm timeout
+	// ValuesFromDefaults builds overrides that depend on the pinned chart's defaults.
+	ValuesFromDefaults func(map[string]any) (map[string]any, error)
 }
 
 type InstallChartOptions struct {
@@ -364,7 +368,12 @@ func (h *helmClient) InstallChart(ctx context.Context, cfg ChartConfig, opts Ins
 		return fmt.Errorf("load chart failed: %w", err)
 	}
 
-	_, err = installClient.RunWithContext(ctx, chartRequested, cfg.Values)
+	values, err := cfg.valuesFor(chartRequested)
+	if err != nil {
+		return err
+	}
+
+	_, err = installClient.RunWithContext(ctx, chartRequested, values)
 	if err != nil {
 		return fmt.Errorf("install failed: %w", err)
 	}
@@ -408,10 +417,33 @@ func (h *helmClient) UpgradeChart(ctx context.Context, cfg ChartConfig, opts Upg
 		return fmt.Errorf("load chart failed: %w", err)
 	}
 
-	_, err = upgradeClient.RunWithContext(ctx, cfg.ReleaseName, chartRequested, cfg.Values)
+	values, err := cfg.valuesFor(chartRequested)
+	if err != nil {
+		return err
+	}
+
+	_, err = upgradeClient.RunWithContext(ctx, cfg.ReleaseName, chartRequested, values)
 	if err != nil {
 		return fmt.Errorf("upgrade failed: %w", err)
 	}
 
 	return nil
+}
+
+func (cfg ChartConfig) valuesFor(loaded chart.Charter) (map[string]any, error) {
+	if cfg.ValuesFromDefaults == nil {
+		return cfg.Values, nil
+	}
+
+	accessor, err := chart.NewAccessor(loaded)
+	if err != nil {
+		return nil, fmt.Errorf("access chart defaults: %w", err)
+	}
+
+	values, err := cfg.ValuesFromDefaults(accessor.Values())
+	if err != nil {
+		return nil, fmt.Errorf("configure %s chart values: %w", cfg.ChartName, err)
+	}
+
+	return util.DeepMergeMaps(values, cfg.Values), nil
 }

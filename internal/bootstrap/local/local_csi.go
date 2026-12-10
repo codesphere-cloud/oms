@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
+
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -24,12 +26,13 @@ func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
 	if err != nil {
 		return err
 	}
-	if err := b.installPrerequisiteChart(prerequisiteChartConfig{
-		Name:           localCSIReleaseName,
-		Chart:          localCSIReleaseName,
-		RepoURL:        repoURL,
-		TargetRevision: localCSIVersion,
-		Namespace:      localCSINamespace,
+
+	if err := b.installPrerequisiteChart(installer.ChartConfig{
+		ReleaseName: localCSIReleaseName,
+		ChartName:   localCSIReleaseName,
+		RepoURL:     repoURL,
+		Version:     localCSIVersion,
+		Namespace:   localCSINamespace,
 		Values: map[string]interface{}{
 			"storageClass": map[string]interface{}{
 				"name":      localStorageClassName,

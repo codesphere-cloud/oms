@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	rookcephv1 "github.com/rook/rook/pkg/apis/ceph.rook.io/v1"
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
@@ -24,11 +25,8 @@ import (
 )
 
 const (
-	rookRepoURL             = "https://charts.rook.io/release"
-	rookReleaseName         = "rook-ceph"
 	rookNamespace           = "rook-ceph"
 	rookClusterName         = "rook-ceph"
-	rookVersion             = "v1.19.6"
 	rookCephImage           = "quay.io/ceph/ceph:v19.2.4"
 	rookCephDataDirHostPath = "/var/lib/rook"
 	rookReadyTimeout        = 30 * time.Minute
@@ -141,10 +139,7 @@ func (b *LocalBootstrapper) InstallRookHelmChart() error {
 		return fmt.Errorf("failed to build Helm values: %w", err)
 	}
 
-	return b.installPrerequisiteChart(prerequisiteChartConfig{
-		Name: rookReleaseName, Chart: "rook-ceph", RepoURL: rookRepoURL,
-		TargetRevision: rookVersion, Namespace: rookNamespace, Values: helmValues,
-	})
+	return b.installPrerequisiteChart(installer.RookOperatorChart(helmValues))
 }
 
 func (b *LocalBootstrapper) DeployTestCephCluster() error {

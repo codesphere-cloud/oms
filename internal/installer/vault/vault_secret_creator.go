@@ -6,13 +6,12 @@ package vault
 import (
 	"context"
 	"fmt"
+	"github.com/codesphere-cloud/oms/internal/util"
 	"log"
-	"os"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
-	"go.yaml.in/yaml/v3"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -148,40 +147,12 @@ func ValidateSecretName(name string) error {
 // TODO(CU-869fkgjbv): remove once OMS deploys through the cs-applications app of apps and sets
 // these in the values it builds.
 func WriteVaultValuesToConfig(configPath, secretName, syncTrigger string) error {
-	data, err := os.ReadFile(configPath)
-	if err != nil {
-		return fmt.Errorf("failed to read config %s: %w", configPath, err)
+	if _, err := util.EditYAMLMapping(configPath, func(config map[string]any) {
+		global := util.ChildMapping(config, "codesphere", "override", "global")
+		global["externalSecretsVaultSecret"] = secretName
+		global["externalSecretsSyncTrigger"] = syncTrigger
+	}); err != nil {
+		return fmt.Errorf("update vault values in installer config: %w", err)
 	}
-
-	config := map[string]any{}
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return fmt.Errorf("failed to parse config %s: %w", configPath, err)
-	}
-
-	global := childMap(childMap(childMap(config, "codesphere"), "override"), "global")
-	global["externalSecretsVaultSecret"] = secretName
-	global["externalSecretsSyncTrigger"] = syncTrigger
-
-	updated, err := yaml.Marshal(config)
-	if err != nil {
-		return fmt.Errorf("failed to marshal config: %w", err)
-	}
-
-	// 0o600: Same as what the file already has but has no effect here anyway, because the file already exists.
-	if err := os.WriteFile(configPath, updated, 0o600); err != nil {
-		return fmt.Errorf("failed to write config %s: %w", configPath, err)
-	}
-
 	return nil
-}
-
-// childMap returns parent[key], replacing anything that is not a map with an empty one.
-func childMap(parent map[string]any, key string) map[string]any {
-	child, ok := parent[key].(map[string]any)
-	if !ok {
-		child = map[string]any{}
-		parent[key] = child
-	}
-
-	return child
 }
