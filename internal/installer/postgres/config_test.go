@@ -20,6 +20,21 @@ import (
 )
 
 var _ = Describe("Masterdata provisioning", func() {
+	It("waits for all requested instances even while the old Ready condition is true", func() {
+		cluster := &cnpgv1.Cluster{
+			Spec: cnpgv1.ClusterSpec{Instances: 3},
+			Status: cnpgv1.ClusterStatus{
+				Instances: 1, ReadyInstances: 1,
+				Conditions: []metav1.Condition{{Type: string(cnpgv1.ConditionClusterReady), Status: metav1.ConditionTrue}},
+			},
+		}
+		Expect(isCNPGClusterReady(cluster)).To(BeFalse())
+		cluster.Status.Instances = 3
+		Expect(isCNPGClusterReady(cluster)).To(BeFalse())
+		cluster.Status.ReadyInstances = 3
+		Expect(isCNPGClusterReady(cluster)).To(BeTrue())
+	})
+
 	It("creates masterdata with the customer PostgreSQL major tag and registry credentials", func() {
 		scheme := runtime.NewScheme()
 		Expect(cnpgv1.AddToScheme(scheme)).To(Succeed())

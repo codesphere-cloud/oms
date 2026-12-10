@@ -215,10 +215,11 @@ func (b *Database) readSecret(name, field string) (string, error) {
 }
 
 func isCNPGClusterReady(cluster *cnpgv1.Cluster) bool {
-	readyCondition := apimeta.FindStatusCondition(cluster.Status.Conditions, string(cnpgv1.ConditionClusterReady))
-	if readyCondition != nil {
-		return readyCondition.Status == metav1.ConditionTrue
+	if desired := cluster.Spec.Instances; desired < 1 || cluster.Status.Instances != desired || cluster.Status.ReadyInstances != desired {
+		return false
 	}
 
-	return cluster.Status.Instances > 0 && cluster.Status.ReadyInstances == cluster.Status.Instances
+	readyCondition := apimeta.FindStatusCondition(cluster.Status.Conditions, string(cnpgv1.ConditionClusterReady))
+
+	return readyCondition == nil || readyCondition.Status == metav1.ConditionTrue
 }
