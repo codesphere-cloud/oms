@@ -146,3 +146,42 @@ func LoginChartRegistry(ctx context.Context, helm HelmClient, chartName, usernam
 
 	return nil
 }
+
+// InstallPrerequisiteChart reconciles a Helm release required before the application charts.
+// Callers may supply an HTTP repository or an OCI registry with its credentials.
+func InstallPrerequisiteChart(ctx context.Context, helm HelmClient, chart ChartConfig, username, password string) error {
+	if helm == nil {
+		return fmt.Errorf("helm client is not set")
+	}
+
+	if !strings.HasPrefix(chart.RepoURL, "https://") && !strings.HasPrefix(chart.RepoURL, "http://") {
+		chart.RepoURL = "oci://" + strings.TrimPrefix(chart.RepoURL, "oci://")
+	}
+
+	chart.ChartName, chart.RepoURL = ResolveChartReference(chart.RepoURL, chart.ChartName)
+
+	if err := LoginChartRegistry(ctx, helm, chart.ChartName, username, password); err != nil {
+		return err
+	}
+
+	chart.CreateNamespace = true
+
+	release, err := helm.FindRelease(chart.Namespace, chart.ReleaseName)
+	if err != nil {
+		return fmt.Errorf("find Helm release %q: %w", chart.ReleaseName, err)
+	}
+
+	if release == nil {
+		if err := helm.InstallChart(ctx, chart, InstallChartOptions{}); err != nil {
+			return fmt.Errorf("install prerequisite chart %q: %w", chart.ReleaseName, err)
+		}
+
+		return nil
+	}
+
+	if err := helm.UpgradeChart(ctx, chart, UpgradeChartOptions{}); err != nil {
+		return fmt.Errorf("upgrade prerequisite chart %q: %w", chart.ReleaseName, err)
+	}
+
+	return nil
+}
