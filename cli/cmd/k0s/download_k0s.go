@@ -103,28 +103,40 @@ func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.Manager, k0sctl k0sinstall
 
 	opts := k0sinstaller.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose, NoProgress: c.Opts.NoProgress}
 
-	k0sPath, err := k0s.Download(version, opts)
+	k0sBinary, err := k0s.Download(version, opts)
 	if err != nil {
 		return fmt.Errorf("failed to download k0s: %w", err)
 	}
 
-	log.Printf("k0s binary downloaded successfully to '%s'", k0sPath)
+	logDownloadResult("k0s binary", k0sBinary)
 
-	k0sctlPath, err := k0sctl.Download(c.Opts.K0sctlVersion, opts)
+	k0sctlBinary, err := k0sctl.Download(c.Opts.K0sctlVersion, opts)
 	if err != nil {
 		return fmt.Errorf("failed to download k0sctl: %w", err)
 	}
 
-	log.Printf("k0sctl binary downloaded successfully to '%s'", k0sctlPath)
+	logDownloadResult("k0sctl binary", k0sctlBinary)
 
 	if c.Opts.Airgap {
-		bundlePath, err := k0s.DownloadAirgapBundle(version, c.Opts.Path, opts)
+		bundle, err := k0s.DownloadAirgapBundle(version, c.Opts.Path, opts)
 		if err != nil {
 			return fmt.Errorf("failed to download k0s airgap bundle: %w", err)
 		}
 
-		log.Printf("k0s airgap bundle downloaded to '%s'", bundlePath)
+		logDownloadResult("k0s airgap bundle", bundle)
 	}
 
 	return nil
+}
+
+// logDownloadResult tells the user where an artifact is and whether it was downloaded
+// or an existing copy was reused.
+func logDownloadResult(name string, result k0sinstaller.DownloadResult) {
+	if result.Cached {
+		log.Printf("%s already present at '%s', skipped download (use --force to download again)", name, result.Path)
+
+		return
+	}
+
+	log.Printf("%s downloaded successfully to '%s'", name, result.Path)
 }

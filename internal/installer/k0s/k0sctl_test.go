@@ -61,10 +61,10 @@ var _ = Describe("K0sctl", func() {
 		writeCachedVersion("v0.32.1")
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
-		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+		result, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(path).To(Equal(cachedPath))
+		Expect(result).To(Equal(k0s.DownloadResult{Path: cachedPath, Cached: true}))
 	})
 
 	It("replaces a cached binary with a different version without force", func() {
@@ -72,10 +72,10 @@ var _ = Describe("K0sctl", func() {
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 		expectDownload("v0.32.1")
 
-		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+		result, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(path).To(Equal(cachedPath))
+		Expect(result).To(Equal(k0s.DownloadResult{Path: cachedPath}))
 	})
 
 	It("resolves an unpinned version and reuses the matching binary", func() {
@@ -84,10 +84,10 @@ var _ = Describe("K0sctl", func() {
 			Return([]byte(`{"tag_name":"v0.32.1"}`), nil)
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
-		path, err := k0sctl.Download("", k0s.DownloadOptions{})
+		result, err := k0sctl.Download("", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(path).To(Equal(cachedPath))
+		Expect(result).To(Equal(k0s.DownloadResult{Path: cachedPath, Cached: true}))
 	})
 
 	It("downloads the Linux amd64 binary on other platforms", func() {
@@ -97,10 +97,10 @@ var _ = Describe("K0sctl", func() {
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(false)
 		expectDownload("v0.32.1")
 
-		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+		result, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(path).To(Equal(cachedPath))
+		Expect(result).To(Equal(k0s.DownloadResult{Path: cachedPath}))
 	})
 
 	It("reuses a cached binary by its file name on platforms that cannot run it", func() {
@@ -109,9 +109,9 @@ var _ = Describe("K0sctl", func() {
 
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
-		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+		result, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(path).To(Equal(cachedPath))
+		Expect(result).To(Equal(k0s.DownloadResult{Path: cachedPath, Cached: true}))
 	})
 })

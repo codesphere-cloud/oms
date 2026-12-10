@@ -36,7 +36,7 @@ const DefaultK0sctlVersion = "v0.35.0"
 //mockery:generate: true
 type K0sctlManager interface {
 	GetLatestVersion() (string, error)
-	Download(version string, opts DownloadOptions) (string, error)
+	Download(version string, opts DownloadOptions) (DownloadResult, error)
 	Apply(configPath string, k0sctlPath string, force bool) error
 	Reset(configPath string, k0sctlPath string) error
 	GetKubeconfig(configPath string, k0sctlPath string) (string, error)
@@ -94,16 +94,16 @@ func (k *K0sctl) GetLatestVersion() (string, error) {
 // Download stores the Linux amd64 k0sctl binary of the requested version in the OMS cache
 // dir and returns its path. It works on every host platform, so the binary can be prepared
 // elsewhere and copied to the installation host. An empty version resolves to the latest release.
-func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) {
+func (k *K0sctl) Download(version string, opts DownloadOptions) (DownloadResult, error) {
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
 	if err != nil {
-		return "", err
+		return DownloadResult{}, err
 	}
 
 	if version == "" {
 		version, err = k.GetLatestVersion()
 		if err != nil {
-			return "", fmt.Errorf("failed to get latest version: %w", err)
+			return DownloadResult{}, fmt.Errorf("failed to get latest version: %w", err)
 		}
 
 		io.Verbosef(!opts.Quiet, "Using latest k0sctl version: %s", version)
@@ -117,21 +117,21 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) 
 	// version still finds the right one in the cache.
 	cachePath := filepath.Join(cacheDir, fmt.Sprintf("%s-%s", k0sctlBinaryName, version))
 	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
-		return cachePath, nil
+		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 
 	assetName := fmt.Sprintf("%s-%s-%s", k0sctlBinaryName, installer.InstallGoos, installer.InstallGoarch)
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sctlReleaseURL, version, assetName)
 
-	io.Verbosef(!opts.Quiet, "Downloading k0sctl %s from %s", version, downloadURL)
+	logDownloadStart(fmt.Sprintf("k0sctl %s binary", version), downloadURL, opts)
 
 	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.NoProgress, 0755); err != nil {
-		return "", err
+		return DownloadResult{}, err
 	}
 
 	io.Verbosef(!opts.Quiet, "k0sctl downloaded successfully to %s", cachePath)
 
-	return cachePath, nil
+	return DownloadResult{Path: cachePath}, nil
 }
 
 // requireBinaryAndConfig checks that both the k0sctl binary and config exist,

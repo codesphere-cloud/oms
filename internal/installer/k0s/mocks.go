@@ -37,22 +37,22 @@ func (_m *MockManager) EXPECT() *MockManager_Expecter {
 }
 
 // Download provides a mock function for the type MockManager
-func (_mock *MockManager) Download(version string, opts DownloadOptions) (string, error) {
+func (_mock *MockManager) Download(version string, opts DownloadOptions) (DownloadResult, error) {
 	ret := _mock.Called(version, opts)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Download")
 	}
 
-	var r0 string
+	var r0 DownloadResult
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) (string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) (DownloadResult, error)); ok {
 		return returnFunc(version, opts)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) string); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) DownloadResult); ok {
 		r0 = returnFunc(version, opts)
 	} else {
-		r0 = ret.Get(0).(string)
+		r0 = ret.Get(0).(DownloadResult)
 	}
 	if returnFunc, ok := ret.Get(1).(func(string, DownloadOptions) error); ok {
 		r1 = returnFunc(version, opts)
@@ -92,33 +92,33 @@ func (_c *MockManager_Download_Call) Run(run func(version string, opts DownloadO
 	return _c
 }
 
-func (_c *MockManager_Download_Call) Return(s string, err error) *MockManager_Download_Call {
-	_c.Call.Return(s, err)
+func (_c *MockManager_Download_Call) Return(downloadResult DownloadResult, err error) *MockManager_Download_Call {
+	_c.Call.Return(downloadResult, err)
 	return _c
 }
 
-func (_c *MockManager_Download_Call) RunAndReturn(run func(version string, opts DownloadOptions) (string, error)) *MockManager_Download_Call {
+func (_c *MockManager_Download_Call) RunAndReturn(run func(version string, opts DownloadOptions) (DownloadResult, error)) *MockManager_Download_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // DownloadAirgapBundle provides a mock function for the type MockManager
-func (_mock *MockManager) DownloadAirgapBundle(version string, path string, opts DownloadOptions) (string, error) {
+func (_mock *MockManager) DownloadAirgapBundle(version string, path string, opts DownloadOptions) (DownloadResult, error) {
 	ret := _mock.Called(version, path, opts)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DownloadAirgapBundle")
 	}
 
-	var r0 string
+	var r0 DownloadResult
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, string, DownloadOptions) (string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, string, DownloadOptions) (DownloadResult, error)); ok {
 		return returnFunc(version, path, opts)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, string, DownloadOptions) string); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, string, DownloadOptions) DownloadResult); ok {
 		r0 = returnFunc(version, path, opts)
 	} else {
-		r0 = ret.Get(0).(string)
+		r0 = ret.Get(0).(DownloadResult)
 	}
 	if returnFunc, ok := ret.Get(1).(func(string, string, DownloadOptions) error); ok {
 		r1 = returnFunc(version, path, opts)
@@ -164,12 +164,12 @@ func (_c *MockManager_DownloadAirgapBundle_Call) Run(run func(version string, pa
 	return _c
 }
 
-func (_c *MockManager_DownloadAirgapBundle_Call) Return(s string, err error) *MockManager_DownloadAirgapBundle_Call {
-	_c.Call.Return(s, err)
+func (_c *MockManager_DownloadAirgapBundle_Call) Return(downloadResult DownloadResult, err error) *MockManager_DownloadAirgapBundle_Call {
+	_c.Call.Return(downloadResult, err)
 	return _c
 }
 
-func (_c *MockManager_DownloadAirgapBundle_Call) RunAndReturn(run func(version string, path string, opts DownloadOptions) (string, error)) *MockManager_DownloadAirgapBundle_Call {
+func (_c *MockManager_DownloadAirgapBundle_Call) RunAndReturn(run func(version string, path string, opts DownloadOptions) (DownloadResult, error)) *MockManager_DownloadAirgapBundle_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -469,22 +469,22 @@ func (_c *MockK0sctlManager_Apply_Call) RunAndReturn(run func(configPath string,
 }
 
 // Download provides a mock function for the type MockK0sctlManager
-func (_mock *MockK0sctlManager) Download(version string, opts DownloadOptions) (string, error) {
+func (_mock *MockK0sctlManager) Download(version string, opts DownloadOptions) (DownloadResult, error) {
 	ret := _mock.Called(version, opts)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Download")
 	}
 
-	var r0 string
+	var r0 DownloadResult
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) (string, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) (DownloadResult, error)); ok {
 		return returnFunc(version, opts)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) string); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, DownloadOptions) DownloadResult); ok {
 		r0 = returnFunc(version, opts)
 	} else {
-		r0 = ret.Get(0).(string)
+		r0 = ret.Get(0).(DownloadResult)
 	}
 	if returnFunc, ok := ret.Get(1).(func(string, DownloadOptions) error); ok {
 		r1 = returnFunc(version, opts)
@@ -524,12 +524,12 @@ func (_c *MockK0sctlManager_Download_Call) Run(run func(version string, opts Dow
 	return _c
 }
 
-func (_c *MockK0sctlManager_Download_Call) Return(s string, err error) *MockK0sctlManager_Download_Call {
-	_c.Call.Return(s, err)
+func (_c *MockK0sctlManager_Download_Call) Return(downloadResult DownloadResult, err error) *MockK0sctlManager_Download_Call {
+	_c.Call.Return(downloadResult, err)
 	return _c
 }
 
-func (_c *MockK0sctlManager_Download_Call) RunAndReturn(run func(version string, opts DownloadOptions) (string, error)) *MockK0sctlManager_Download_Call {
+func (_c *MockK0sctlManager_Download_Call) RunAndReturn(run func(version string, opts DownloadOptions) (DownloadResult, error)) *MockK0sctlManager_Download_Call {
 	_c.Call.Return(run)
 	return _c
 }

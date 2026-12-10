@@ -216,12 +216,12 @@ func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s k0s
 func (c *InstallK0sCmd) downloadK0sctl(k0sctl k0sinstaller.K0sctlManager) (string, error) {
 	log.Println("Downloading k0sctl...")
 
-	k0sctlPath, err := k0sctl.Download(c.Opts.K0sctlVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
+	k0sctlBinary, err := k0sctl.Download(c.Opts.K0sctlVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
 	if err != nil {
 		return "", fmt.Errorf("failed to download k0sctl: %w", err)
 	}
 
-	return k0sctlPath, nil
+	return k0sctlBinary.Path, nil
 }
 
 func (c *InstallK0sCmd) deployK0sCluster(k0sctl k0sinstaller.K0sctlManager, k0sctlPath string, k0sctlConfigPath string) error {
@@ -486,10 +486,10 @@ func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s k0sins
 		return pm.GetDependencyPath("kubernetes/files/k0s"), nil
 	}
 
-	k0sBinaryPath, err := k0s.Download(k0sVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
+	k0sBinary, err := k0s.Download(k0sVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
 	if err != nil {
 		return "", fmt.Errorf("failed to download k0s: %w", err)
 	}
 
-	return k0sBinaryPath, nil
+	return k0sBinary.Path, nil
 }

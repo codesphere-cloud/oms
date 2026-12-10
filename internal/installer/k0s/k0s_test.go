@@ -132,9 +132,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath}))
 			})
 
 			It("hides the download progress with NoProgress but not with Quiet", func() {
@@ -150,18 +150,18 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{NoProgress: true})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{NoProgress: true})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result.Path).To(Equal(k0sPath))
 			})
 
 			It("reuses a cached binary by its file name on platforms that cannot run it", func() {
 				// The cached binary is a Linux amd64 executable, which this host cannot ask for its version.
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{CacheOnly: true})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{CacheOnly: true})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath, Cached: true}))
 			})
 		})
 
@@ -193,9 +193,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result.Path).To(Equal(k0sPath))
 			})
 		})
 
@@ -215,9 +215,9 @@ var _ = Describe("K0s", func() {
 				Expect(err).ToNot(HaveOccurred())
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath, Cached: true}))
 			})
 
 			It("should replace a cached k0s binary with a different version", func() {
@@ -239,9 +239,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath}))
 			})
 
 			It("should fail instead of downloading a missing k0s binary when cache only is set", func() {
@@ -271,9 +271,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{Force: true})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{Force: true})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath}))
 			})
 		})
 
@@ -336,9 +336,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: k0sPath}))
 			})
 		})
 
@@ -372,9 +372,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
-				path, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(k0sPath))
+				Expect(result.Path).To(Equal(k0sPath))
 			})
 		})
 	})
@@ -441,9 +441,9 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().Exists(bundlePath(version)).Return(false)
 				expectAirgapDownload(version, assetName, nil, otherAssets...)
 
-				path, err := k0sManager.DownloadAirgapBundle(version, "", k0s.DownloadOptions{})
+				result, err := k0sManager.DownloadAirgapBundle(version, "", k0s.DownloadOptions{})
 				Expect(err).ToNot(HaveOccurred())
-				Expect(path).To(Equal(bundlePath(version)))
+				Expect(result).To(Equal(k0s.DownloadResult{Path: bundlePath(version)}))
 			},
 			Entry("legacy name used up to k0s v1.35", legacyVersion, legacyAsset),
 			Entry("current name with OS and extension used since k0s v1.36", modernVersion, modernAsset),
@@ -456,9 +456,9 @@ var _ = Describe("K0s", func() {
 		It("reuses a cached bundle without contacting the release API", func() {
 			mockFileWriter.EXPECT().Exists(bundlePath(modernVersion)).Return(true)
 
-			path, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{})
+			result, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(path).To(Equal(bundlePath(modernVersion)))
+			Expect(result).To(Equal(k0s.DownloadResult{Path: bundlePath(modernVersion), Cached: true}))
 		})
 
 		It("fails instead of downloading a missing bundle when cache only is set", func() {
@@ -471,9 +471,9 @@ var _ = Describe("K0s", func() {
 		It("re-downloads a cached bundle when force is set", func() {
 			expectAirgapDownload(modernVersion, modernAsset, nil)
 
-			path, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{Force: true})
+			result, err := k0sManager.DownloadAirgapBundle(modernVersion, "", k0s.DownloadOptions{Force: true})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(path).To(Equal(bundlePath(modernVersion)))
+			Expect(result).To(Equal(k0s.DownloadResult{Path: bundlePath(modernVersion)}))
 		})
 
 		It("removes a partial bundle when the transfer fails", func() {
@@ -561,18 +561,18 @@ var _ = Describe("K0s", func() {
 			mockFileWriter.EXPECT().Chmod(bundlePath+".partial", os.FileMode(0644)).Return(nil)
 			mockFileWriter.EXPECT().Rename(bundlePath+".partial", bundlePath).Return(nil)
 
-			path, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
+			result, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(path).To(Equal(bundlePath))
+			Expect(result).To(Equal(k0s.DownloadResult{Path: bundlePath}))
 		})
 
 		It("reuses a bundle that already exists at the given path", func() {
 			mockFileWriter.EXPECT().MkdirAll(bundleDir, os.FileMode(0755)).Return(nil)
 			mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
 
-			path, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
+			result, err := k0sManager.DownloadAirgapBundle(version, bundlePath, k0s.DownloadOptions{})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(path).To(Equal(bundlePath))
+			Expect(result).To(Equal(k0s.DownloadResult{Path: bundlePath, Cached: true}))
 		})
 
 		It("fails when the directory of the given path cannot be created", func() {

@@ -4,7 +4,10 @@
 package k0s_test
 
 import (
+	"bytes"
 	"errors"
+	"log"
+	"os"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -66,7 +69,7 @@ var _ = Describe("DownloadK0sk0s", func() {
 		It("fails when k0s manager fails to download", func() {
 			c.Opts.Version = "v1.29.1+k0s.0"
 
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return("", errors.New("download failed"))
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return(k0sinstaller.DownloadResult{}, errors.New("download failed"))
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).To(HaveOccurred())
@@ -77,19 +80,40 @@ var _ = Describe("DownloadK0sk0s", func() {
 		It("succeeds when version is specified and download works", func() {
 			c.Opts.Version = "v1.29.1+k0s.0"
 
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", k0sinstaller.DownloadOptions{Quiet: true}).Return("/cache/k0sctl", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", k0sinstaller.DownloadOptions{Quiet: true}).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())
+		})
+
+		It("reports downloaded and cached artifacts differently", func() {
+			output := &bytes.Buffer{}
+			log.SetOutput(output)
+			DeferCleanup(func() { log.SetOutput(os.Stderr) })
+
+			c.Opts.Version = "v1.29.1+k0s.0"
+			c.Opts.Airgap = true
+
+			opts := k0sinstaller.DownloadOptions{Quiet: true}
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s", Cached: true}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
+			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/bundle.tar", Cached: true}, nil)
+
+			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(output.String()).To(ContainSubstring("k0s binary already present at '/cache/k0s', skipped download (use --force to download again)"))
+			Expect(output.String()).To(ContainSubstring("k0sctl binary downloaded successfully to '/cache/k0sctl'"))
+			Expect(output.String()).To(ContainSubstring("k0s airgap bundle already present at '/cache/bundle.tar', skipped download"))
+			Expect(output.String()).ToNot(ContainSubstring("k0s binary downloaded"))
 		})
 
 		It("downloads k0sctl in the requested version", func() {
 			c.Opts.Version = "v1.29.1+k0s.0"
 			c.Opts.K0sctlVersion = "v0.30.0"
 
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.30.0", k0sinstaller.DownloadOptions{Quiet: true}).Return("/cache/k0sctl", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Quiet: true}).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.30.0", k0sinstaller.DownloadOptions{Quiet: true}).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())
@@ -100,8 +124,8 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.Airgap = true
 
 			opts := k0sinstaller.DownloadOptions{Quiet: true}
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("", errors.New("network error"))
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{}, errors.New("network error"))
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).To(HaveOccurred())
@@ -114,9 +138,9 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.Airgap = true
 
 			opts := k0sinstaller.DownloadOptions{Quiet: true}
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("/cache/k0sctl", nil)
-			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "", opts).Return("/cache/k0s-airgap-bundle-amd64", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
+			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s-airgap-bundle-amd64"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())
@@ -128,9 +152,9 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.Path = "/opt/k0s/bundle.tar"
 
 			opts := k0sinstaller.DownloadOptions{Quiet: true}
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("/cache/k0sctl", nil)
-			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "/opt/k0s/bundle.tar", opts).Return("/opt/k0s/bundle.tar", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
+			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "/opt/k0s/bundle.tar", opts).Return(k0sinstaller.DownloadResult{Path: "/opt/k0s/bundle.tar"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())
@@ -148,9 +172,9 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.Airgap = true
 
 			opts := k0sinstaller.DownloadOptions{Quiet: true}
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("/cache/k0sctl", nil)
-			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "", opts).Return("", errors.New("network error"))
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
+			mockK0sManager.EXPECT().DownloadAirgapBundle("v1.29.1+k0s.0", "", opts).Return(k0sinstaller.DownloadResult{}, errors.New("network error"))
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).To(HaveOccurred())
@@ -163,8 +187,8 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.NoProgress = true
 
 			opts := k0sinstaller.DownloadOptions{Quiet: true, NoProgress: true}
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return("/cache/k0sctl", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", opts).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", opts).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())
@@ -176,8 +200,8 @@ var _ = Describe("DownloadK0sk0s", func() {
 			c.Opts.Verbose = true
 
 			mockK0sManager.EXPECT().GetLatestVersion().Return("v1.29.1+k0s.0", nil)
-			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Force: true, Quiet: false}).Return("/test/workdir/k0s", nil)
-			mockK0sctl.EXPECT().Download("v0.33.1", k0sinstaller.DownloadOptions{Force: true, Quiet: false}).Return("/cache/k0sctl", nil)
+			mockK0sManager.EXPECT().Download("v1.29.1+k0s.0", k0sinstaller.DownloadOptions{Force: true, Quiet: false}).Return(k0sinstaller.DownloadResult{Path: "/test/workdir/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("v0.33.1", k0sinstaller.DownloadOptions{Force: true, Quiet: false}).Return(k0sinstaller.DownloadResult{Path: "/cache/k0sctl"}, nil)
 
 			err := c.DownloadK0s(mockK0sManager, mockK0sctl)
 			Expect(err).ToNot(HaveOccurred())

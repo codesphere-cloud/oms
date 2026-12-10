@@ -249,7 +249,6 @@ var _ = Describe("HTTPWrapper", func() {
 				Expect(err).ToNot(HaveOccurred())
 				Expect(testWriter.String()).To(Equal(downloadContent))
 				Expect(logBuf.String()).To(ContainSubstring("Downloading..."))
-				Expect(logBuf.String()).To(ContainSubstring("Download finished successfully"))
 			})
 
 			It("shows a progress bar when the content length is known", func() {
@@ -265,7 +264,7 @@ var _ = Describe("HTTPWrapper", func() {
 				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(testWriter.String()).To(Equal(downloadContent))
-				Expect(logBuf.String()).To(MatchRegexp(`100% 24 B / 24 B \x1b\[K\n.*Download finished successfully`))
+				Expect(logBuf.String()).To(HaveSuffix("100% 24 B / 24 B \x1b[K\n"))
 			})
 
 			It("downloads content without showing progress", func() {
@@ -281,8 +280,7 @@ var _ = Describe("HTTPWrapper", func() {
 				err := httpWrapper.Download(testURL, testWriter, quiet)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(testWriter.String()).To(Equal(downloadContent))
-				Expect(logBuf.String()).To(Not(ContainSubstring("Downloading...")))
-				Expect(logBuf.String()).To(ContainSubstring("Download finished successfully"))
+				Expect(logBuf.String()).To(BeEmpty())
 			})
 		})
 
