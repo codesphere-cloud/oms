@@ -78,6 +78,8 @@ type CodesphereInstaller struct {
 	PrivKey string
 	// VaultType selects the vault backend that holds the kubeconfig.
 	VaultType string
+	// VaultSecretName is the source Secret used by the in-cluster database setup Job.
+	VaultSecretName string
 	// Force re-extracts the package even if the work directory already exists.
 	Force bool
 	// Verbose enables detailed package extraction output.
@@ -487,6 +489,12 @@ func (ci *CodesphereInstaller) runLocalComponents(ctx context.Context, pm Packag
 	for _, step := range []string{SetUpClusterStep, CodesphereStep, MsBackendsStep} {
 		if !selected[step] {
 			continue
+		}
+
+		if step == CodesphereStep && config.InCluster() {
+			if err := ci.runDatabaseSetupJob(ctx, pm, config); err != nil {
+				return fmt.Errorf("set up the Codesphere database: %w", err)
+			}
 		}
 
 		args := []string{filepath.Join(bundleDir, "install-components.js"),

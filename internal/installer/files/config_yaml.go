@@ -35,6 +35,15 @@ func (v *InstallVault) GetSecret(name string) *SecretEntry {
 	return nil
 }
 
+// Password returns the password field of a vault entry, when present.
+func (v *InstallVault) Password(name string) string {
+	if secret := v.GetSecret(name); secret != nil && secret.Fields != nil {
+		return secret.Fields.Password
+	}
+
+	return ""
+}
+
 // SetSecret adds or updates a secret entry in the vault.
 func (v *InstallVault) SetSecret(entry SecretEntry) {
 	for i, s := range v.Secrets {
@@ -106,6 +115,7 @@ type SecretFields struct {
 
 // RootConfig represents the relevant parts of the configuration file
 type RootConfig struct {
+	Deployment             *DeploymentConfig             `yaml:"deployment,omitempty"`
 	Datacenter             DatacenterConfig              `yaml:"dataCenter"`
 	DataCenters            []DatacenterConfig            `yaml:"dataCenters,omitempty"`
 	DefaultDataCenterID    int                           `yaml:"defaultDataCenterId,omitempty"`
@@ -308,14 +318,17 @@ func (r RegistryConfig) WorkspaceImage(imageKey, flavorKey string) string {
 const PostgresPort = 5432
 
 type PostgresConfig struct {
-	Mode          string                 `yaml:"mode,omitempty"`
-	CACertPem     string                 `yaml:"caCertPem,omitempty"`
-	Primary       *PostgresPrimaryConfig `yaml:"primary,omitempty"`
-	Replica       *PostgresReplicaConfig `yaml:"replica,omitempty"`
-	ServerAddress string                 `yaml:"serverAddress,omitempty"`
-	AltName       string                 `yaml:"altName,omitempty"`
-	Port          int                    `yaml:"port,omitempty"`
-	Database      string                 `yaml:"database,omitempty"`
+	K8sManagedConfig *K8sManagedPostgresConfig `yaml:"k8sManagedConfig,omitempty"`
+	Mode             string                    `yaml:"mode,omitempty"`
+	CACertPem        string                    `yaml:"caCertPem,omitempty"`
+	Primary          *PostgresPrimaryConfig    `yaml:"primary,omitempty"`
+	Replica          *PostgresReplicaConfig    `yaml:"replica,omitempty"`
+	ServerAddress    string                    `yaml:"serverAddress,omitempty"`
+	UseSSL           *bool                     `yaml:"useSsl,omitempty"`
+	AltName          string                    `yaml:"altName,omitempty"`
+	Port             int                       `yaml:"port,omitempty"`
+	Database         string                    `yaml:"database,omitempty"`
+	RolesPrefix      string                    `yaml:"rolesPrefix,omitempty"`
 }
 
 type PostgresPrimaryConfig struct {
@@ -566,6 +579,7 @@ type MetalLBBGPConfig struct {
 const WorkspacePVCStorageFlag = "workspace-pvc-storage"
 
 type CodesphereConfig struct {
+	MaintenanceMode            *bool                    `yaml:"maintenanceMode,omitempty"`
 	Domain                     string                   `yaml:"domain"`
 	WorkspaceHostingBaseDomain string                   `yaml:"workspaceHostingBaseDomain"`
 	PublicIP                   string                   `yaml:"publicIp"`

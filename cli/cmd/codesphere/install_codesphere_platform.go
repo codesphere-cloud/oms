@@ -54,6 +54,12 @@ func (c *InstallCodespherePlatformCmd) Run(ctx context.Context) error {
 }
 
 func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, env env.Env) error {
+	if cfg.InCluster() {
+		if err := configureInClusterPlatform(ctx, opts, &cfg); err != nil {
+			return err
+		}
+	}
+
 	if err := installer.EnsureClusterAdminSecret(ctx, opts.Vault, opts.PrivKey, opts.VaultType, cfg); err != nil {
 		return fmt.Errorf("failed to set cluster admin email: %w", err)
 	}
@@ -115,6 +121,7 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 		VaultPath:         opts.Vault,
 		PrivKey:           opts.PrivKey,
 		VaultType:         opts.VaultType,
+		VaultSecretName:   opts.VaultSecretName,
 		Force:             opts.Force,
 		Verbose:           opts.Verbose,
 		SkipSteps:         opts.SkipSteps,

@@ -111,7 +111,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 		return installCodespherePlatform(ctx, effectiveOpts, cfg, c.Env)
 	}
 
-	if infraInstaller.HasExecutableSteps(cfg) {
+	if !cfg.InCluster() && infraInstaller.HasExecutableSteps(cfg) {
 		if err := installCodesphereInfra(ctx, effectiveOpts, c.Env); err != nil {
 			return err
 		}
@@ -364,6 +364,26 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 	effectiveOpts.ConfigPath = mergedPath
 
 	effectiveOpts.Configs = append([]string(nil), configFiles...)
+
+	if err := cfg.Deployment.Validate(); err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("validate deployment config: %w", err)
+	}
+
+	if cfg.InCluster() {
+		vaultPath, err := installer.ResolveVaultPath(effectiveOpts.Vault, cfg)
+		if err != nil {
+			cleanup()
+			return nil, files.RootConfig{}, func() {}, fmt.Errorf("resolve in-cluster vault path: %w", err)
+		}
+
+		effectiveOpts.Vault = vaultPath
+
+		effectiveOpts.LocalComponents = true
+		if effectiveOpts.LocalConfigDir == "" {
+			effectiveOpts.LocalConfigDir = filepath.Join(mergedDir, "components")
+		}
+	}
 
 	return &effectiveOpts, cfg, cleanup, nil
 }

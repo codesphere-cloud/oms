@@ -559,3 +559,29 @@ OCI repository, and `--argo-values` files use upstream settings at the root.
 A custom `--argo-repo` requires `--argo-version`; without a version override the
 packaged chart remains the default. Explicit upstream installs retain the
 upstream installer's downgrade protection.
+
+## Installing on an existing Kubernetes cluster
+
+Set `deployment.mode: in-cluster` to install through the Kubernetes API. Run
+`oms install codesphere -c config.yaml --vault prod.vault.yaml -k age_key.txt`
+with the cluster's kubeconfig in the vault. The installer package must
+include the CloudNativePG and database setup Job charts and support
+`skipDatabaseSetup`. The dependencies phase installs the shared operator
+and then provisions PostgreSQL. The platform phase runs the Job against
+the in-cluster read-write Service to set up and migrate the database.
+
+```yaml
+deployment:
+  mode: in-cluster
+  storage:
+    provider: existing-csi
+    workspaceStorageClass: customer-rwx
+    postgresStorageClass: customer-rwo
+    prometheusStorageClass: customer-rwo
+```
+
+With `existing-csi`, omitted class names use the cluster default. The
+workspace class must dynamically provision a `ReadWriteMany` filesystem.
+PostgreSQL and Prometheus can use a `ReadWriteOnce` class. PostgreSQL defaults
+to 18.7. Set deployment overrides such as version, instances or storage size
+under `postgres.k8sManagedConfig`.

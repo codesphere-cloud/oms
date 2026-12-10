@@ -121,6 +121,29 @@ var _ = Describe("prepareInstallConfig", func() {
 		Entry("object overlay adds a hash to a legacy version", "1.111.0", "{hash: abc123}", "1.111.0", "abc123"),
 		Entry("legacy override replaces the version and clears the prior hash", "{version: 1.111.0, hash: abc123}", "1.112.0", "1.112.0", ""),
 	)
+	It("routes an in-cluster config to local components with a vault-resolved kubeconfig", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		Expect(os.WriteFile(configPath, []byte(`
+deployment:
+  mode: in-cluster
+  storage:
+    provider: existing-csi
+secrets:
+  baseDir: /cluster/secrets
+`), 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		defer cleanup()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(config.InCluster()).To(BeTrue())
+		Expect(opts.LocalComponents).To(BeTrue())
+		Expect(opts.LocalConfigDir).NotTo(BeEmpty())
+		Expect(opts.Vault).To(Equal("/cluster/secrets/prod.vault.yaml"))
+	})
+
 	It("merges multiple config files in order and returns a single parsed config path", func() {
 		tmpDir, err := os.MkdirTemp("", "install-config-merge-*")
 

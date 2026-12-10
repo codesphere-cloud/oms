@@ -170,13 +170,20 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 		errors = append(errors, err.Error())
 	}
 
-	if g.Config.Postgres.Mode == "" {
-		errors = append(errors, "postgres mode is required (install or external)")
-	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" {
-		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", g.Config.Postgres.Mode))
+	if err := g.Config.Deployment.Validate(); err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	switch g.Config.Postgres.Mode {
+	postgresMode := g.Config.Postgres.Mode
+	if g.Config.InCluster() {
+		postgresMode = ""
+	} else if postgresMode == "" {
+		errors = append(errors, "postgres mode is required (install or external)")
+	} else if postgresMode != "install" && postgresMode != "external" {
+		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", postgresMode))
+	}
+
+	switch postgresMode {
 	case "install":
 		if err := validatePostgresServerAddress(g.Config.Postgres); err != nil {
 			errors = append(errors, err.Error())
@@ -199,11 +206,16 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 		}
 	}
 
-	if len(g.Config.Ceph.Hosts) == 0 {
+	if !g.Config.InCluster() && len(g.Config.Ceph.Hosts) == 0 {
 		errors = append(errors, "at least one Ceph host is required")
 	}
 
-	for _, host := range g.Config.Ceph.Hosts {
+	cephHosts := g.Config.Ceph.Hosts
+	if g.Config.InCluster() {
+		cephHosts = nil
+	}
+
+	for _, host := range cephHosts {
 		if !IsValidIP(host.IPAddress) {
 			errors = append(errors, fmt.Sprintf("invalid Ceph host IP: %s", host.IPAddress))
 		}
@@ -275,7 +287,7 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 	errors = append(errors, validateWorkspaceImageBuilds(g.Config)...)
 
 	// OpenFGA's database is a CloudNativePG cluster; without the operator's CRDs ArgoCD cannot sync it.
-	if pg := g.Config.Cluster.PgOperator; pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
+	if pg := g.Config.Cluster.PgOperator; !g.Config.InCluster() && pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
 		errors = append(errors, "cluster.pgOperator.enabled must be true when this data center deploys OpenFGA (codesphere.openFga.deploy unset or true), unless cluster.pgOperator.managedExternally is true")
 	}
 
