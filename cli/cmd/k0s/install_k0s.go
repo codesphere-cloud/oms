@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/prompt"
@@ -40,9 +42,10 @@ type InstallK0sCmd struct {
 	Prompter prompt.Prompter
 }
 
+// InstallK0sOpts holds the flags of the k0s install command.
 type InstallK0sOpts struct {
 	*util.GlobalOptions
-	installer.K0sctlConfigOpts
+	k0sinstaller.K0sctlConfigOpts
 	// K0sctlConfig is an existing k0sctl config to apply instead of generating one.
 	K0sctlConfig  string
 	Single        bool
@@ -64,17 +67,22 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("--install-config or --config is required unless --single is set")
 	}
 
+	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
+		return fmt.Errorf("cannot install k0s: %w", err)
+	}
+
 	ctx := cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	env := c.Env
 	pm := installer.NewPackage(env.GetOmsWorkdir(), c.Opts.Package)
-	k0s := installer.NewK0s(ctx, hw, env, c.FileWriter)
-	k0sctl := installer.NewK0sctl(ctx, hw, env, c.FileWriter)
+	k0s := k0sinstaller.NewK0s(ctx, hw, env, c.FileWriter)
+	k0sctl := k0sinstaller.NewK0sctl(ctx, hw, env, c.FileWriter)
 	c.Prompter = prompt.NewPrompter(ctx, true)
 
 	return c.InstallK0s(ctx, pm, k0s, k0sctl)
 }
 
+// AddInstallCmd adds the k0s install command to the given install command.
 func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s := InstallK0sCmd{
 		cmd: &cobra.Command{
@@ -91,12 +99,16 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 
 			An existing generated k0sctl config is only overwritten after confirmation or with --yes.
 
-			Alternatively, apply a k0sctl config created with 'oms init k0s-config' with --config.`),
+			Alternatively, apply a k0sctl config created with 'oms init k0s-config' with --config.
+
+			k0s and k0sctl are taken from the OMS cache when they are there, see 'oms download k0s'.
+			The OMS cache is OMS_CACHE_DIR, or the oms directory in the user cache directory
+			(~/.cache/oms on Linux) when it is unset.`),
 			Example: util.FormatExamples("install k0s", []packageio.Example{
 				{Cmd: "--install-config <path>", Desc: "Path to Codesphere install-config file to generate k0s config from"},
 				{Cmd: "--install-config <path> --yes", Desc: "Overwrite a previously generated k0sctl config without asking"},
 				{Cmd: "--config <path>", Desc: "Path to an existing k0sctl config to apply"},
-				{Cmd: "--version <version>", Desc: "Version of k0s to install (e.g., v1.36.5+k0s.0)"},
+				{Cmd: "--version <version>", Desc: "Version of k0s to install (e.g., v1.36.7+k0s.0)"},
 				{Cmd: "--k0sctl-version <version>", Desc: "Version of k0sctl to use (e.g., v0.17.4)"},
 				{Cmd: "--package <file>", Desc: "Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from"},
 				{Cmd: "--ssh-key-path <path>", Desc: "SSH private key path for remote installation"},
@@ -109,8 +121,8 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 		Env:        env.NewEnv(),
 		FileWriter: intutil.NewFilesystemWriter(),
 	}
-	k0s.cmd.Flags().StringVarP(&k0s.Opts.Version, "version", "v", installer.DefaultK0sVersion, "Version of k0s to install")
-	k0s.cmd.Flags().StringVar(&k0s.Opts.K0sctlVersion, "k0sctl-version", installer.DefaultK0sctlVersion, "Version of k0sctl to use")
+	k0s.cmd.Flags().StringVarP(&k0s.Opts.Version, "version", "v", k0sinstaller.DefaultK0sVersion, "Version of k0s to install")
+	k0s.cmd.Flags().StringVar(&k0s.Opts.K0sctlVersion, "k0sctl-version", k0sinstaller.DefaultK0sctlVersion, "Version of k0sctl to use")
 	k0s.cmd.Flags().StringVarP(&k0s.Opts.Package, "package", "p", "", "Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.InstallConfig, "install-config", "", "Path to Codesphere install-config file to generate the k0sctl config from")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.K0sctlConfig, "config", "", "Path to an existing k0sctl config to apply, e.g. created with 'oms init k0s-config'")
@@ -141,7 +153,7 @@ const vaultSecretNameKubeconfig = "kubeConfig"
 
 // InstallK0s installs k0s with the given k0sctl config, or with one generated from the
 // command options.
-func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageManager, k0s installer.K0sManager, k0sctl installer.K0sctlManager) error {
+func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.Manager, k0sctl k0sinstaller.K0sctlManager) error {
 	if err := c.FileWriter.MkdirAll(c.Env.GetOmsWorkdir(), 0755); err != nil {
 		return fmt.Errorf("failed to create oms workdir: %w", err)
 	}
@@ -175,7 +187,7 @@ func (c *InstallK0sCmd) InstallK0s(ctx context.Context, pm installer.PackageMana
 
 // getK0sctlConfigPath returns the k0sctl config given with --config, or generates one
 // into the OMS workdir.
-func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s installer.K0sManager) (string, error) {
+func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s k0sinstaller.Manager) (string, error) {
 	if c.Opts.K0sctlConfig != "" {
 		if !c.FileWriter.Exists(c.Opts.K0sctlConfig) {
 			return "", fmt.Errorf("k0sctl config '%s' does not exist", c.Opts.K0sctlConfig)
@@ -184,7 +196,7 @@ func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s ins
 		return c.Opts.K0sctlConfig, nil
 	}
 
-	generator := installer.K0sctlConfigGenerator{
+	generator := k0sinstaller.K0sctlConfigGenerator{
 		Opts:       c.Opts.K0sctlConfigOpts,
 		Verbose:    c.Opts.Verbose,
 		Env:        c.Env,
@@ -201,10 +213,10 @@ func (c *InstallK0sCmd) getK0sctlConfigPath(pm installer.PackageManager, k0s ins
 	return path, nil
 }
 
-func (c *InstallK0sCmd) downloadK0sctl(k0sctl installer.K0sctlManager) (string, error) {
+func (c *InstallK0sCmd) downloadK0sctl(k0sctl k0sinstaller.K0sctlManager) (string, error) {
 	log.Println("Downloading k0sctl...")
 
-	k0sctlPath, err := k0sctl.Download(c.Opts.K0sctlVersion, installer.DownloadOptions{Force: c.Opts.Force})
+	k0sctlPath, err := k0sctl.Download(c.Opts.K0sctlVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
 	if err != nil {
 		return "", fmt.Errorf("failed to download k0sctl: %w", err)
 	}
@@ -212,7 +224,7 @@ func (c *InstallK0sCmd) downloadK0sctl(k0sctl installer.K0sctlManager) (string, 
 	return k0sctlPath, nil
 }
 
-func (c *InstallK0sCmd) deployK0sCluster(k0sctl installer.K0sctlManager, k0sctlPath string, k0sctlConfigPath string) error {
+func (c *InstallK0sCmd) deployK0sCluster(k0sctl k0sinstaller.K0sctlManager, k0sctlPath string, k0sctlConfigPath string) error {
 	log.Println("Applying k0sctl configuration to deploy k0s cluster...")
 
 	if err := k0sctl.Apply(k0sctlConfigPath, k0sctlPath, c.Opts.Force); err != nil {
@@ -225,7 +237,7 @@ func (c *InstallK0sCmd) deployK0sCluster(k0sctl installer.K0sctlManager, k0sctlP
 	return nil
 }
 
-func (c *InstallK0sCmd) saveKubeconfigToVault(k0sctl installer.K0sctlManager, k0sctlConfigPath, k0sctlPath string) error {
+func (c *InstallK0sCmd) saveKubeconfigToVault(k0sctl k0sinstaller.K0sctlManager, k0sctlConfigPath, k0sctlPath string) error {
 	log.Println("Retrieving kubeconfig from k0sctl for vault...")
 
 	kubeconfigContent, err := k0sctl.GetKubeconfig(k0sctlConfigPath, k0sctlPath)
@@ -258,7 +270,7 @@ func (c *InstallK0sCmd) saveKubeconfigToVault(k0sctl installer.K0sctlManager, k0
 	})
 
 	if err := store.Save(vaultData); err != nil {
-		return err
+		return fmt.Errorf("failed to save vault %s: %w", c.Opts.Vault, err)
 	}
 
 	log.Printf("Saved kubeconfig to %s", c.Opts.Vault)
@@ -302,7 +314,7 @@ func (c *InstallK0sCmd) K0sControllerUnitInstalled(unitPath string) (bool, error
 	return false, nil
 }
 
-func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageManager, k0s installer.K0sManager) error {
+func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageManager, k0s k0sinstaller.Manager) error {
 	if c.Opts.SSHKeyPath != "" || c.Opts.Vault != "" {
 		return fmt.Errorf("--ssh-key-path and --vault are not supported with --single")
 	}
@@ -311,7 +323,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 		return fmt.Errorf("--single requires root privileges")
 	}
 
-	version, err := installer.ResolveK0sVersion(k0s, c.Opts.Version)
+	version, err := k0sinstaller.ResolveK0sVersion(k0s, c.Opts.Version)
 	if err != nil {
 		return fmt.Errorf("failed to resolve k0s version: %w", err)
 	}
@@ -361,7 +373,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 	statusCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
-	readiness := installer.NewK0sReadinessClient(installedPath)
+	readiness := k0sinstaller.NewReadinessClient(installedPath)
 	if err := waitForK0sReady(statusCtx, 2*time.Second, readiness); err != nil {
 		return fmt.Errorf("failed to wait for k0s installation: %w", err)
 	}
@@ -395,7 +407,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 	return nil
 }
 
-func waitForK0sNode(ctx context.Context, interval time.Duration, readiness installer.K0sReadinessClient) (string, error) {
+func waitForK0sNode(ctx context.Context, interval time.Duration, readiness k0sinstaller.ReadinessClient) (string, error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -423,7 +435,7 @@ func waitForK0sNode(ctx context.Context, interval time.Duration, readiness insta
 	}
 }
 
-func waitForK0sReady(ctx context.Context, interval time.Duration, readiness installer.K0sReadinessClient) error {
+func waitForK0sReady(ctx context.Context, interval time.Duration, readiness k0sinstaller.ReadinessClient) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -461,7 +473,7 @@ func waitForK0sReady(ctx context.Context, interval time.Duration, readiness inst
 	}
 }
 
-func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s installer.K0sManager, k0sVersion string) (string, error) {
+func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s k0sinstaller.Manager, k0sVersion string) (string, error) {
 	if c.Opts.NoDownload {
 		return "", nil
 	}
@@ -474,7 +486,7 @@ func (c *InstallK0sCmd) getK0sBinaryPath(pm installer.PackageManager, k0s instal
 		return pm.GetDependencyPath("kubernetes/files/k0s"), nil
 	}
 
-	k0sBinaryPath, err := k0s.Download(k0sVersion, installer.DownloadOptions{Force: c.Opts.Force})
+	k0sBinaryPath, err := k0s.Download(k0sVersion, k0sinstaller.DownloadOptions{Force: c.Opts.Force})
 	if err != nil {
 		return "", fmt.Errorf("failed to download k0s: %w", err)
 	}

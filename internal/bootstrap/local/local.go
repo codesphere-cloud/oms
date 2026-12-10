@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -785,7 +786,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 	configureVirtualMachineApps(b.Env.InstallConfig)
 	disablePcAppsRookCeph(b.Env.InstallConfig)
 
-	if err := b.icg.GenerateSecrets(); err != nil {
+	if err := b.icg.GenerateSecrets(secrets.DefaultSSHKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
 	}
 

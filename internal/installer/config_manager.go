@@ -12,6 +12,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/configtemplating"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -42,7 +43,7 @@ type InstallConfigManager interface {
 	CollectInteractively(ctx context.Context) error
 
 	// Output
-	GenerateSecrets() error
+	GenerateSecrets(sshKeyType secrets.SSHKeyType) error
 	WriteInstallConfig(configPath string, withComments bool) error
 	WriteVault(vaultPath string, withComments bool) error
 	WriteUnencryptedVault(vaultPath string, withComments bool) error

@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/codesphere-cloud/oms/internal/env"
-	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
@@ -19,24 +19,24 @@ import (
 var _ = Describe("K0sctl", func() {
 	var (
 		mockEnv        *env.MockEnv
-		mockHTTP       *portal.MockHttp
+		mockHTTP       *portal.MockHTTP
 		mockFileWriter *util.MockFileIO
 		cacheDir       string
 		cachedPath     string
-		k0sctl         *installer.K0sctl
+		k0sctl         *k0s.K0sctl
 	)
 
 	BeforeEach(func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
-		mockHTTP = portal.NewMockHttp(GinkgoT())
+		mockHTTP = portal.NewMockHTTP(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 		cacheDir = GinkgoT().TempDir()
-		cachedPath = filepath.Join(cacheDir, "k0sctl")
+		cachedPath = filepath.Join(cacheDir, "k0sctl-v0.32.1")
 
 		mockEnv.EXPECT().GetOmsCacheDir().Return(cacheDir, nil)
 		mockFileWriter.EXPECT().MkdirAll(cacheDir, os.FileMode(0755)).Return(nil)
 
-		k0sctl = installer.NewK0sctl(context.Background(), mockHTTP, mockEnv, mockFileWriter)
+		k0sctl = k0s.NewK0sctl(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 		k0sctl.Goos = "linux"
 		k0sctl.Goarch = "amd64"
 	})
@@ -61,7 +61,7 @@ var _ = Describe("K0sctl", func() {
 		writeCachedVersion("v0.32.1")
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
-		path, err := k0sctl.Download("v0.32.1", installer.DownloadOptions{})
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(path).To(Equal(cachedPath))
@@ -72,7 +72,7 @@ var _ = Describe("K0sctl", func() {
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 		expectDownload("v0.32.1")
 
-		path, err := k0sctl.Download("v0.32.1", installer.DownloadOptions{})
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(path).To(Equal(cachedPath))
@@ -84,7 +84,32 @@ var _ = Describe("K0sctl", func() {
 			Return([]byte(`{"tag_name":"v0.32.1"}`), nil)
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
-		path, err := k0sctl.Download("", installer.DownloadOptions{})
+		path, err := k0sctl.Download("", k0s.DownloadOptions{})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(path).To(Equal(cachedPath))
+	})
+
+	It("downloads the Linux amd64 binary on other platforms", func() {
+		k0sctl.Goos = "darwin"
+		k0sctl.Goarch = "arm64"
+
+		mockFileWriter.EXPECT().Exists(cachedPath).Return(false)
+		expectDownload("v0.32.1")
+
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(path).To(Equal(cachedPath))
+	})
+
+	It("reuses a cached binary by its file name on platforms that cannot run it", func() {
+		k0sctl.Goos = "windows"
+		k0sctl.Goarch = "amd64"
+
+		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
+
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(path).To(Equal(cachedPath))

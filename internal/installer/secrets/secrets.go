@@ -24,8 +24,9 @@ import (
 
 // EnsureSecrets generates all secrets required by the Helm chart that are not derived from
 // the installer configuration. Each sub-function is idempotent; the whole call is safe to
-// repeat on an already-populated vault.
-func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig) error {
+// repeat on an already-populated vault. sshKeyType only applies to SSH keys the vault does not
+// have yet.
+func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyType SSHKeyType) error {
 	if err := EnsureAuthKeys(vault); err != nil {
 		return fmt.Errorf("ensure auth keys: %w", err)
 	}
@@ -34,11 +35,11 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig) error {
 		return fmt.Errorf("ensure ingress CA: %w", err)
 	}
 
-	if err := EnsureCephSSHKeys(vault, &config.Ceph); err != nil {
+	if err := EnsureCephSSHKeys(vault, &config.Ceph, sshKeyType); err != nil {
 		return fmt.Errorf("ensure ceph SSH keys: %w", err)
 	}
 
-	if err := EnsureSshWorkspaceProxyHostKey(vault); err != nil {
+	if err := EnsureSSHWorkspaceProxyHostKey(vault, sshKeyType); err != nil {
 		return fmt.Errorf("ensure ssh workspace proxy host key: %w", err)
 	}
 
@@ -411,18 +412,19 @@ func EnsureIngressCA(vault *files.InstallVault, cluster *files.ClusterConfig) er
 
 // EnsureCephSSHKeys generates the Ceph SSH key pair if not already present in vault.
 // The private key is written to vault; the public key is set on ceph.CephAdmSSHKey.PublicKey.
-func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig) error {
+func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig, keyType SSHKeyType) error {
 	if vault.GetSecret(files.SecretCephSshPrivateKey) != nil {
 		return nil
 	}
 
-	privKey, pubKey, err := GenerateSSHKeyPair()
+	privKey, pubKey, err := GenerateSSHKeyPair(keyType)
 	if err != nil {
 		return fmt.Errorf("generate ceph SSH keys: %w", err)
 	}
 
 	vault.SetSecret(files.SecretEntry{
 		Name: files.SecretCephSshPrivateKey,
+		// The file name predates the key type switch; consumers read the secret by name.
 		File: &files.SecretFile{Name: "id_rsa", Content: privKey},
 	})
 
@@ -431,15 +433,15 @@ func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig) error 
 	return nil
 }
 
-// EnsureSshWorkspaceProxyHostKey generates the SSH host key for the SSH workspace proxy if not
+// EnsureSSHWorkspaceProxyHostKey generates the SSH host key for the SSH workspace proxy if not
 // already present in vault. Only the private key is stored (as key.pem); the matching public key
 // is derived by the proxy at runtime.
-func EnsureSshWorkspaceProxyHostKey(vault *files.InstallVault) error {
+func EnsureSSHWorkspaceProxyHostKey(vault *files.InstallVault, keyType SSHKeyType) error {
 	if vault.GetSecret(files.SecretSshWorkspaceProxyHostKey) != nil {
 		return nil
 	}
 
-	privKey, _, err := GenerateSSHKeyPair()
+	privKey, _, err := GenerateSSHKeyPair(keyType)
 	if err != nil {
 		return fmt.Errorf("generate ssh workspace proxy host key: %w", err)
 	}

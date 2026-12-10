@@ -160,7 +160,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 	It("generates the key in a data center that deploys OpenFGA", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{})).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey)).NotTo(BeNil())
 	})
@@ -168,7 +168,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 	It("does not generate the key in a data center that uses another data center's OpenFGA", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey)).To(BeNil())
 	})
@@ -180,7 +180,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 			Fields: &files.SecretFields{Password: "copied-from-data-center-1"},
 		})
 
-		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey).Fields.Password).To(Equal("copied-from-data-center-1"))
 	})
@@ -381,43 +381,72 @@ var _ = Describe("EnsureCephSSHKeys", func() {
 		vault := newVault()
 		ceph := &files.CephConfig{}
 
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		privKey := vault.GetSecret("cephSshPrivateKey")
 		Expect(privKey).NotTo(BeNil())
-		Expect(privKey.File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
-		Expect(ceph.CephAdmSSHKey.PublicKey).To(ContainSubstring("ssh-rsa"))
+		Expect(privKey.File.Content).To(ContainSubstring("BEGIN OPENSSH PRIVATE KEY"))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ecdsa-sha2-nistp384 "))
+	})
+
+	It("generates RSA keys when requested", func() {
+		vault := newVault()
+		ceph := &files.CephConfig{}
+
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ssh-rsa "))
+	})
+
+	It("keeps an existing RSA key when ECDSA is requested", func() {
+		vault := newVault()
+		ceph := &files.CephConfig{}
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		origKey := vault.GetSecret("cephSshPrivateKey").File.Content
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeECDSA)).To(Succeed())
+		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(Equal(origKey))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ssh-rsa "))
 	})
 
 	It("is idempotent", func() {
 		vault := newVault()
 		ceph := &files.CephConfig{}
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		origKey := vault.GetSecret("cephSshPrivateKey").File.Content
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(Equal(origKey))
 	})
 })
 
-var _ = Describe("EnsureSshWorkspaceProxyHostKey", func() {
+var _ = Describe("EnsureSSHWorkspaceProxyHostKey", func() {
 	It("writes the host private key to vault", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		hostKey := vault.GetSecret("sshWorkspaceProxyHostKey")
 		Expect(hostKey).NotTo(BeNil())
 		Expect(hostKey.File.Name).To(Equal("key.pem"))
-		Expect(hostKey.File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(hostKey.File.Content).To(ContainSubstring("BEGIN OPENSSH PRIVATE KEY"))
+	})
+
+	It("generates an RSA host key when requested", func() {
+		vault := newVault()
+
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		Expect(vault.GetSecret("sshWorkspaceProxyHostKey").File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
 	})
 
 	It("is idempotent", func() {
 		vault := newVault()
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		origKey := vault.GetSecret("sshWorkspaceProxyHostKey").File.Content
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 		Expect(vault.GetSecret("sshWorkspaceProxyHostKey").File.Content).To(Equal(origKey))
 	})
 })
