@@ -34,10 +34,24 @@ const (
 	RookPostgresClass  = "codesphere-rbd"
 )
 
-// RookOperatorChart is the pinned operator shared by both bootstrap modes.
-func RookOperatorChart(values map[string]any) ChartConfig {
-	return ChartConfig{ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: rookStorageChartRepo,
-		Namespace: rookStorageNamespace, Version: rookStorageChartVersion, Values: values}
+// InstallRookOperator reconciles the upstream operator for both bootstrap modes.
+func InstallRookOperator(ctx context.Context, helm HelmClient, kubeletDir string, values map[string]any) error {
+	if kubeletDir != "" {
+		overrides := map[string]any{"csi": map[string]any{"kubeletDirPath": kubeletDir}}
+		values = util.DeepMergeMaps(util.DeepMergeMaps(nil, values), overrides)
+	}
+
+	return installRookChart(ctx, helm, ChartConfig{ChartName: "rook-ceph", Values: values})
+}
+
+func installRookChart(ctx context.Context, helm HelmClient, chart ChartConfig) error {
+	chart.ReleaseName = chart.ChartName
+	chart.RepoURL = rookStorageChartRepo
+	chart.Namespace = rookStorageNamespace
+	chart.Version = rookStorageChartVersion
+	chart.Timeout = 30 * time.Minute
+
+	return InstallPrerequisiteChart(ctx, helm, chart, "", "")
 }
 
 // InstallRookStorage installs the operator and a cluster with dedicated OSD devices and no RGW.
@@ -57,23 +71,14 @@ func InstallRookStorage(ctx context.Context, helm HelmClient, storage RookStorag
 		return fmt.Errorf("Rook-Ceph requires distinct CephFS and RBD StorageClass names")
 	}
 
-	operatorValues := map[string]any{}
-	if storage.KubeletDir != "" {
-		operatorValues["csi"] = map[string]any{"kubeletDirPath": storage.KubeletDir}
+	if err := InstallRookOperator(ctx, helm, storage.KubeletDir, nil); err != nil {
+		return err
 	}
 
-	for _, chart := range []ChartConfig{
-		RookOperatorChart(operatorValues),
-		{ReleaseName: "rook-ceph-cluster", ChartName: "rook-ceph-cluster", RepoURL: rookStorageChartRepo,
-			Namespace: rookStorageNamespace, Version: rookStorageChartVersion, ValuesFromDefaults: rookStorageValues(storage)},
-	} {
-		chart.Timeout = 30 * time.Minute
-		if err := InstallPrerequisiteChart(ctx, helm, chart, "", ""); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return installRookChart(ctx, helm, ChartConfig{
+		ChartName:          "rook-ceph-cluster",
+		ValuesFromDefaults: rookStorageValues(storage),
+	})
 }
 
 // Keep Rook's pinned pool definitions, replication, reclaim policy, and CSI

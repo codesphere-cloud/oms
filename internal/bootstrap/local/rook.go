@@ -50,7 +50,7 @@ type csiResourceEntry struct {
 // but preserves the default memory limits for each container.
 //
 // Config is based on https://github.com/rook/rook/blob/master/deploy/charts/rook-ceph/values.yaml#L233
-func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error) {
+func buildRookHelmValues() (map[string]interface{}, error) {
 	limitOnly := func(memory string) map[string]interface{} {
 		return map[string]interface{}{
 			"limits":   map[string]string{"memory": memory},
@@ -61,7 +61,7 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 	marshalCSIResources := func(entries []csiResourceEntry) (string, error) {
 		b, err := json.Marshal(entries)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("marshal CSI resource entries: %w", err)
 		}
 
 		return string(b), nil
@@ -109,11 +109,6 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 		return nil, fmt.Errorf("failed to marshal csiCephFSPluginResource: %w", err)
 	}
 
-	kubeletDir := "/var/lib/kubelet"
-	if b.Env.K0s {
-		kubeletDir = "/var/lib/k0s/kubelet"
-	}
-
 	values := map[string]interface{}{
 		"priorityClassName": "system-cluster-critical",
 		"resources": map[string]interface{}{
@@ -123,7 +118,6 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 			},
 		},
 		"csi": map[string]interface{}{
-			"kubeletDirPath":               kubeletDir,
 			"csiRBDProvisionerResource":    rbdProvisioner,
 			"csiRBDPluginResource":         rbdPlugin,
 			"csiCephFSProvisionerResource": cephfsProvisioner,
@@ -134,19 +128,26 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 	return values, nil
 }
 
+// InstallRookHelmChart installs the Rook operator with local resource settings.
 func (b *LocalBootstrapper) InstallRookHelmChart() error {
-	helmValues, err := b.buildRookHelmValues()
+	helmValues, err := buildRookHelmValues()
 	if err != nil {
 		return fmt.Errorf("failed to build Helm values: %w", err)
 	}
 
-	if err := installer.InstallPrerequisiteChart(b.ctx, b.helmClient, installer.RookOperatorChart(helmValues), "", ""); err != nil {
+	kubeletDir := "/var/lib/kubelet"
+	if b.Env.K0s {
+		kubeletDir = "/var/lib/k0s/kubelet"
+	}
+
+	if err := installer.InstallRookOperator(b.ctx, b.helmClient, kubeletDir, helmValues); err != nil {
 		return fmt.Errorf("install local Rook operator: %w", err)
 	}
 
 	return nil
 }
 
+// DeployTestCephCluster reconciles the single-OSD Ceph cluster and waits for it.
 func (b *LocalBootstrapper) DeployTestCephCluster() error {
 	// Ceph test cluster config from https://github.com/rook/rook/blob/0e05c6afff25a4e03649dd2092a5a10c3349fd9c/deploy/examples/cluster-test.yaml
 	cephCluster := &rookcephv1.CephCluster{
@@ -243,6 +244,7 @@ func (b *LocalBootstrapper) cephDeviceSelection() rookcephv1.Selection {
 	return selection
 }
 
+// WaitForTestCephClusterReady waits for the local Ceph cluster to report readiness.
 func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 	ctx, cancel := context.WithTimeout(b.ctx, rookReadyTimeout)
 	defer cancel()
@@ -270,7 +272,7 @@ func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 
 	err := retry.OnError(backoff, isRetryableWaitError, func() error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("wait for Ceph cluster: %w", err)
 		}
 
 		cluster := &rookcephv1.CephCluster{}
@@ -317,6 +319,7 @@ func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 	return fmt.Errorf("failed to fetch Ceph cluster %q: %w", rookClusterName, err)
 }
 
+// DeployCephBlockPoolAndStorageClass reconciles the local RBD pool and its StorageClass.
 func (b *LocalBootstrapper) DeployCephBlockPoolAndStorageClass() error {
 	// Create CephBlockPool
 	blockPool := &rookcephv1.CephBlockPool{

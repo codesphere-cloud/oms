@@ -13,6 +13,30 @@ import (
 )
 
 var _ = Describe("Rook storage", func() {
+	It("configures the CSI kubelet path alongside caller-provided operator tuning", func(ctx SpecContext) {
+		helm := installer.NewMockHelmClient(GinkgoT())
+		values := map[string]any{
+			"priorityClassName": "system-cluster-critical",
+			"csi":               map[string]any{"csiRBDPluginResource": "local-tuning"},
+		}
+
+		helm.EXPECT().FindRelease("rook-ceph", "rook-ceph").Return(nil, nil).Once()
+		helm.EXPECT().InstallChart(ctx, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
+			return cfg.ReleaseName == "rook-ceph" && cfg.CreateNamespace
+		}), installer.InstallChartOptions{}).Run(func(_ context.Context, cfg installer.ChartConfig, _ installer.InstallChartOptions) {
+			Expect(cfg.Values).To(Equal(map[string]any{
+				"priorityClassName": "system-cluster-critical",
+				"csi": map[string]any{
+					"csiRBDPluginResource": "local-tuning",
+					"kubeletDirPath":       "/var/lib/k0s/kubelet",
+				},
+			}))
+		}).Return(nil).Once()
+
+		Expect(installer.InstallRookOperator(ctx, helm, "/var/lib/k0s/kubelet", values)).To(Succeed())
+		Expect(values["csi"]).To(Equal(map[string]any{"csiRBDPluginResource": "local-tuning"}))
+	})
+
 	It("uses the pinned chart's pool settings and keeps the configured classes non-default", func(ctx SpecContext) {
 		helm := installer.NewMockHelmClient(GinkgoT())
 		options := installer.InstallChartOptions{}
@@ -20,7 +44,7 @@ var _ = Describe("Rook storage", func() {
 		helm.EXPECT().FindRelease("rook-ceph", "rook-ceph").Return(nil, nil).Once()
 		helm.EXPECT().FindRelease("rook-ceph", "rook-ceph-cluster").Return(nil, nil).Once()
 		helm.EXPECT().InstallChart(ctx, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
-			return cfg.ReleaseName == "rook-ceph" && cfg.CreateNamespace
+			return cfg.ReleaseName == "rook-ceph" && cfg.CreateNamespace && len(cfg.Values) == 0
 		}), options).Return(nil).Once()
 		helm.EXPECT().InstallChart(ctx, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ReleaseName == "rook-ceph-cluster" && cfg.ValuesFromDefaults != nil
