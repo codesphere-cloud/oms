@@ -123,3 +123,47 @@ jobs:
       name: oms-ag-${{ github.head_ref }}
       oms-version: source
       airgapped: true
+
+  bootstrap-gcp-rhel:
+    name: bootstrap-gcp-rhel
+    # Like bootstrap-gcp-airgapped, for pull requests labeled bootstrap-gcp-rhel: a regular
+    # bootstrap with all VMs on RHEL 9. Manual runs choose RHEL through the inputs of the
+    # bootstrap-gcp job.
+    if: >-
+      github.event_name == 'pull_request' && github.actor != 'CodesphereBot' && (
+        (github.event.action == 'labeled' && github.event.label.name == 'bootstrap-gcp-rhel') ||
+        ((github.event.action == 'synchronize' || github.event.action == 'reopened') &&
+          contains(github.event.pull_request.labels.*.name, 'bootstrap-gcp-rhel'))
+      )
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+    # The oms-rh- prefix gives it its own concurrency group and GCP project.
+    with:
+      name: oms-rh-${{ github.head_ref }}
+      oms-version: source
+      os: rhel-9
+
+  bootstrap-gcp-airgapped-rhel:
+    name: bootstrap-gcp-airgapped-rhel
+    # Like bootstrap-gcp-airgapped, for pull requests labeled bootstrap-gcp-airgapped-rhel: an
+    # airgapped bootstrap with all VMs on RHEL 9, like the nightly one but with OMS from the branch.
+    if: >-
+      github.event_name == 'pull_request' && github.actor != 'CodesphereBot' && (
+        (github.event.action == 'labeled' && github.event.label.name == 'bootstrap-gcp-airgapped-rhel') ||
+        ((github.event.action == 'synchronize' || github.event.action == 'reopened') &&
+          contains(github.event.pull_request.labels.*.name, 'bootstrap-gcp-airgapped-rhel'))
+      )
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+    # The oms-agrh- prefix gives it its own concurrency group and GCP project.
+    with:
+      name: oms-agrh-${{ github.head_ref }}
+      oms-version: source
+      airgapped: true
+      os: rhel-9
