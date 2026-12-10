@@ -17,6 +17,9 @@ const DefaultRegistryURL = "ghcr.io"
 // CodesphereRegistryURL is the Codesphere registry that Codesphere images are migrating to from GHCR.
 const CodesphereRegistryURL = "registry.codesphere.com"
 
+// codesphereRepository is the repository path below which Codesphere images and charts live.
+const codesphereRepository = "codesphere-cloud/"
+
 // NormalizeRegistry resolves the default and validates a scheme-free registry base.
 // Registry bases may include a port and repository path.
 func NormalizeRegistry(base string) (string, error) {
@@ -38,7 +41,7 @@ func NormalizeRegistry(base string) (string, error) {
 	}
 
 	normalized := strings.TrimRight(strings.TrimPrefix(registry.JoinPath().String(), "//"), "/")
-	if _, err := name.ParseReference(normalized+"/codesphere-cloud/registry-probe:admission", name.StrictValidation); err != nil {
+	if _, err := name.ParseReference(normalized+"/"+codesphereRepository+"registry-probe:admission", name.StrictValidation); err != nil {
 		return "", fmt.Errorf("invalid image registry %q: %w", normalized, err)
 	}
 

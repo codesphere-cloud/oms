@@ -165,7 +165,7 @@ func splitReference(source string) (repository, tag, digest string) {
 func destinationRepository(repository string) string {
 	for _, prefix := range codesphereImagePrefixes {
 		if path, found := strings.CutPrefix(repository, prefix); found {
-			return "codesphere-cloud/" + path
+			return codesphereRepository + path
 		}
 	}
 
@@ -189,7 +189,7 @@ func PackageImageDestination(source, dest string) (string, error) {
 // ChartsRepositoryPath is the repository path the Codesphere Helm charts keep below a mirror they
 // are copied into by PackageChartDestination, and so where ArgoCD and pc-applications pull them
 // from on a mirrored registry.
-const ChartsRepositoryPath = "/codesphere-cloud/charts"
+const ChartsRepositoryPath = "/" + codesphereRepository + "charts"
 
 // PackageChartDestination maps an OCI Helm chart below a destination registry or repository
 // prefix. An installation does not rewrite its chart references and addresses them by their

@@ -32,8 +32,8 @@ const (
 	registryPolicyName         = "codesphere-image-registry"
 	registryPolicyKind         = "MutatingAdmissionPolicy"
 	registryPolicyBindingKind  = "MutatingAdmissionPolicyBinding"
-	codesphereImagePrefix      = DefaultRegistryURL + "/codesphere-cloud/"
-	codesphereRegistryPrefix   = CodesphereRegistryURL + "/codesphere-cloud/"
+	codesphereImagePrefix      = DefaultRegistryURL + "/" + codesphereRepository
+	codesphereRegistryPrefix   = CodesphereRegistryURL + "/" + codesphereRepository
 	registryPolicyReadyTimeout = 30 * time.Second
 	registryPolicyPollInterval = time.Second
 )
@@ -104,7 +104,7 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 			ReinvocationPolicy: admissionv1.IfNeededReinvocationPolicy,
 			Variables: []admissionv1.Variable{
 				{Name: "oldRegistries", Expression: celStringList(codesphereImagePrefixes)},
-				{Name: "newRegistry", Expression: strconv.Quote(registry + "/codesphere-cloud/")},
+				{Name: "newRegistry", Expression: strconv.Quote(registry + "/" + codesphereRepository)},
 			},
 			Mutations: []admissionv1.Mutation{{
 				PatchType: admissionv1.PatchTypeJSONPatch,
@@ -208,9 +208,9 @@ func waitForRegistryPolicy(ctx context.Context, client RegistryPolicyClient, reg
 		lastProbeErr = nil
 
 		return slices.ContainsFunc(pod.Spec.Containers, func(c corev1.Container) bool {
-			return c.Name == "probe" && c.Image == registry+"/codesphere-cloud/registry-probe:admission"
+			return c.Name == "probe" && c.Image == registry+"/"+codesphereRepository+"registry-probe:admission"
 		}) && slices.ContainsFunc(pod.Spec.InitContainers, func(c corev1.Container) bool {
-			return c.Name == "probe-init" && c.Image == registry+"/codesphere-cloud/registry-probe:init"
+			return c.Name == "probe-init" && c.Image == registry+"/"+codesphereRepository+"registry-probe:init"
 		}), nil
 	})
 	if err != nil {
