@@ -25,6 +25,7 @@ type DownloadK0sCmd struct {
 	FileWriter intutil.FileIO
 }
 
+// DownloadK0sOpts holds the flags of the k0s download command.
 type DownloadK0sOpts struct {
 	*util.GlobalOptions
 	Version       string
@@ -34,7 +35,8 @@ type DownloadK0sOpts struct {
 	Path          string
 }
 
-func (c *DownloadK0sCmd) RunE(_ *cobra.Command, args []string) error {
+// RunE downloads k0s and k0sctl with the real k0s and k0sctl implementations.
+func (c *DownloadK0sCmd) RunE(_ *cobra.Command, _ []string) error {
 	ctx := c.cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	env := c.Env
@@ -44,6 +46,7 @@ func (c *DownloadK0sCmd) RunE(_ *cobra.Command, args []string) error {
 	return c.DownloadK0s(k0s, k0sctl)
 }
 
+// AddDownloadCmd adds the k0s download command to the given download command.
 func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 	k0s := DownloadK0sCmd{
 		cmd: &cobra.Command{
@@ -51,7 +54,10 @@ func AddDownloadCmd(download *cobra.Command, opts *util.GlobalOptions) {
 			Short: "Download k0s Kubernetes distribution",
 			Long: packageio.Long(`Download the k0s and k0sctl binaries to the OMS cache.
 			Defaults to the versions 'oms install k0s' expects, so a later installation finds
-			them in the cache and does not need internet access.`),
+			them in the cache and does not need internet access.
+
+			The binaries are always for Linux amd64, the platform k0s is installed on, so they
+			can also be downloaded on macOS or Windows and copied to the installation host.`),
 			Example: util.FormatExamples("download k0s", []packageio.Example{
 				{Cmd: "", Desc: "Download k0s using the Go-native implementation"},
 				{Cmd: "--version 1.22.0", Desc: "Download a specific version of k0s"},
@@ -85,7 +91,7 @@ func (c *DownloadK0sCmd) DownloadK0s(k0s k0sinstaller.Manager, k0sctl k0sinstall
 
 	version, err := k0sinstaller.ResolveK0sVersion(k0s, c.Opts.Version)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to resolve k0s version: %w", err)
 	}
 
 	opts := k0sinstaller.DownloadOptions{Force: c.Opts.Force, Quiet: !c.Opts.Verbose}

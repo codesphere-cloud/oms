@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -41,6 +42,7 @@ type InstallK0sCmd struct {
 	Prompter prompt.Prompter
 }
 
+// InstallK0sOpts holds the flags of the k0s install command.
 type InstallK0sOpts struct {
 	*util.GlobalOptions
 	k0sinstaller.K0sctlConfigOpts
@@ -65,6 +67,10 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("--install-config or --config is required unless --single is set")
 	}
 
+	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
+		return fmt.Errorf("cannot install k0s: %w", err)
+	}
+
 	ctx := cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	env := c.Env
@@ -76,6 +82,7 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 	return c.InstallK0s(ctx, pm, k0s, k0sctl)
 }
 
+// AddInstallCmd adds the k0s install command to the given install command.
 func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s := InstallK0sCmd{
 		cmd: &cobra.Command{
@@ -259,7 +266,7 @@ func (c *InstallK0sCmd) saveKubeconfigToVault(k0sctl k0sinstaller.K0sctlManager,
 	})
 
 	if err := store.Save(vaultData); err != nil {
-		return err
+		return fmt.Errorf("failed to save vault %s: %w", c.Opts.Vault, err)
 	}
 
 	log.Printf("Saved kubeconfig to %s", c.Opts.Vault)

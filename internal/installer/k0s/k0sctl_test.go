@@ -31,7 +31,7 @@ var _ = Describe("K0sctl", func() {
 		mockHTTP = portal.NewMockHttp(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 		cacheDir = GinkgoT().TempDir()
-		cachedPath = filepath.Join(cacheDir, "k0sctl")
+		cachedPath = filepath.Join(cacheDir, "k0sctl-v0.32.1")
 
 		mockEnv.EXPECT().GetOmsCacheDir().Return(cacheDir, nil)
 		mockFileWriter.EXPECT().MkdirAll(cacheDir, os.FileMode(0755)).Return(nil)
@@ -85,6 +85,31 @@ var _ = Describe("K0sctl", func() {
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
 		path, err := k0sctl.Download("", k0s.DownloadOptions{})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(path).To(Equal(cachedPath))
+	})
+
+	It("downloads the Linux amd64 binary on other platforms", func() {
+		k0sctl.Goos = "darwin"
+		k0sctl.Goarch = "arm64"
+
+		mockFileWriter.EXPECT().Exists(cachedPath).Return(false)
+		expectDownload("v0.32.1")
+
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(path).To(Equal(cachedPath))
+	})
+
+	It("reuses a cached binary by its file name on platforms that cannot run it", func() {
+		k0sctl.Goos = "windows"
+		k0sctl.Goarch = "amd64"
+
+		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
+
+		path, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(path).To(Equal(cachedPath))

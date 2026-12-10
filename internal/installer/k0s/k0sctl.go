@@ -13,6 +13,7 @@ import (
 
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -46,8 +47,10 @@ type K0sctl struct {
 	Env        env.Env
 	HTTP       portal.Http
 	FileWriter util.FileIO
-	Goos       string
-	Goarch     string
+	// Goos and Goarch are the platform oms runs on. The downloaded binary is always for
+	// the installation platform, see installer.InstallGoos and installer.InstallGoarch.
+	Goos   string
+	Goarch string
 	// ctx is the command context. The binaries started by this manager are interrupted with it.
 	ctx context.Context
 }
@@ -88,8 +91,9 @@ func (k *K0sctl) GetLatestVersion() (string, error) {
 	return release.TagName, nil
 }
 
-// Download stores the k0sctl binary of the requested version in the OMS cache dir and
-// returns its path. An empty version resolves to the latest release.
+// Download stores the Linux amd64 k0sctl binary of the requested version in the OMS cache
+// dir and returns its path. It works on every host platform, so the binary can be prepared
+// elsewhere and copied to the installation host. An empty version resolves to the latest release.
 func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) {
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
 	if err != nil {
@@ -109,12 +113,14 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (string, error) 
 		version = "v" + version
 	}
 
-	cachePath := filepath.Join(cacheDir, k0sctlBinaryName)
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, opts) {
+	// The version is part of the name, so a host that cannot run the binary to ask for its
+	// version still finds the right one in the cache.
+	cachePath := filepath.Join(cacheDir, fmt.Sprintf("%s-%s", k0sctlBinaryName, version))
+	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
 		return cachePath, nil
 	}
 
-	assetName := fmt.Sprintf("%s-%s-%s", k0sctlBinaryName, k.Goos, k.Goarch)
+	assetName := fmt.Sprintf("%s-%s-%s", k0sctlBinaryName, installer.InstallGoos, installer.InstallGoarch)
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sctlReleaseURL, version, assetName)
 
 	io.Verbosef(!opts.Quiet, "Downloading k0sctl %s from %s", version, downloadURL)
