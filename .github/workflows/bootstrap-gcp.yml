@@ -44,6 +44,10 @@ on:
         description: Keep the project after the run. It is then deleted when its TTL expires.
         type: boolean
         default: false
+      keep-on-failure:
+        description: Keep the project only when the run fails, so it can be investigated. It is then deleted when its TTL expires, which counts from the start of the run.
+        type: boolean
+        default: false
       require-existing-project:
         description: Fail instead of bootstrapping a fresh project when the project does not exist yet.
         type: boolean
@@ -641,8 +645,17 @@ jobs:
 
       # A failed bootstrap still writes gcp-infra.json, so this also removes partially created projects.
       - name: Delete GCP project
-        if: always() && !inputs.prevent-destroy && steps.bootstrap.outcome != 'skipped'
+        if: >-
+          always() && steps.bootstrap.outcome != 'skipped' &&
+          !inputs.prevent-destroy && !(inputs.keep-on-failure && failure())
         env:
           FOLDER_ID: ${{ secrets.PC_INSTALLER_TEST_GCP_FOLDER }}
           PROJECT_NAME: ${{ steps.project.outputs.project-name }}
         run: oms beta bootstrap-gcp cleanup --force
+
+      - name: Keep GCP project for debugging
+        if: always() && steps.bootstrap.outcome != 'skipped' && inputs.keep-on-failure && failure()
+        env:
+          PROJECT_NAME: ${{ steps.project.outputs.project-name }}
+          PROJECT_TTL: ${{ inputs.ttl }}
+        run: echo "::notice::The run failed, so project $PROJECT_NAME is kept for debugging. It is deleted when its TTL of $PROJECT_TTL from the start of the run expires."
