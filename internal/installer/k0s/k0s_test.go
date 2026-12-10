@@ -59,7 +59,7 @@ var _ = Describe("K0s", func() {
 		})
 
 		It("implements Manager interface", func() {
-			var manager = k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
+			manager := k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 			Expect(manager).ToNot(BeNil())
 		})
 	})
