@@ -144,7 +144,7 @@ var _ = Describe("BootstrapGcpCleanupCmd", func() {
 	Describe("CleanupDeps structure", func() {
 		Context("when created", func() {
 			It("should hold all required dependencies", func() {
-				mockGCPClient := gcp.NewMockGCPClientManager(GinkgoT())
+				mockGCPClient := gcp.NewMockClientManager(GinkgoT())
 				mockFileIO := intutil.NewMockFileIO(GinkgoT())
 				stlog := bootstrap.NewStepLogger(false)
 				confirmReader := bytes.NewBufferString("test-project\n")
@@ -169,13 +169,13 @@ var _ = Describe("BootstrapGcpCleanupCmd", func() {
 	Describe("executeCleanup", func() {
 		var (
 			cleanupCmd    *cmd.BootstrapGcpCleanupCmd
-			mockGCPClient *gcp.MockGCPClientManager
+			mockGCPClient *gcp.MockClientManager
 			mockFileIO    *intutil.MockFileIO
 			deps          *gcp.CleanupDeps
 		)
 
 		BeforeEach(func() {
-			mockGCPClient = gcp.NewMockGCPClientManager(GinkgoT())
+			mockGCPClient = gcp.NewMockClientManager(GinkgoT())
 			mockFileIO = intutil.NewMockFileIO(GinkgoT())
 
 			cleanupCmd = &cmd.BootstrapGcpCleanupCmd{

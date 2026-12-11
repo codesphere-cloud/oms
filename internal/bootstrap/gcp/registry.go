@@ -46,7 +46,7 @@ func ResolveRegistryType(input string, explicit bool, airgapped bool) RegistryTy
 }
 
 // validateGitHubParams checks if the GitHub credentials are fully specified if GitHub registry is selected
-func (b *GCPBootstrapper) validateGitHubParams() error {
+func (b *Bootstrapper) validateGitHubParams() error {
 	if b.Env.GitHubTeamSlug != "" && b.Env.GitHubTeamOrg != "" && b.Env.GitHubPAT == "" {
 		return fmt.Errorf("GitHub PAT is required to extract public keys of GitHub team members")
 	}
@@ -66,7 +66,7 @@ func (b *GCPBootstrapper) validateGitHubParams() error {
 
 // validateRegistryParams checks that the registry type is supported and that the credentials
 // the selected type requires are set.
-func (b *GCPBootstrapper) validateRegistryParams() error {
+func (b *Bootstrapper) validateRegistryParams() error {
 	if b.Env.Airgapped && b.Env.RegistryType != RegistryTypeLocalContainer {
 		return fmt.Errorf("airgapped installations require the %s registry type, got %q", RegistryTypeLocalContainer, b.Env.RegistryType)
 	}
@@ -95,7 +95,7 @@ func (b *GCPBootstrapper) validateRegistryParams() error {
 // artifacts into a local container registry with. An installation mirrors them itself and would
 // fail without them only once the infrastructure is up, so it requires them up front. Without an
 // installation the operator mirrors by hand, and the PAT may be set for GitHub team access alone.
-func (b *GCPBootstrapper) validateLocalRegistryMirrorParams() error {
+func (b *Bootstrapper) validateLocalRegistryMirrorParams() error {
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" {
 		return nil
 	}
@@ -113,7 +113,7 @@ func (b *GCPBootstrapper) validateLocalRegistryMirrorParams() error {
 
 // EnsureArtifactRegistry ensures the project's GCP Artifact Registry repository exists and
 // resolves it as the registry all data centers pull their images from.
-func (b *GCPBootstrapper) EnsureArtifactRegistry() error {
+func (b *Bootstrapper) EnsureArtifactRegistry() error {
 	repoName := "codesphere-registry"
 
 	repo, err := b.GCPClient.GetArtifactRegistry(b.Env.ProjectID, b.Env.Region, repoName)
@@ -135,7 +135,7 @@ func (b *GCPBootstrapper) EnsureArtifactRegistry() error {
 // EnsureLocalContainerRegistry runs a container registry on the jumpbox for installations whose
 // clusters cannot pull from a public registry, such as air-gapped ones, and makes every node that
 // pulls from it trust its certificate.
-func (b *GCPBootstrapper) EnsureLocalContainerRegistry() error {
+func (b *Bootstrapper) EnsureLocalContainerRegistry() error {
 	registryNode, err := b.registryNode()
 	if err != nil {
 		return err
@@ -185,7 +185,7 @@ const jumpboxRegistryCertFile = "/root/registry.crt"
 
 // registryClientNodes returns every node that pulls images from the local registry: the cluster
 // nodes of all data centers and the shared Postgres node, which runs Postgres from a registry image.
-func (b *GCPBootstrapper) registryClientNodes() []*node.Node {
+func (b *Bootstrapper) registryClientNodes() []*node.Node {
 	nodes := b.clusterNodes()
 	if b.Env.PostgreSQLNode != nil {
 		nodes = append(nodes, b.Env.PostgreSQLNode)
@@ -209,7 +209,7 @@ func nodesWithoutRegistryCert(nodes []*node.Node, certPath string) []*node.Node 
 
 // registryNode returns the jumpbox the local container registry runs on. It is shared by all
 // data centers, so a single registry serves every cluster.
-func (b *GCPBootstrapper) registryNode() (*node.Node, error) {
+func (b *Bootstrapper) registryNode() (*node.Node, error) {
 	registryNode := b.Env.Jumpbox
 	if registryNode == nil {
 		return nil, fmt.Errorf("jumpbox not found in bootstrap environment")
@@ -225,7 +225,7 @@ func (b *GCPBootstrapper) registryNode() (*node.Node, error) {
 // ensureRegistryRunning starts the container registry on the registry node and generates its
 // credentials when it is not already serving. Returns the registry server address and whether the
 // registry, and with it its certificate, was created by this call.
-func (b *GCPBootstrapper) ensureRegistryRunning(registryNode *node.Node, hostOSSettings hostOSSettings) (string, bool, error) {
+func (b *Bootstrapper) ensureRegistryRunning(registryNode *node.Node, hostOSSettings hostOSSettings) (string, bool, error) {
 	// The registry serves on the HTTPS port so that its address carries no port number. Helm
 	// charts that split an image reference at its first colon to find the tag would otherwise
 	// mistake the port separator for it and pull from the registry's host name alone.
@@ -299,7 +299,7 @@ func (b *GCPBootstrapper) ensureRegistryRunning(registryNode *node.Node, hostOSS
 
 // configuredRegistryServer returns the registry server the primary data center's config points
 // at, or an empty string if it has none yet.
-func (b *GCPBootstrapper) configuredRegistryServer() string {
+func (b *Bootstrapper) configuredRegistryServer() string {
 	config := b.primaryDC().InstallConfig
 	if config == nil || config.Registry == nil {
 		return ""
@@ -310,7 +310,7 @@ func (b *GCPBootstrapper) configuredRegistryServer() string {
 
 // distributeRegistryCert installs the local registry's self-signed certificate on the given
 // nodes. It is idempotent, so it is safe to re-run for an additional data center.
-func (b *GCPBootstrapper) distributeRegistryCert(registryNode *node.Node, hostOSSettings hostOSSettings, certPath string, nodes []*node.Node) error {
+func (b *Bootstrapper) distributeRegistryCert(registryNode *node.Node, hostOSSettings hostOSSettings, certPath string, nodes []*node.Node) error {
 	for _, node := range nodes {
 		b.stlog.Logf("Configuring node '%s' to trust local registry certificate", node.GetName())
 
@@ -345,7 +345,7 @@ type jumpboxStep struct {
 // installation writes to, so the registry CA and the credentials are installed where they can
 // find them. The upstream logins to the Codesphere registry and ghcr.io are what allow
 // 'oms copy package' to mirror the package images into the local registry.
-func (b *GCPBootstrapper) ensureJumpboxRegistryAccess(registryNode *node.Node, hostOSSettings hostOSSettings, certPath, server, username, password string) error {
+func (b *Bootstrapper) ensureJumpboxRegistryAccess(registryNode *node.Node, hostOSSettings hostOSSettings, certPath, server, username, password string) error {
 	// Each step is logged by its description rather than its command, since the login commands
 	// carry the registry passwords.
 	steps := []jumpboxStep{
@@ -421,7 +421,7 @@ func shellQuoteAll(words []string) string {
 
 // EnsureGitHubAccessConfigured resolves ghcr.io as the registry all data centers pull from. The
 // credentials are written into every data center's vault by updateInstallConfig.
-func (b *GCPBootstrapper) EnsureGitHubAccessConfigured() error {
+func (b *Bootstrapper) EnsureGitHubAccessConfigured() error {
 	if b.Env.GitHubPAT == "" {
 		return fmt.Errorf("GitHub PAT is not set")
 	}
@@ -437,7 +437,7 @@ func (b *GCPBootstrapper) EnsureGitHubAccessConfigured() error {
 // references from their upstream registry into the registry running on the jumpbox. The lite
 // package ships no images of its own, so the local registry is empty until they are mirrored and
 // the installation would have nothing to pull from.
-func (b *GCPBootstrapper) mirrorPackageToLocalRegistry(packageFilename string) error {
+func (b *Bootstrapper) mirrorPackageToLocalRegistry(packageFilename string) error {
 	registryServer := b.Env.ContainerRegistryURL
 	if registryServer == "" {
 		return errors.New("local container registry has no server address")
