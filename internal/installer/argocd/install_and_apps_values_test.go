@@ -61,18 +61,18 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		Expect(application("ms-backend-s3")).To(HaveKey("valuesObject"))
 	})
 
-	It("enables the pc-apps operator for in-cluster masterdata by default", func() {
+	It("leaves the operator enablement for in-cluster masterdata to the package", func() {
 		config.Postgres.Mode = files.PostgresModeInCluster
 
-		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": true}))
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"valuesObject": files.ChartValues{}}))
 	})
 
-	It("enables the packaged postgres-operator for masterdata with the configured overrides", func() {
+	It("supplies the configured operator overrides even when cluster setup is skipped", func() {
 		config.Postgres.Mode = files.PostgresModeInCluster
 		config.Cluster.PgOperator = &files.PgOperatorConfig{Enabled: true, Override: files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}}}
 		config.Operations = &files.OperationsConfig{Skip: []string{"postgres", installer.SetUpClusterStep}}
 
-		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": true, "valuesObject": files.ChartValues{"cloudnative-pg": files.ChartValues{
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"valuesObject": files.ChartValues{"cloudnative-pg": files.ChartValues{
 			"replicaCount": 2,
 		}}}))
 	})
@@ -81,7 +81,23 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		config.Postgres.Mode = files.PostgresModeInCluster
 		config.Cluster.PgOperator = &files.PgOperatorConfig{Enabled: false, ManagedExternally: true}
 
-		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": false}))
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": false, "valuesObject": files.ChartValues{}}))
+	})
+
+	It("keeps configured operator values when pcApps re-enables the application", func() {
+		config.Postgres.Mode = files.PostgresModeInCluster
+		config.Cluster.PgOperator = &files.PgOperatorConfig{
+			ManagedExternally: true,
+			Override:          files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}},
+		}
+		config.PcApps = files.ChartValues{"applications": files.ChartValues{"postgres-operator": files.ChartValues{
+			"enabled": true,
+		}}}
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{
+			"enabled":      true,
+			"valuesObject": files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}},
+		}))
 	})
 
 	Context("with a pcApps block in the config", func() {

@@ -3,19 +3,18 @@
 
 package pcapps
 
-import (
-	"github.com/codesphere-cloud/oms/internal/installer/files"
-)
+import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendS3     = "ms-backend-s3"
-	Rgw             = "rgw"
-	RgwLoadBalancer = "rgw-load-balancer"
+	MsBackendS3      = "ms-backend-s3"
+	PostgresOperator = "postgres-operator"
+	Rgw              = "rgw"
+	RgwLoadBalancer  = "rgw-load-balancer"
 )
 
 // InstallerChartsPcAppsValues derives chart values from the install config.
-// Masterdata selects the shared operator. Other charts use their packaged enablement defaults.
+// Charts requested by the config use the pc-applications enablement default.
 func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	applications := files.ChartValues{}
 	setApplication(applications, MsBackendS3, msBackendS3Installed(config), msBackendS3Values(config))
@@ -23,22 +22,23 @@ func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
 	if config.Postgres.Mode == files.PostgresModeInCluster {
-		applications["postgres-operator"] = postgresOperatorApplication(config)
+		applications[PostgresOperator] = postgresOperatorApplication(config.Cluster.PgOperator)
 	}
 
 	return files.ChartValues{"applications": applications}
 }
 
-// postgresOperatorApplication enables the operator for masterdata even on pc-applications
-// releases where the chart defaults to disabled. The package supplies the chart version.
-func postgresOperatorApplication(config *files.RootConfig) files.ChartValues {
-	operator := config.Cluster.PgOperator
-	if operator != nil && !operator.Enabled {
-		return files.ChartValues{"enabled": false}
+// The package enables the application when it drops the Helm install.
+func postgresOperatorApplication(operator *files.PgOperatorConfig) files.ChartValues {
+	application := files.ChartValues{"valuesObject": files.ChartValues{}}
+	if operator == nil {
+		return application
 	}
 
-	application := files.ChartValues{"enabled": true}
-	if operator != nil && len(operator.Override) > 0 {
+	if !operator.Enabled {
+		application["enabled"] = false
+	}
+	if len(operator.Override) > 0 {
 		application["valuesObject"] = operator.Override
 	}
 

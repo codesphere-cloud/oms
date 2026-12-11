@@ -41,8 +41,6 @@ func PrepareConfig(path string, raw map[string]any, cfg *files.RootConfig) error
 	}
 
 	return writePackageConfig(path, raw, map[string]any{
-		// Tell older packages that pc-apps already owns the operator.
-		"cluster": map[string]any{"pgOperator": map[string]any{"enabled": false, "managedExternally": true}},
 		"postgres": map[string]any{
 			"mode": "external", "serverAddress": pg.ServerAddress, "altName": pg.AltName,
 			"port": pg.Port, "database": pg.Database, "useSsl": *pg.UseSSL,

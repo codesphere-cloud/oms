@@ -495,7 +495,7 @@ The installation can also be run as the separate `infra`, `dependencies`, and `p
 
 ### Run masterdata PostgreSQL in Kubernetes
 
-Set `postgres.mode` to `in-cluster` to provision masterdata with CloudNativePG during `oms install codesphere dependencies`. This also works when you run all three install phases together. The pc-apps `postgres-operator` Application installs CloudNativePG. After the cluster dependency steps, OMS creates the masterdata database and waits for it to become ready. If an existing installation provides the operator, set `cluster.pgOperator.enabled: false` and `cluster.pgOperator.managedExternally: true`.
+Set `postgres.mode` to `in-cluster` to provision masterdata with CloudNativePG during `oms install codesphere dependencies`. This also works when you run all three install phases together. The installer package determines how CloudNativePG is installed. Older packages install it through the Helm installer. Packages that enable the pc-applications `postgres-operator` Application require an OMS release that supplies its operator values. After the cluster dependency steps, OMS creates the masterdata database and waits for it to become ready. If an existing installation provides the operator, set `cluster.pgOperator.enabled: false` and `cluster.pgOperator.managedExternally: true`.
 
 ```yaml
 postgres:

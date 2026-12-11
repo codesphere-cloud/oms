@@ -481,7 +481,9 @@ var _ = Describe("ensureCodespherePackageForVersion", func() {
 	})
 	It("gives the packaged installer a Service connection while retaining CNPG settings for dependencies", func() {
 		path := filepath.Join(GinkgoT().TempDir(), "config.yaml")
-		input := []byte(`postgres:
+		input := []byte(`cluster:
+  pgOperator: {enabled: true}
+postgres:
   mode: in-cluster
   migrationMode: exposed
   rolesPrefix: dc2
@@ -507,7 +509,7 @@ codesphere:
 		var rendered map[string]any
 		Expect(yaml.Unmarshal(raw, &rendered)).To(Succeed())
 		Expect(rendered["codesphere"]).To(Equal(map[string]any{"customPackageSetting": "preserved"}))
-		Expect(rendered["cluster"]).To(HaveKeyWithValue("pgOperator", map[string]any{"enabled": false, "managedExternally": true}))
+		Expect(rendered["cluster"]).To(HaveKeyWithValue("pgOperator", map[string]any{"enabled": true}))
 		Expect(rendered["postgres"]).To(Equal(map[string]any{
 			"mode": "external", "rolesPrefix": "dc2", "serverAddress": "masterdata-rw.codesphere.svc.cluster.local",
 			"altName": "masterdata-rw.codesphere.svc.cluster.local", "port": 5432, "database": "masterdata", "useSsl": true,
