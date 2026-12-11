@@ -29,7 +29,7 @@ var errRemoteConfigMissing = errors.New("no install config found on the jumpbox"
 
 // EnsureInstallConfig prepares the primary data center's install config. Secondary data centers
 // are handled separately in Bootstrap, after the primary's secrets exist.
-func (b *GCPBootstrapper) EnsureInstallConfig() error {
+func (b *Bootstrapper) EnsureInstallConfig() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (b *GCPBootstrapper) EnsureInstallConfig() error {
 
 // ensureInstallConfig uses the data center's local config or recovers it from an existing
 // jumpbox if desired. Else it applies the minimal profile to a new config.
-func (b *GCPBootstrapper) ensureInstallConfig(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) ensureInstallConfig(dc *datacenter.DataCenter) error {
 	// recovery will overwrite local config or create a new file
 	if b.Env.RecoverConfig {
 		err := b.recoverConfig(dc)
@@ -121,7 +121,7 @@ func (b *GCPBootstrapper) ensureInstallConfig(dc *datacenter.DataCenter) error {
 	return nil
 }
 
-func (b *GCPBootstrapper) loadVaultForConfigTemplating(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) loadVaultForConfigTemplating(dc *datacenter.DataCenter) error {
 	if err := dc.ConfigManager.LoadVaultFromFileOrCreate(dc.SecretsFilePath); err != nil {
 		return fmt.Errorf("failed to load vault from file: %w", err)
 	}
@@ -136,7 +136,7 @@ func (b *GCPBootstrapper) loadVaultForConfigTemplating(dc *datacenter.DataCenter
 // recoverConfig downloads the config and secrets from the jumpbox if it exists.
 // Since recovery is done when the project or VMs are not ensured, we need to search for the jumpbox IP first.
 // Returns an error if project or jumpbox does not exist or downloading fails.
-func (b *GCPBootstrapper) recoverConfig(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) recoverConfig(dc *datacenter.DataCenter) error {
 	existingProject, err := b.GCPClient.GetProjectByName(b.Env.FolderID, b.Env.ProjectName)
 	if err != nil {
 		return fmt.Errorf("failed to find gcp project for config recovery: %w", err)
@@ -171,7 +171,7 @@ func (b *GCPBootstrapper) recoverConfig(dc *datacenter.DataCenter) error {
 }
 
 // recoverVault unencrypts the secrets file on the jumpbox and download the file to the local destination
-func (b *GCPBootstrapper) recoverVault(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) recoverVault(dc *datacenter.DataCenter) error {
 	vaultCopyPath := fmt.Sprintf("/tmp/prod%s.vault.yaml", dc.Suffix)
 	defer func() {
 		err := b.Env.Jumpbox.RunSSHCommand("root", "rm -f "+vaultCopyPath)
@@ -196,7 +196,7 @@ func (b *GCPBootstrapper) recoverVault(dc *datacenter.DataCenter) error {
 // UpdateInstallConfig applies the environment to the primary data center's install config and
 // vault, writes both locally and uploads them to the jumpbox. Secondary data centers go through
 // updateInstallConfig directly, after their config and vault have been derived from the primary's.
-func (b *GCPBootstrapper) UpdateInstallConfig() error {
+func (b *Bootstrapper) UpdateInstallConfig() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ const CodesphereRegistryUsername = "oms-gcp-bootstrap@codesphere.com"
 // applyCodesphereRegistry adds the Codesphere registry to additionalRegistries and its
 // credentials to the vault. Every installation logs in to the Codesphere registry, so both the
 // registry and its password must be given. The username is always 'oms-gcp-bootstrap@codesphere.com'.
-func (b *GCPBootstrapper) applyCodesphereRegistry(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) applyCodesphereRegistry(dc *datacenter.DataCenter) error {
 	if b.Env.CodesphereRegistry == "" {
 		return fmt.Errorf("codesphere registry is not set")
 	}
@@ -242,7 +242,7 @@ func (b *GCPBootstrapper) applyCodesphereRegistry(dc *datacenter.DataCenter) err
 	return nil
 }
 
-func (b *GCPBootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	if b.Env.InstallVersion != "" {
 		dc.InstallConfig.SetCodespherePackage(b.Env.InstallVersion, b.Env.InstallHash)
 	}
@@ -569,7 +569,7 @@ func (b *GCPBootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	return b.copyConfigAndVaultToJumpbox(dc)
 }
 
-func (b *GCPBootstrapper) copyConfigAndVaultToJumpbox(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) copyConfigAndVaultToJumpbox(dc *datacenter.DataCenter) error {
 	vaultTransferPath, err := b.vaultTransferPath(dc)
 	if err != nil {
 		return err
@@ -592,7 +592,7 @@ func (b *GCPBootstrapper) copyConfigAndVaultToJumpbox(dc *datacenter.DataCenter)
 // uploaded as a plaintext copy, which the jumpbox re-encrypts with its own key; the copy is
 // recorded for removeVaultTransferCopy. The format is detected per data center, since a primary
 // and a secondary vault may differ.
-func (b *GCPBootstrapper) vaultTransferPath(dc *datacenter.DataCenter) (string, error) {
+func (b *Bootstrapper) vaultTransferPath(dc *datacenter.DataCenter) (string, error) {
 	encrypted, err := vault.IsEncryptedFile(b.fw, dc.SecretsFilePath)
 	if err != nil {
 		return "", fmt.Errorf("failed to detect vault type of data center %d: %w", dc.ID, err)
@@ -620,7 +620,7 @@ func (b *GCPBootstrapper) vaultTransferPath(dc *datacenter.DataCenter) (string, 
 }
 
 // removeVaultTransferCopy reports a failed removal because the file holds every secret in the clear.
-func (b *GCPBootstrapper) removeVaultTransferCopy() error {
+func (b *Bootstrapper) removeVaultTransferCopy() error {
 	transferPath := b.vaultTransferCopy
 	if transferPath == "" {
 		return nil
@@ -640,7 +640,7 @@ func (b *GCPBootstrapper) removeVaultTransferCopy() error {
 // solver override for Cloud DNS and, when the Google ACME issuer is used, the
 // Google Public CA EAB credentials for the default and the custom-domains ACME
 // accounts.
-func (b *GCPBootstrapper) applyCertificateConfig(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) applyCertificateConfig(dc *datacenter.DataCenter) error {
 	if b.Env.Airgapped {
 		dc.InstallConfig.Codesphere.CertIssuer = &files.CertIssuerConfig{Type: files.CertIssuerTypeSelfSigned}
 		dc.InstallConfig.Cluster.Certificates.Override = util.DeepMergeMaps(dc.InstallConfig.Cluster.Certificates.Override, files.ChartOverride{
@@ -733,7 +733,7 @@ func datacenterConfig(dc *datacenter.DataCenter) files.DatacenterConfig {
 //
 // A single data center keeps the list unset and relies on the installer's default, so its config is
 // unchanged from what OMS has always written.
-func (b *GCPBootstrapper) applyDataCenterTopology(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyDataCenterTopology(dc *datacenter.DataCenter) {
 	if len(b.Env.DataCenters) < 2 {
 		return
 	}
@@ -753,7 +753,7 @@ func (b *GCPBootstrapper) applyDataCenterTopology(dc *datacenter.DataCenter) {
 // dropAvailableDataCentersOverride removes the chart override OMS used to write before the
 // installer supported dataCenters in the config. A recovered config may still carry it, where it
 // would shadow the list above with a bare ID list. Any other override content is left alone.
-func (b *GCPBootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCenter) {
 	global, ok := dc.InstallConfig.Codesphere.Override["global"].(map[string]interface{})
 	if !ok {
 		return
@@ -776,7 +776,7 @@ func (b *GCPBootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCe
 //
 // Returns the primary IP and hostname the config held before, so regeneratePostgresCerts can
 // tell whether the server's identity changed.
-func (b *GCPBootstrapper) applyPostgresConfig(dc *datacenter.DataCenter) (previousIP, previousHostname string) {
+func (b *Bootstrapper) applyPostgresConfig(dc *datacenter.DataCenter) (previousIP, previousHostname string) {
 	if dc.ExternalPostgres {
 		dc.InstallConfig.Postgres = files.PostgresConfig{
 			Mode: "external",
@@ -811,7 +811,7 @@ func (b *GCPBootstrapper) applyPostgresConfig(dc *datacenter.DataCenter) (previo
 
 // skipInstallerStep persists a skipped installer step in the data center's config, so manual
 // `oms install codesphere` re-runs on the jumpbox skip it too.
-func (b *GCPBootstrapper) skipInstallerStep(dc *datacenter.DataCenter, step string) {
+func (b *Bootstrapper) skipInstallerStep(dc *datacenter.DataCenter, step string) {
 	if dc.InstallConfig.Operations == nil {
 		dc.InstallConfig.Operations = &files.OperationsConfig{}
 	}
@@ -835,7 +835,7 @@ func applySSHProxyServiceDefaults(dc *datacenter.DataCenter) {
 	service.Annotations["cloud.google.com/load-balancer-ipv4"] = dc.SSHProxyIP
 }
 
-func (b *GCPBootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
 	applySSHProxyServiceDefaults(dc)
 	dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
 		"applications": map[string]any{
@@ -894,7 +894,7 @@ const clickhouseMinInstallVersion = "v1.119.0"
 
 const documentdbMinInstallVersion = "v1.119.0"
 
-func (b *GCPBootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
 	if dc.InstallConfig.Codesphere.ManagedServices == nil {
 		ms := []files.ManagedServiceConfig{
 			{Name: "postgres", SchemaVersion: "v1"},
@@ -935,7 +935,7 @@ const openfgaBackupSAName = "openfga-backup"
 // The HMAC secret is only returned at creation time, so it is persisted to the
 // vault by applyOpenfgaBackupConfig. Creation is skipped when a real secret is
 // already present in the vault (e.g. on re-runs or recovered configs).
-func (b *GCPBootstrapper) EnsureOpenfgaBackupBucket() error {
+func (b *Bootstrapper) EnsureOpenfgaBackupBucket() error {
 	bucketName := fmt.Sprintf("%s-openfga-backup", b.Env.ProjectID)
 
 	if err := b.GCPClient.EnsureStorageBucket(b.Env.ProjectID, bucketName, b.Env.Region); err != nil {
@@ -967,7 +967,7 @@ func (b *GCPBootstrapper) EnsureOpenfgaBackupBucket() error {
 // applyOpenfgaBackupConfig wires the bucket created by EnsureOpenfgaBackupBucket
 // into the install config and persists the HMAC credentials to the vault. It is a
 // no-op when no bucket was provisioned.
-func (b *GCPBootstrapper) applyOpenfgaBackupConfig(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyOpenfgaBackupConfig(dc *datacenter.DataCenter) {
 	if b.Env.OpenfgaBackupBucket == "" {
 		return
 	}
@@ -986,7 +986,7 @@ func (b *GCPBootstrapper) applyOpenfgaBackupConfig(dc *datacenter.DataCenter) {
 	}
 }
 
-func (b *GCPBootstrapper) applyExternalLokiConfig(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyExternalLokiConfig(dc *datacenter.DataCenter) {
 	if b.Env.ExternalLokiEndpoint == "" {
 		return
 	}
@@ -1010,7 +1010,7 @@ func (b *GCPBootstrapper) applyExternalLokiConfig(dc *datacenter.DataCenter) {
 	dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretLokiGatewayBasicAuthPassword, Fields: &files.SecretFields{Password: b.Env.ExternalLokiSecret}})
 }
 
-func (b *GCPBootstrapper) applyPrometheusRemoteWriteConfig(dc *datacenter.DataCenter) {
+func (b *Bootstrapper) applyPrometheusRemoteWriteConfig(dc *datacenter.DataCenter) {
 	if b.Env.PrometheusRemoteWriteURL == "" {
 		return
 	}
@@ -1038,7 +1038,7 @@ func (b *GCPBootstrapper) applyPrometheusRemoteWriteConfig(dc *datacenter.DataCe
 // regeneratePostgresCerts regenerates PostgreSQL TLS certificates when the IP/hostname
 // changed or no private key was loaded from the vault. It is a no-op for a data center that
 // connects to an external server, since that server owns its own certificates.
-func (b *GCPBootstrapper) regeneratePostgresCerts(dc *datacenter.DataCenter, previousPrimaryIP, previousPrimaryHostname string) error {
+func (b *Bootstrapper) regeneratePostgresCerts(dc *datacenter.DataCenter, previousPrimaryIP, previousPrimaryHostname string) error {
 	if dc.InstallConfig.Postgres.Primary == nil {
 		return nil
 	}
@@ -1104,7 +1104,7 @@ func (b *GCPBootstrapper) regeneratePostgresCerts(dc *datacenter.DataCenter, pre
 }
 
 // EnsureAgeKey generates the primary data center's age identity on the jumpbox.
-func (b *GCPBootstrapper) EnsureAgeKey() error {
+func (b *Bootstrapper) EnsureAgeKey() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1112,7 +1112,7 @@ func (b *GCPBootstrapper) EnsureAgeKey() error {
 	return b.ensureAgeKey(b.primaryDC())
 }
 
-func (b *GCPBootstrapper) ensureAgeKey(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) ensureAgeKey(dc *datacenter.DataCenter) error {
 	if b.Env.Jumpbox.NodeClient.HasFile(b.Env.Jumpbox, dc.RemoteAgeKeyPath()) {
 		return nil
 	}
@@ -1126,7 +1126,7 @@ func (b *GCPBootstrapper) ensureAgeKey(dc *datacenter.DataCenter) error {
 }
 
 // EnsureSecrets loads the primary data center's vault if it already exists locally.
-func (b *GCPBootstrapper) EnsureSecrets() error {
+func (b *Bootstrapper) EnsureSecrets() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1134,7 +1134,7 @@ func (b *GCPBootstrapper) EnsureSecrets() error {
 	return b.ensureSecrets(b.primaryDC())
 }
 
-func (b *GCPBootstrapper) ensureSecrets(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) ensureSecrets(dc *datacenter.DataCenter) error {
 	if err := dc.ConfigManager.LoadVaultFromFileOrCreate(dc.SecretsFilePath); err != nil {
 		return fmt.Errorf("failed to load vault file: %w", err)
 	}
@@ -1151,7 +1151,7 @@ func (b *GCPBootstrapper) ensureSecrets(dc *datacenter.DataCenter) error {
 }
 
 // EncryptVault encrypts the primary data center's vault on the jumpbox.
-func (b *GCPBootstrapper) EncryptVault() error {
+func (b *Bootstrapper) EncryptVault() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1163,7 +1163,7 @@ func (b *GCPBootstrapper) EncryptVault() error {
 // a temporary file and swapped in, so no plaintext copy is kept: a backup left by earlier OMS
 // versions is removed, and on failure the plaintext vault is removed too. The local vault stays
 // authoritative and is uploaded again on the next run.
-func (b *GCPBootstrapper) encryptVault(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) encryptVault(dc *datacenter.DataCenter) error {
 	vaultPath := dc.RemoteVaultPath()
 	encryptedPath := vaultPath + ".enc"
 
@@ -1184,7 +1184,7 @@ func (b *GCPBootstrapper) encryptVault(dc *datacenter.DataCenter) error {
 
 // removePlaintextVault removes the vault files left on the jumpbox after a failed encryption,
 // so the secrets are not kept there in plaintext.
-func (b *GCPBootstrapper) removePlaintextVault(encryptErr error, paths ...string) error {
+func (b *Bootstrapper) removePlaintextVault(encryptErr error, paths ...string) error {
 	err := b.Env.Jumpbox.RunSSHCommand("root", "rm -f "+strings.Join(paths, " "))
 	if err != nil {
 		return errors.Join(encryptErr, fmt.Errorf("failed to remove plaintext vault from jumpbox: %w", err))
@@ -1195,7 +1195,7 @@ func (b *GCPBootstrapper) removePlaintextVault(encryptErr error, paths ...string
 
 // decryptVault creates an unencrypted copy of the data center's vault in dst on the jumpbox.
 // Make sure to delete the unencrypted file when not needed anymore.
-func (b *GCPBootstrapper) decryptVault(dc *datacenter.DataCenter, dst string) error {
+func (b *Bootstrapper) decryptVault(dc *datacenter.DataCenter, dst string) error {
 	err := b.Env.Jumpbox.RunSSHCommand("root", fmt.Sprintf("cp %s %s", dc.RemoteVaultPath(), dst))
 	if err != nil {
 		return fmt.Errorf("failed to create tmp vault on jumpbox: %w", err)
@@ -1216,7 +1216,7 @@ func (b *GCPBootstrapper) decryptVault(dc *datacenter.DataCenter, dst string) er
 
 // WritePrimaryDataCenterConfig writes the primary data center's install config and vault and
 // places them, with the vault encrypted, on the jumpbox.
-func (b *GCPBootstrapper) WritePrimaryDataCenterConfig() error {
+func (b *Bootstrapper) WritePrimaryDataCenterConfig() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1227,7 +1227,7 @@ func (b *GCPBootstrapper) WritePrimaryDataCenterConfig() error {
 // writeDataCenterConfig writes the data center's install config and vault, then places the
 // encrypted vault and its age identity on the jumpbox. The plaintext transfer copy is removed
 // last, so a failed removal never keeps the jumpbox vault in plaintext.
-func (b *GCPBootstrapper) writeDataCenterConfig(dc *datacenter.DataCenter) (err error) {
+func (b *Bootstrapper) writeDataCenterConfig(dc *datacenter.DataCenter) (err error) {
 	defer func() { err = errors.Join(err, b.removeVaultTransferCopy()) }()
 
 	err = b.stlog.Step(dc.StepName("Update install config"), func() error {
@@ -1261,7 +1261,7 @@ func (b *GCPBootstrapper) writeDataCenterConfig(dc *datacenter.DataCenter) (err 
 //
 // Anything the data center already loaded from its own files is kept, so re-runs do not rotate a
 // live installation's secrets.
-func (b *GCPBootstrapper) seedSecondaryDataCenter(primary, dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) seedSecondaryDataCenter(primary, dc *datacenter.DataCenter) error {
 	if dc.InstallConfig == nil {
 		config, err := secrets.DeriveDataCenterConfig(primary.InstallConfig)
 		if err != nil {
@@ -1283,7 +1283,7 @@ func (b *GCPBootstrapper) seedSecondaryDataCenter(primary, dc *datacenter.DataCe
 // diverged from the primary's where they must match. Divergent PostgreSQL roles would let one
 // data center's install rotate credentials the other one is using, and a divergent token key
 // would break cross-data-center authentication — both only visible long after the fact.
-func (b *GCPBootstrapper) verifySecondaryDataCenterSecrets(primary, dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) verifySecondaryDataCenterSecrets(primary, dc *datacenter.DataCenter) error {
 	primaryVault := primary.ConfigManager.GetVault()
 	vault := dc.ConfigManager.GetVault()
 

@@ -42,7 +42,7 @@ func (c *BootstrapGcpCleanupCmd) RunE(_ *cobra.Command, _ []string) error {
 	stlog := bootstrap.NewStepLogger(false, bootstrap.WithTimer(c.Opts.StepTimer))
 	defer stlog.PrintSummary()
 
-	gcpClient := gcp.NewGCPClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	gcpClient := gcp.NewClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 	fw := intutil.NewFilesystemWriter()
 
 	deps := &gcp.CleanupDeps{

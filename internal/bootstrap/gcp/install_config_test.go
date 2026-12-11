@@ -57,13 +57,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -71,7 +71,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -92,13 +92,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
 
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{
@@ -486,8 +486,8 @@ var _ = Describe("Installconfig & Secrets", func() {
 				acme := issuers["acme"].(map[string]interface{})
 				dnsIssuer := acme["dnsSolver"].(map[string]interface{})
 				dnsConfig := dnsIssuer["config"].(map[string]interface{})
-				cloudDns := dnsConfig["cloudDNS"].(map[string]interface{})
-				Expect(cloudDns["project"]).To(Equal(bs.Env.DNSProjectID))
+				cloudDNS := dnsConfig["cloudDNS"].(map[string]interface{})
+				Expect(cloudDNS["project"]).To(Equal(bs.Env.DNSProjectID))
 
 				Expect(bs.Env.InstallConfig.Codesphere.OpenBao).To(BeNil())
 			})

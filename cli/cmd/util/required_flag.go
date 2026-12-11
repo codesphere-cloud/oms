@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// MarkFlagRequired marks the flag as required and panics if the flag does not exist.
 func MarkFlagRequired(cmd *cobra.Command, name string) {
 	err := cmd.MarkFlagRequired(name)
 	if err != nil {
@@ -16,6 +17,7 @@ func MarkFlagRequired(cmd *cobra.Command, name string) {
 	}
 }
 
+// MarkPersistentFlagRequired marks the persistent flag as required and panics if the flag does not exist.
 func MarkPersistentFlagRequired(cmd *cobra.Command, name string) {
 	err := cmd.MarkPersistentFlagRequired(name)
 	if err != nil {
