@@ -311,7 +311,7 @@ func cephHostsFromObjectStore(store *rookcephv1.CephObjectStore) ([]files.CephHo
 func parseObjectStoreEndpointHost(endpoint string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(endpoint))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to parse object store endpoint %q: %w", endpoint, err)
 	}
 
 	if parsed.Hostname() == "" {
@@ -647,7 +647,7 @@ func (b *LocalBootstrapper) retryWithBackoff(timeout time.Duration, timeoutMsg s
 		return fmt.Errorf("%s", timeoutMsg)
 	}
 
-	return err
+	return fmt.Errorf("failed while waiting: %w", err)
 }
 
 func (b *LocalBootstrapper) waitForRGWPod() (*corev1.Pod, error) {

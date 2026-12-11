@@ -228,12 +228,12 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 	err = b.stlog.Step("Install CloudNativePG and PostgreSQL", func() error {
 		err := b.stlog.Substep("Install CloudNativePG operator", b.InstallCloudNativePGHelmChart)
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to install CloudNativePG operator: %w", err)
 		}
 
 		err = b.stlog.Substep("Deploy PostgreSQL database", b.DeployPostgresDatabase)
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to deploy PostgreSQL database: %w", err)
 		}
 
 		return nil

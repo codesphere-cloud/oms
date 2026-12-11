@@ -121,7 +121,9 @@ func New(opts CreateTestUserOpts) (*TestUserCreator, error) {
 // close closes the underlying database connection.
 func (c *TestUserCreator) close() error {
 	if c.db != nil {
-		return c.db.Close()
+		if err := c.db.Close(); err != nil {
+			return fmt.Errorf("failed to close database connection: %w", err)
+		}
 	}
 
 	return nil
@@ -368,7 +370,7 @@ func WriteResultToFile(result *TestUserResult, dir string) (string, error) {
 func generateAPIToken() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to generate API token: %w", err)
 	}
 
 	return tokenPrefix + hex.EncodeToString(b), nil
@@ -377,7 +379,7 @@ func generateAPIToken() (string, error) {
 func generateEmailSuffix() (string, error) {
 	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to generate email suffix: %w", err)
 	}
 
 	return hex.EncodeToString(b), nil

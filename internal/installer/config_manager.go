@@ -113,7 +113,7 @@ func (g *InstallConfig) LoadInstallConfigFromFile(configPath string) error {
 
 	data, err = configtemplating.RenderInstallConfigTemplate(data, store)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to render install config template: %w", err)
 	}
 
 	config := files.NewRootConfig()

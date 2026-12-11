@@ -137,7 +137,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 			return installArgoCDAndApps(ctx, opts, appsConfig, pm, kubeClient, stlog)
 		})
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to install ArgoCD pre-step: %w", err)
 		}
 	}
 
@@ -236,25 +236,25 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 
 		return nil
 	}); err != nil {
-		return err
+		return fmt.Errorf("failed to load vault data: %w", err)
 	}
 
 	if err := stlog.Substep("Install ArgoCD", func() error {
 		return install.InstallArgoCD(ctx)
 	}); err != nil {
-		return err
+		return fmt.Errorf("failed to install ArgoCD: %w", err)
 	}
 
 	if err := stlog.Substep("Sync vault secret", func() error {
 		return install.SyncVaultSecret(ctx)
 	}); err != nil {
-		return err
+		return fmt.Errorf("failed to sync vault secret: %w", err)
 	}
 
 	if err := stlog.Substep("Install pc-apps", func() error {
 		return install.InstallPCApps(ctx, bomConfig)
 	}); err != nil {
-		return err
+		return fmt.Errorf("failed to install pc-apps: %w", err)
 	}
 
 	if err := stlog.Substep("Wait for Gateway CRDs", func() error {

@@ -368,19 +368,19 @@ func setPasswordIfAbsent(vault *files.InstallVault, name, password string) {
 func generateRSAPKCS8KeyPair(bits int) (privatePEM, publicPEM string, err error) {
 	key, err := rsa.GenerateKey(rand.Reader, bits)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate RSA key: %w", err)
 	}
 
 	pkcs8Bytes, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("marshal PKCS8 private key: %w", err)
 	}
 
 	privatePEM = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8Bytes}))
 
 	spkiBytes, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("marshal public key: %w", err)
 	}
 
 	publicPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spkiBytes}))

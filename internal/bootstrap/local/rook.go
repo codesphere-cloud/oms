@@ -63,7 +63,7 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 	marshalCSIResources := func(entries []csiResourceEntry) (string, error) {
 		b, err := json.Marshal(entries)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("failed to marshal CSI resources: %w", err)
 		}
 
 		return string(b), nil
