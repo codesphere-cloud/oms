@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package configtemplating renders install config templates and resolves their secret references.
 package configtemplating
 
 import (

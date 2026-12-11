@@ -112,7 +112,7 @@ type Bootstrapper struct {
 	// SSH command runner
 	NodeClient         node.NodeClient
 	PortalClient       portal.Portal
-	GitHubClient       github.GitHubClient
+	GitHubClient       github.Client
 	InstallVaultLoader InstallVaultLoader
 	installVault       *files.InstallVault
 }
@@ -304,7 +304,7 @@ func NewBootstrapper(
 	sshRunner node.NodeClient,
 	portalClient portal.Portal,
 	time util.Time,
-	gitHubClient github.GitHubClient,
+	gitHubClient github.Client,
 ) (*Bootstrapper, error) {
 	return &Bootstrapper{
 		ctx:                ctx,
