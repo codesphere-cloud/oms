@@ -1475,9 +1475,9 @@ License URL: https://cs.opensource.google/go/x/mod/+/v0.43.0:LICENSE
  
 ----------
 Module: golang.org/x/net
-Version: v0.63.0
+Version: v0.64.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/net/+/v0.63.0:LICENSE
+License URL: https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE
  
 ----------
 Module: golang.org/x/oauth2
