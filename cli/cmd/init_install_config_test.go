@@ -162,7 +162,7 @@ var _ = Describe("UpdateConfigFromOpts", func() {
 		Expect(config.Codesphere.OpenfgaBackups.Schedule).To(Equal("0 */30 * * * *"))
 		Expect(config.Codesphere.OpenfgaBackups.RetentionPolicy).To(Equal("7d"))
 
-		accessKey := vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyId)
+		accessKey := vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyID)
 		Expect(accessKey).NotTo(BeNil())
 		Expect(accessKey.Fields.Password).To(Equal("access-id"))
 

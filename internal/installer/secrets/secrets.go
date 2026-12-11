@@ -274,7 +274,7 @@ func EnsureNixSigningKeys(vault *files.InstallVault, host string) error {
 // the installer config. Idempotent: a value the vault already holds is kept.
 func EnsureDefaultSecrets(vault *files.InstallVault) error {
 	// Unused in private cloud, but the chart does not render without a value.
-	setPasswordIfEmpty(vault, files.SecretDigitalOceanApiToken, "dummy")
+	setPasswordIfEmpty(vault, files.SecretDigitalOceanAPIToken, "dummy")
 
 	for _, name := range optionalPasswordSecrets {
 		setPasswordIfAbsent(vault, name, "dummy")
@@ -306,37 +306,37 @@ func EnsureDefaultSecrets(vault *files.InstallVault) error {
 // optionalPasswordSecrets are set to "dummy" only when absent. They are not required for
 // private cloud but must be present for the Helm chart to render.
 var optionalPasswordSecrets = []string{
-	files.SecretGithubAppsClientId,
+	files.SecretGithubAppsClientID,
 	files.SecretGithubAppsClientSecret,
-	files.SecretGitlabAppClientId,
+	files.SecretGitlabAppClientID,
 	files.SecretGitlabAppClientSecret,
-	files.SecretBitbucketAppsClientId,
+	files.SecretBitbucketAppsClientID,
 	files.SecretBitbucketAppsClientSecret,
-	files.SecretAzureDevOpsAppClientId,
+	files.SecretAzureDevOpsAppClientID,
 	files.SecretAzureDevOpsAppClientSecret,
-	files.SecretGoogleCloudVmImagesPrivateKey,
-	files.SecretGoogleClientId,
+	files.SecretGoogleCloudVMImagesPrivateKey,
+	files.SecretGoogleClientID,
 	files.SecretGoogleClientSecret,
 	files.SecretGoogleCloudAvatarBucket,
 	files.SecretGoogleCloudAvatarClientEmail,
-	files.SecretGoogleCloudAvatarProjectId,
-	files.SecretGitHubClientId,
+	files.SecretGoogleCloudAvatarProjectID,
+	files.SecretGitHubClientID,
 	files.SecretGitHubClientSecret,
-	files.SecretGitlabClientId,
+	files.SecretGitlabClientID,
 	files.SecretGitlabClientSecret,
-	files.SecretBitbucketClientId,
+	files.SecretBitbucketClientID,
 	files.SecretBitbucketClientSecret,
 	files.SecretRecaptchaKey,
 	files.SecretRecaptchaSecret,
 	files.SecretRecaptchaKeyV3,
 	files.SecretRecaptchaSecretV3,
 	files.SecretRecaptchaClientEmailV3,
-	files.SecretRecaptchaProjectIdV3,
+	files.SecretRecaptchaProjectIDV3,
 	files.SecretStripeWebhookEndpointSecret,
 	files.SecretStripePublishableKey,
 	files.SecretStripeSecretKey,
 	files.SecretOpenBaoPassword,
-	files.SecretOpenfgaDbBackupAccessKeyId,
+	files.SecretOpenfgaDbBackupAccessKeyID,
 	files.SecretOpenfgaDbBackupSecretAccessKey,
 }
 
@@ -413,7 +413,7 @@ func EnsureIngressCA(vault *files.InstallVault, cluster *files.ClusterConfig) er
 // EnsureCephSSHKeys generates the Ceph SSH key pair if not already present in vault.
 // The private key is written to vault; the public key is set on ceph.CephAdmSSHKey.PublicKey.
 func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig, keyType SSHKeyType) error {
-	if vault.GetSecret(files.SecretCephSshPrivateKey) != nil {
+	if vault.GetSecret(files.SecretCephSSHPrivateKey) != nil {
 		return nil
 	}
 
@@ -423,7 +423,7 @@ func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig, keyTyp
 	}
 
 	vault.SetSecret(files.SecretEntry{
-		Name: files.SecretCephSshPrivateKey,
+		Name: files.SecretCephSSHPrivateKey,
 		// The file name predates the key type switch; consumers read the secret by name.
 		File: &files.SecretFile{Name: "id_rsa", Content: privKey},
 	})
@@ -437,7 +437,7 @@ func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig, keyTyp
 // already present in vault. Only the private key is stored (as key.pem); the matching public key
 // is derived by the proxy at runtime.
 func EnsureSSHWorkspaceProxyHostKey(vault *files.InstallVault, keyType SSHKeyType) error {
-	if vault.GetSecret(files.SecretSshWorkspaceProxyHostKey) != nil {
+	if vault.GetSecret(files.SecretSSHWorkspaceProxyHostKey) != nil {
 		return nil
 	}
 
@@ -447,7 +447,7 @@ func EnsureSSHWorkspaceProxyHostKey(vault *files.InstallVault, keyType SSHKeyTyp
 	}
 
 	vault.SetSecret(files.SecretEntry{
-		Name: files.SecretSshWorkspaceProxyHostKey,
+		Name: files.SecretSSHWorkspaceProxyHostKey,
 		File: &files.SecretFile{Name: "key.pem", Content: privKey},
 	})
 

@@ -437,7 +437,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 
 		By("regenerating the per-cluster secrets for the secondary data center")
 
-		for _, name := range []string{files.SecretSelfSignedCaKeyPem, files.SecretCephSshPrivateKey} {
+		for _, name := range []string{files.SecretSelfSignedCaKeyPem, files.SecretCephSSHPrivateKey} {
 			Expect(secondaryVault.GetSecret(name)).NotTo(BeNil(), "secondary should have %s", name)
 			Expect(secondaryVault.GetSecret(name).File.Content).
 				NotTo(Equal(primaryVault.GetSecret(name).File.Content), "%s must be per data center", name)
