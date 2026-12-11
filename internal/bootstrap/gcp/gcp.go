@@ -82,6 +82,7 @@ func CheckOMSManagedLabel(labels map[string]string) bool {
 var DefaultInternalFlags = []string{
 	"headless-services",
 	"vcluster",
+	"vcluster-helm-integration",
 	"custom-service-image",
 	"ms-in-ls",
 }
