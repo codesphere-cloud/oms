@@ -322,12 +322,12 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0
 		return pm.GetDependencyPath(defaultK0sPath), nil
 	}
 
-	k0sBinaryPath, err := k0s.Download(k0sVersion, g.downloadOptions())
+	k0sBinary, err := k0s.Download(k0sVersion, g.downloadOptions())
 	if err != nil {
 		return "", fmt.Errorf("failed to get k0s binary: %w", err)
 	}
 
-	return k0sBinaryPath, nil
+	return k0sBinary.Path, nil
 }
 
 // getAirgapBundlePath returns the local airgap image bundle that k0sctl uploads to the
@@ -350,12 +350,12 @@ func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s Manager, k0sVersion stri
 		return bundlePath, nil
 	}
 
-	bundlePath, err := k0s.DownloadAirgapBundle(k0sVersion, "", g.downloadOptions())
+	bundle, err := k0s.DownloadAirgapBundle(k0sVersion, "", g.downloadOptions())
 	if err != nil {
 		return "", fmt.Errorf("failed to get k0s airgap bundle: %w", err)
 	}
 
-	return bundlePath, nil
+	return bundle.Path, nil
 }
 
 // absolutePath makes a path absolute, so that the k0sctl config works independent of the

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,14 @@ type DownloadOptions struct {
 	NoProgress bool
 	// CacheOnly fails instead of downloading when no matching cached copy exists.
 	CacheOnly bool
+}
+
+// DownloadResult describes an artifact that is available locally after a download request.
+type DownloadResult struct {
+	// Path is the local path of the artifact.
+	Path string
+	// Cached is true when an existing local copy was reused instead of being downloaded.
+	Cached bool
 }
 
 // githubReleaseAsset is a single downloadable asset of a GitHub release.
@@ -106,6 +115,13 @@ func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requested
 	}
 
 	return false
+}
+
+// logDownloadStart announces the download of subject, so the progress bar that follows
+// can be attributed to it. The source URL is only shown unless opts are quiet.
+func logDownloadStart(subject, downloadURL string, opts DownloadOptions) {
+	log.Printf("Downloading %s", subject)
+	io.Verbosef(!opts.Quiet, "Downloading from %s", downloadURL)
 }
 
 // downloadToPath downloads to a uniquely named partial file next to path and moves it

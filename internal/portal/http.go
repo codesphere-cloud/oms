@@ -97,13 +97,7 @@ func (c *HTTPWrapper) Download(url string, file io.Writer, quiet bool) error {
 		return fmt.Errorf("failed to get body: %d", resp.StatusCode)
 	}
 
-	if err := copyWithProgress(file, resp.Body, resp.ContentLength, quiet); err != nil {
-		return err
-	}
-
-	log.Println("Download finished successfully.")
-
-	return nil
+	return copyWithProgress(file, resp.Body, resp.ContentLength, quiet)
 }
 
 // copyWithProgress copies body to file and, unless quiet, renders the download progress

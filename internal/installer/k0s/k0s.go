@@ -8,11 +8,11 @@ package k0s
 import (
 	"context"
 	"fmt"
-	"log"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/portal"
@@ -32,8 +32,8 @@ const (
 //mockery:generate: true
 type Manager interface {
 	GetLatestVersion() (string, error)
-	Download(version string, opts DownloadOptions) (string, error)
-	DownloadAirgapBundle(version, path string, opts DownloadOptions) (string, error)
+	Download(version string, opts DownloadOptions) (DownloadResult, error)
+	DownloadAirgapBundle(version, path string, opts DownloadOptions) (DownloadResult, error)
 }
 
 // K0s downloads k0s releases from GitHub into the OMS cache.
@@ -89,32 +89,32 @@ func (k *K0s) GetLatestVersion() (string, error) {
 // Download downloads the Linux amd64 k0s binary of the specified version to the OMS cache
 // dir. It works on every host platform, so the binary can be prepared elsewhere and copied
 // to the installation host.
-func (k *K0s) Download(version string, opts DownloadOptions) (string, error) {
-	log.Printf("Downloading k0s version %s", version)
-
+func (k *K0s) Download(version string, opts DownloadOptions) (DownloadResult, error) {
 	cacheDir, err := ensureCacheDir(k.FileWriter, k.Env)
 	if err != nil {
-		return "", err
+		return DownloadResult{}, err
 	}
 
 	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, installer.InstallGoarch)
 
 	cachePath := filepath.Join(cacheDir, assetName)
 	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
-		return cachePath, nil
+		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 
 	if opts.CacheOnly {
-		return "", fmt.Errorf("k0s %s not found in OMS cache at '%s', download it first with 'oms download k0s --version %s'", version, cachePath, version)
+		return DownloadResult{}, fmt.Errorf("k0s %s not found in OMS cache at '%s', download it first with 'oms download k0s --version %s'", version, cachePath, version)
 	}
 
 	downloadURL := fmt.Sprintf("%s/%s/%s", k0sReleaseURL, version, assetName)
 
+	logDownloadStart(fmt.Sprintf("k0s %s binary", version), downloadURL, opts)
+
 	if err := downloadToPath(k.FileWriter, k.HTTP, cachePath, downloadURL, opts.NoProgress, 0755); err != nil {
-		return "", err
+		return DownloadResult{}, err
 	}
 
-	log.Printf("k0s binary downloaded and made executable at '%s'", cachePath)
+	io.Verbosef(!opts.Quiet, "k0s binary downloaded and made executable at '%s'", cachePath)
 
-	return cachePath, nil
+	return DownloadResult{Path: cachePath}, nil
 }
