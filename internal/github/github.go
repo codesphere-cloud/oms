@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package github fetches team members' SSH keys from the GitHub API.
 package github
 
 import (
@@ -9,7 +10,7 @@ import (
 )
 
 // GetSSHKeysFromGitHubTeam fetches the public SSH keys of all members of the specified GitHub team and formats them for inclusion in instance metadata.
-func GetSSHKeysFromGitHubTeam(ctx context.Context, client GitHubClient, org, teamSlug string) (string, error) {
+func GetSSHKeysFromGitHubTeam(ctx context.Context, client Client, org, teamSlug string) (string, error) {
 	if org == "" || teamSlug == "" {
 		return "", fmt.Errorf("GitHub team slug and org must be specified to fetch SSH keys from GitHub team")
 	}

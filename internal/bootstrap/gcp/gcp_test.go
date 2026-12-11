@@ -48,7 +48,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
 		bs *gcp.Bootstrapper
 
@@ -85,7 +85,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 		expectLocalVaults(fw, localVaults)
 
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{

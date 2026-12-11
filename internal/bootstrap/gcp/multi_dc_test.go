@@ -166,7 +166,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 			nodeClient,
 			portal.NewMockPortal(GinkgoT()),
 			util.NewFakeTime(),
-			github.NewMockGitHubClient(GinkgoT()),
+			github.NewMockClient(GinkgoT()),
 		)
 		Expect(err).NotTo(HaveOccurred())
 
