@@ -20,9 +20,9 @@ import (
 
 var _ = Describe("Single VM configuration", func() {
 	var (
-		b              *GCPBootstrapper
+		b              *Bootstrapper
 		manager        installer.InstallConfigManager
-		client         *MockGCPClientManager
+		client         *MockClientManager
 		nodeClient     *node.MockNodeClient
 		fw             *util.MockFileIO
 		n              *node.Node
@@ -36,11 +36,11 @@ var _ = Describe("Single VM configuration", func() {
 		manager, err = installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		client = NewMockGCPClientManager(GinkgoT())
+		client = NewMockClientManager(GinkgoT())
 		nodeClient = node.NewMockNodeClient(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		n = &node.Node{NodeClient: nodeClient, ExternalIP: "192.0.2.13"}
-		b = &GCPBootstrapper{
+		b = &Bootstrapper{
 			Env: &CodesphereEnvironment{
 				BaseDomain: "example.com", ProjectID: "project", DNSProjectID: "dns-project", OmsWorkdir: "/work", Jumpbox: n, GoogleACMEIssuer: true,
 				CodesphereRegistry: installer.CodesphereRegistryURL, CodesphereRegistryPassword: "portal-api-key",

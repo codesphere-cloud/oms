@@ -160,7 +160,7 @@ func (c *BootstrapGcpCmd) BootstrapGcp() error {
 		return fmt.Errorf("failed to initialize config manager: %w", err)
 	}
 
-	gcpClient := gcp.NewGCPClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	gcpClient := gcp.NewClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 	portalClient := portal.NewPortalClient(ctx)
 
 	githubClient, err := github.NewGitHubClient(ctx, c.CodesphereEnv.GitHubPAT)
@@ -173,7 +173,7 @@ func (c *BootstrapGcpCmd) BootstrapGcp() error {
 		sshClient.RegistryPassword = c.CodesphereEnv.GitHubPAT
 	}
 
-	bs, err := gcp.NewGCPBootstrapper(
+	bs, err := gcp.NewBootstrapper(
 		ctx,
 		c.Env,
 		stlog,
