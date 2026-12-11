@@ -7,10 +7,49 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
 	"os"
+	"syscall"
+	"time"
 
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 )
+
+const (
+	// maxDownloadRetries is the number of retries after consecutive download
+	// failures that made no progress.
+	maxDownloadRetries = 5
+	// initialDownloadRetryDelay is doubled after every failed retry.
+	initialDownloadRetryDelay = 2 * time.Second
+	maxDownloadRetryDelay     = 30 * time.Second
+)
+
+// Sleeper waits between download retries.
+//
+//mockery:generate: true
+type Sleeper interface {
+	// Sleep waits for d and returns early with the context's error when ctx is done.
+	Sleep(ctx context.Context, d time.Duration) error
+}
+
+// ContextSleeper is the production Sleeper based on a timer.
+type ContextSleeper struct{}
+
+// Sleep waits for d or until ctx is done.
+func (ContextSleeper) Sleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("wait interrupted: %w", ctx.Err())
+	case <-timer.C:
+		return nil
+	}
+}
 
 // DownloadOptions configures DownloadAndVerifyBuild.
 type DownloadOptions struct {
@@ -19,11 +58,15 @@ type DownloadOptions struct {
 	Resume bool
 	// Quiet suppresses download progress output.
 	Quiet bool
+	// Sleeper waits between retries of an interrupted download. Defaults to ContextSleeper.
+	Sleeper Sleeper
 }
 
 // DownloadAndVerifyBuild downloads the named artifact from build to destination
 // and verifies its checksum. It is shared by the download and copy package
 // commands so their download and verify behavior stays in sync.
+// A download interrupted by a transient failure, such as a portal restart, is
+// retried from the bytes already written.
 func DownloadAndVerifyBuild(ctx context.Context, p Portal, fileWriter intutil.FileIO, product Product, build Build, filename, destination string, opts DownloadOptions) error {
 	download, err := build.GetBuildForDownload(filename)
 	if err != nil {
@@ -36,21 +79,8 @@ func DownloadAndVerifyBuild(ctx context.Context, p Portal, fileWriter intutil.Fi
 	}
 	defer intutil.CloseFileIgnoreError(out)
 
-	fileSize := 0
-
-	if opts.Resume {
-		if fileInfo, statErr := out.Stat(); statErr == nil {
-			fileSize = int(fileInfo.Size())
-		}
-	}
-
-	if err := p.DownloadBuildArtifact(ctx, product, download, out, fileSize, opts.Quiet); err != nil {
-		// A resume at EOF may return 416. Only accept the existing archive if
-		// the portal supplied a checksum and the verification below succeeds.
-		verifyExisting := opts.Resume && fileSize > 0 && download.Artifacts[0].Md5Sum != "" && errors.Is(err, errDownloadRangeNotSatisfiable)
-		if !verifyExisting {
-			return fmt.Errorf("failed to download build: %w", err)
-		}
+	if err := downloadWithRetry(ctx, p, out, product, download, opts); err != nil {
+		return err
 	}
 
 	verifyFile, err := fileWriter.Open(destination)
@@ -64,6 +94,102 @@ func DownloadAndVerifyBuild(ctx context.Context, p Portal, fileWriter intutil.Fi
 	}
 
 	return nil
+}
+
+// downloadWithRetry downloads the artifact into out, resuming from the current
+// file size after a retryable failure. The retry budget is reset whenever an
+// attempt wrote new bytes, so long downloads survive several interruptions.
+func downloadWithRetry(ctx context.Context, p Portal, out *os.File, product Product, download Build, opts DownloadOptions) error {
+	sleeper := opts.Sleeper
+	if sleeper == nil {
+		sleeper = ContextSleeper{}
+	}
+
+	fileSize, err := sizeOf(out)
+	if err != nil {
+		return err
+	}
+
+	failures := 0
+
+	for {
+		err := p.DownloadBuildArtifact(ctx, product, download, out, fileSize, opts.Quiet)
+		if err == nil || acceptsExistingFile(err, fileSize, download) {
+			return nil
+		}
+
+		newSize, sizeErr := sizeOf(out)
+		if sizeErr != nil {
+			return fmt.Errorf("failed to download build: %w", errors.Join(err, sizeErr))
+		}
+
+		if newSize > fileSize {
+			failures = 0
+		}
+
+		failures++
+
+		if failures > maxDownloadRetries || !isRetryableDownloadError(ctx, err) {
+			return fmt.Errorf("failed to download build: %w", err)
+		}
+
+		delay := downloadRetryDelay(failures)
+		log.Printf("Download interrupted: %v. Retrying from byte %d in %s (retry %d/%d)\n", err, newSize, delay, failures, maxDownloadRetries)
+
+		if err := sleeper.Sleep(ctx, delay); err != nil {
+			return fmt.Errorf("download retry aborted: %w", err)
+		}
+
+		fileSize = newSize
+	}
+}
+
+// acceptsExistingFile reports whether a resumed download that the portal
+// answered with 416 may continue to verification. A resume at EOF may return
+// 416, so the existing file is accepted only if the portal supplied a checksum
+// that verification can check.
+func acceptsExistingFile(err error, fileSize int, download Build) bool {
+	return fileSize > 0 && download.Artifacts[0].Md5Sum != "" && errors.Is(err, errDownloadRangeNotSatisfiable)
+}
+
+// isRetryableDownloadError reports whether err is a transient failure, such as
+// a connection cut by a restarting portal pod or a 5xx response from the portal or its gateway.
+func isRetryableDownloadError(ctx context.Context, err error) bool {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+
+	var statusErr *portalStatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.StatusCode >= http.StatusInternalServerError
+	}
+
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+
+	var netErr net.Error
+
+	return errors.As(err, &netErr)
+}
+
+// downloadRetryDelay returns the exponential backoff before the given retry.
+func downloadRetryDelay(retry int) time.Duration {
+	delay := initialDownloadRetryDelay << (retry - 1)
+	if delay > maxDownloadRetryDelay {
+		return maxDownloadRetryDelay
+	}
+
+	return delay
+}
+
+func sizeOf(file *os.File) (int, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("failed to stat download destination: %w", err)
+	}
+
+	return int(info.Size()), nil
 }
 
 func openDestination(fileWriter intutil.FileIO, destination string, resume bool) (*os.File, error) {

@@ -22,7 +22,7 @@ import (
 var _ = Describe("HTTPWrapper", func() {
 	var (
 		httpWrapper    *portal.HTTPWrapper
-		mockHTTPClient *portal.MockHttpClient
+		mockHTTPClient *portal.MockHTTPClient
 		testURL        string
 		testMethod     string
 		testBody       io.Reader
@@ -32,7 +32,7 @@ var _ = Describe("HTTPWrapper", func() {
 	)
 
 	BeforeEach(func() {
-		mockHTTPClient = portal.NewMockHttpClient(GinkgoT())
+		mockHTTPClient = portal.NewMockHTTPClient(GinkgoT())
 		httpWrapper = &portal.HTTPWrapper{
 			HTTPClient: mockHTTPClient,
 		}
