@@ -36,6 +36,15 @@ const (
 	// argoDestinationServer is the in-cluster API server address, matching the
 	// cluster secret applied by "oms install codesphere dependencies".
 	argoDestinationServer = "https://kubernetes.default.svc"
+	// syncRetryLimit retries failed syncs without limit. ArgoCD does not repeat a failed automated
+	// sync of an unchanged source, so a first sync that fails while the cluster is still coming up
+	// (CRDs, webhooks or the repo server not ready yet) would otherwise never deploy the child
+	// Applications.
+	syncRetryLimit = -1
+	// syncRetryBackoff, syncRetryBackoffFactor and syncRetryMaxBackoff space out the retries.
+	syncRetryBackoff       = "10s"
+	syncRetryBackoffFactor = 2
+	syncRetryMaxBackoff    = "3m"
 )
 
 // AppOfApps holds the configuration for creating the ArgoCD Application of an app of apps
@@ -202,6 +211,14 @@ func (p *AppOfApps) createApplication(repoURL string, vals map[string]interface{
 				SyncOptions: argov1alpha1.SyncOptions{
 					"CreateNamespace=true",
 					"ServerSideApply=true",
+				},
+				Retry: &argov1alpha1.RetryStrategy{
+					Limit: syncRetryLimit,
+					Backoff: &argov1alpha1.Backoff{
+						Duration:    syncRetryBackoff,
+						Factor:      ptr.To[int64](syncRetryBackoffFactor),
+						MaxDuration: syncRetryMaxBackoff,
+					},
 				},
 			},
 		},
