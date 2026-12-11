@@ -257,7 +257,7 @@ func (g *restConfigGetter) ToRESTConfig() (*rest.Config, error) {
 func (g *restConfigGetter) ToDiscoveryClient() (discovery.CachedDiscoveryInterface, error) {
 	clientset, err := kubernetes.NewForConfig(rest.CopyConfig(g.config))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
 
 	return memory.NewMemCacheClient(clientset.Discovery()), nil

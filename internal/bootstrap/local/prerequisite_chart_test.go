@@ -20,7 +20,7 @@ var _ = Describe("prerequisite charts", func() {
 			return cfg.ChartName == "rook-ceph" && cfg.RepoURL == "https://charts.rook.io/release" &&
 				cfg.Namespace == "rook-ceph" && cfg.CreateNamespace
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{ctx: context.Background(), helmClient: helm}
+		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
 		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
 			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release", Namespace: "rook-ceph",
 		})).To(Succeed())
@@ -32,7 +32,7 @@ var _ = Describe("prerequisite charts", func() {
 		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ReleaseName == "rook-ceph" && cfg.Version == "1.0.0"
 		}), installer.UpgradeChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{ctx: context.Background(), helmClient: helm}
+		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
 		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
 			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release",
 			Namespace: "rook-ceph", TargetRevision: "1.0.0",
@@ -40,7 +40,7 @@ var _ = Describe("prerequisite charts", func() {
 	})
 
 	It("requires a Helm client", func() {
-		b := &LocalBootstrapper{}
+		b := &Bootstrapper{}
 		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{Name: "test"})).To(MatchError("helm client is not set"))
 	})
 })

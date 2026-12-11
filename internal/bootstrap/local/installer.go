@@ -31,7 +31,7 @@ const temporaryPostgresNodePortPrefix = "oms-masterdata-nodeport"
 // OMS portal, similar to how the GCP bootstrapper fetches it onto a jumpbox.
 // The package is downloaded into the directory that contains the config/secrets
 // files and its on-disk filename is returned.
-func (b *LocalBootstrapper) DownloadInstallerPackage() (string, error) {
+func (b *Bootstrapper) DownloadInstallerPackage() (string, error) {
 	if b.Env.InstallConfig == nil {
 		return "", fmt.Errorf("install config must be prepared before downloading a package")
 	}
@@ -54,7 +54,7 @@ func (b *LocalBootstrapper) DownloadInstallerPackage() (string, error) {
 //  1. Portal download: InstallVersion is set → download tar.gz, then extract.
 //  2. Local tar.gz/tgz: InstallLocal points to an archive → extract.
 //  3. Local directory: InstallLocal points to an already-unpacked directory → use as-is.
-func (b *LocalBootstrapper) PrepareInstallerBundle() (string, error) {
+func (b *Bootstrapper) PrepareInstallerBundle() (string, error) {
 	var bundlePath string
 
 	switch {
@@ -100,7 +100,7 @@ func (b *LocalBootstrapper) PrepareInstallerBundle() (string, error) {
 
 // PrepareInstaller resolves and extracts the installer bundle before the
 // bootstrap needs any version information from its BOM.
-func (b *LocalBootstrapper) PrepareInstaller() error {
+func (b *Bootstrapper) PrepareInstaller() error {
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" {
 		return nil
 	}
@@ -121,7 +121,7 @@ func (b *LocalBootstrapper) PrepareInstaller() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) createTemporaryPostgresNodePortEndpoint() (string, int32, func(), error) {
+func (b *Bootstrapper) createTemporaryPostgresNodePortEndpoint() (string, int32, func(), error) {
 	masterdataSvc := &corev1.Service{}
 
 	masterdataSvcKey := types.NamespacedName{Name: "masterdata-rw", Namespace: codesphereNamespace}
@@ -225,7 +225,7 @@ func getPostgresServicePort(svc *corev1.Service) (corev1.ServicePort, error) {
 	return port, nil
 }
 
-func (b *LocalBootstrapper) resolveNodeIPForNodePort() (string, error) {
+func (b *Bootstrapper) resolveNodeIPForNodePort() (string, error) {
 	nodeList := &corev1.NodeList{}
 	if err := b.kubeClient.List(b.ctx, nodeList); err != nil {
 		return "", fmt.Errorf("failed to list cluster nodes for NodePort endpoint: %w", err)
@@ -252,7 +252,7 @@ func (b *LocalBootstrapper) resolveNodeIPForNodePort() (string, error) {
 	return "", fmt.Errorf("failed to resolve node IP address for NodePort endpoint")
 }
 
-func (b *LocalBootstrapper) configurePostgresForMigration(host string, port int32) (func() error, error) {
+func (b *Bootstrapper) configurePostgresForMigration(host string, port int32) (func() error, error) {
 	previousMigration := b.Env.InstallConfig.Codesphere.Migration
 	b.Env.InstallConfig.Codesphere.Migration = &files.MigrationConfig{
 		Postgres: &files.MigrationPostgresConfig{

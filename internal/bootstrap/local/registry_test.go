@@ -12,7 +12,7 @@ import (
 
 var _ = Describe("Local bootstrap registry configuration", func() {
 	var (
-		b     *LocalBootstrapper
+		b     *Bootstrapper
 		vault *files.InstallVault
 	)
 
@@ -21,7 +21,7 @@ var _ = Describe("Local bootstrap registry configuration", func() {
 		vault = &files.InstallVault{}
 		manager := installer.NewMockInstallConfigManager(GinkgoT())
 		manager.EXPECT().GetVault().Return(vault)
-		b = &LocalBootstrapper{
+		b = &Bootstrapper{
 			icg: manager,
 			Env: &CodesphereEnvironment{
 				InstallConfig: &config, RegistryUser: "user", RegistryPassword: "password",

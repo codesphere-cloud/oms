@@ -17,12 +17,12 @@ import (
 var _ = Describe("ResolveAgeKey", func() {
 	var (
 		dir string
-		bs  *LocalBootstrapper
+		bs  *Bootstrapper
 	)
 
 	BeforeEach(func() {
 		dir = GinkgoT().TempDir()
-		bs = &LocalBootstrapper{
+		bs = &Bootstrapper{
 			fw:  util.NewFilesystemWriter(),
 			Env: &CodesphereEnvironment{SecretsFilePath: filepath.Join(dir, "prod.vault.yaml")},
 		}

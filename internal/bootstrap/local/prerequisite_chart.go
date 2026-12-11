@@ -16,7 +16,7 @@ type prerequisiteChartConfig struct {
 }
 
 // installPrerequisiteChart installs operators needed before Argo CD is available.
-func (b *LocalBootstrapper) installPrerequisiteChart(cfg prerequisiteChartConfig) error {
+func (b *Bootstrapper) installPrerequisiteChart(cfg prerequisiteChartConfig) error {
 	helm := b.helmClient
 	if helm == nil {
 		return fmt.Errorf("helm client is not set")

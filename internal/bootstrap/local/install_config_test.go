@@ -26,7 +26,7 @@ var _ = Describe("local bootstrap install config version", func() {
 
 			fw := util.NewMockFileIO(GinkgoT())
 			fw.EXPECT().Exists("config.yaml").Return(false)
-			bootstrapper := &LocalBootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
+			bootstrapper := &Bootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
 				Profile: "minimal", InstallConfigPath: "config.yaml", InstallVersion: version, InstallHash: hash, InstallLocal: local,
 			}}
 			Expect(bootstrapper.EnsureInstallConfig()).To(Succeed())
@@ -50,7 +50,7 @@ var _ = Describe("local bootstrap install config version", func() {
 
 		fw := util.NewMockFileIO(GinkgoT())
 		fw.EXPECT().Exists("config.yaml").Return(false)
-		bootstrapper := &LocalBootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
+		bootstrapper := &Bootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
 			Profile: "minimal", InstallConfigPath: "config.yaml", InstallVersion: "1.111.0", InstallHash: hash,
 		}}
 		Expect(bootstrapper.EnsureInstallConfig()).To(Succeed())
@@ -98,7 +98,7 @@ var _ = Describe("local bootstrap install config", func() {
 		manager, err := installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			fw:  util.NewFilesystemWriter(),
 			icg: manager,
 			Env: &CodesphereEnvironment{
@@ -159,7 +159,7 @@ cluster:
 		manager, err := installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			fw: util.NewFilesystemWriter(), icg: manager,
 			Env: &CodesphereEnvironment{BaseDomain: "cs.local", Profile: installer.PROFILE_DEV, InstallConfigPath: configPath, SecretsFilePath: vaultPath},
 		}

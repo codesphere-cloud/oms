@@ -34,7 +34,8 @@ const (
 	cnpgBOMComponent        = "postgres-operator"
 )
 
-func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
+// InstallCloudNativePGHelmChart installs the CloudNativePG operator chart from the installer BOM.
+func (b *Bootstrapper) InstallCloudNativePGHelmChart() error {
 	if b.installerBOM == nil {
 		return fmt.Errorf("installer BOM is not prepared")
 	}
@@ -80,7 +81,8 @@ func (b *LocalBootstrapper) InstallCloudNativePGHelmChart() error {
 	})
 }
 
-func (b *LocalBootstrapper) DeployPostgresDatabase() error {
+// DeployPostgresDatabase creates or updates the CloudNativePG cluster for the Codesphere database.
+func (b *Bootstrapper) DeployPostgresDatabase() error {
 	postgresCluster := &cnpgv1.Cluster{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      cnpgDatabaseClusterName,
@@ -112,7 +114,8 @@ func (b *LocalBootstrapper) DeployPostgresDatabase() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) WaitForPostgresDatabaseReady() error {
+// WaitForPostgresDatabaseReady waits until all instances of the PostgreSQL cluster are ready.
+func (b *Bootstrapper) WaitForPostgresDatabaseReady() error {
 	ctx, cancel := context.WithTimeout(b.ctx, cnpgReadyTimeout)
 	defer cancel()
 
@@ -139,7 +142,7 @@ func (b *LocalBootstrapper) WaitForPostgresDatabaseReady() error {
 
 	err := retry.OnError(backoff, isRetryableWaitError, func() error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("context done: %w", err)
 		}
 
 		cluster := &cnpgv1.Cluster{}
@@ -150,7 +153,7 @@ func (b *LocalBootstrapper) WaitForPostgresDatabaseReady() error {
 				return &retryableWaitError{err: fmt.Errorf("PostgreSQL cluster %q not found yet", cnpgDatabaseClusterName)}
 			}
 
-			return err
+			return fmt.Errorf("failed to get PostgreSQL cluster %q: %w", cnpgDatabaseClusterName, err)
 		}
 
 		lastPhase = cluster.Status.Phase
@@ -186,7 +189,8 @@ func (b *LocalBootstrapper) WaitForPostgresDatabaseReady() error {
 	return fmt.Errorf("failed to fetch PostgreSQL cluster %q: %w", cnpgDatabaseClusterName, err)
 }
 
-func (b *LocalBootstrapper) ReadPostgresSuperuserPassword() (string, error) {
+// ReadPostgresSuperuserPassword reads the superuser password of the PostgreSQL cluster from its secret.
+func (b *Bootstrapper) ReadPostgresSuperuserPassword() (string, error) {
 	clusterKey := client.ObjectKey{
 		Name:      cnpgDatabaseClusterName,
 		Namespace: codesphereNamespace,
@@ -220,7 +224,8 @@ func (b *LocalBootstrapper) ReadPostgresSuperuserPassword() (string, error) {
 	return string(passwordBytes), nil
 }
 
-func (b *LocalBootstrapper) ReadPostgresCA() (string, error) {
+// ReadPostgresCA reads the CA certificate of the PostgreSQL cluster from its secret.
+func (b *Bootstrapper) ReadPostgresCA() (string, error) {
 	secretName := cnpgDatabaseClusterName + "-ca"
 	secretKey := client.ObjectKey{
 		Name:      secretName,

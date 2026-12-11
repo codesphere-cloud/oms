@@ -52,7 +52,7 @@ type csiResourceEntry struct {
 // but preserves the default memory limits for each container.
 //
 // Config is based on https://github.com/rook/rook/blob/master/deploy/charts/rook-ceph/values.yaml#L233
-func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error) {
+func (b *Bootstrapper) buildRookHelmValues() (map[string]interface{}, error) {
 	limitOnly := func(memory string) map[string]interface{} {
 		return map[string]interface{}{
 			"limits":   map[string]string{"memory": memory},
@@ -63,7 +63,7 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 	marshalCSIResources := func(entries []csiResourceEntry) (string, error) {
 		b, err := json.Marshal(entries)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("failed to marshal CSI resources: %w", err)
 		}
 
 		return string(b), nil
@@ -136,7 +136,8 @@ func (b *LocalBootstrapper) buildRookHelmValues() (map[string]interface{}, error
 	return values, nil
 }
 
-func (b *LocalBootstrapper) InstallRookHelmChart() error {
+// InstallRookHelmChart installs the Rook Ceph operator chart.
+func (b *Bootstrapper) InstallRookHelmChart() error {
 	helmValues, err := b.buildRookHelmValues()
 	if err != nil {
 		return fmt.Errorf("failed to build Helm values: %w", err)
@@ -148,7 +149,8 @@ func (b *LocalBootstrapper) InstallRookHelmChart() error {
 	})
 }
 
-func (b *LocalBootstrapper) DeployTestCephCluster() error {
+// DeployTestCephCluster creates or updates a single-node Ceph cluster based on Rook's test cluster example.
+func (b *Bootstrapper) DeployTestCephCluster() error {
 	// Ceph test cluster config from https://github.com/rook/rook/blob/0e05c6afff25a4e03649dd2092a5a10c3349fd9c/deploy/examples/cluster-test.yaml
 	cephCluster := &rookcephv1.CephCluster{
 		ObjectMeta: metav1.ObjectMeta{
@@ -233,7 +235,7 @@ func (b *LocalBootstrapper) DeployTestCephCluster() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) cephDeviceSelection() rookcephv1.Selection {
+func (b *Bootstrapper) cephDeviceSelection() rookcephv1.Selection {
 	selection := rookcephv1.Selection{UseAllDevices: ptr.To(true)}
 	if b.Env.CephDeviceFilter != "" || b.Env.CephDevicePathFilter != "" {
 		selection.UseAllDevices = ptr.To(false)
@@ -244,7 +246,8 @@ func (b *LocalBootstrapper) cephDeviceSelection() rookcephv1.Selection {
 	return selection
 }
 
-func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
+// WaitForTestCephClusterReady waits until the Ceph cluster is ready.
+func (b *Bootstrapper) WaitForTestCephClusterReady() error {
 	ctx, cancel := context.WithTimeout(b.ctx, rookReadyTimeout)
 	defer cancel()
 
@@ -271,7 +274,7 @@ func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 
 	err := retry.OnError(backoff, isRetryableWaitError, func() error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("context done: %w", err)
 		}
 
 		cluster := &rookcephv1.CephCluster{}
@@ -282,7 +285,7 @@ func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 				return &retryableWaitError{err: fmt.Errorf("ceph cluster %q not found yet", rookClusterName)}
 			}
 
-			return err
+			return fmt.Errorf("failed to get Ceph cluster %q: %w", rookClusterName, err)
 		}
 
 		lastPhase = string(cluster.Status.Phase)
@@ -318,7 +321,8 @@ func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
 	return fmt.Errorf("failed to fetch Ceph cluster %q: %w", rookClusterName, err)
 }
 
-func (b *LocalBootstrapper) DeployCephBlockPoolAndStorageClass() error {
+// DeployCephBlockPoolAndStorageClass creates the Ceph block pool and the storage class that uses it.
+func (b *Bootstrapper) DeployCephBlockPoolAndStorageClass() error {
 	// Create CephBlockPool
 	blockPool := &rookcephv1.CephBlockPool{
 		ObjectMeta: metav1.ObjectMeta{

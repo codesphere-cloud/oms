@@ -655,8 +655,8 @@ var _ = Describe("addMissingSecrets", func() {
 		_, err := addMissingSecrets(config, vault, secrets.SSHKeyTypeRSA)
 
 		Expect(err).ToNot(HaveOccurred())
-		Expect(vault.GetSecret(files.SecretCephSshPrivateKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
-		Expect(vault.GetSecret(files.SecretSshWorkspaceProxyHostKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(vault.GetSecret(files.SecretCephSSHPrivateKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(vault.GetSecret(files.SecretSSHWorkspaceProxyHostKey).File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
 	})
 
 	It("does not offer the OpenFGA preshared key to a data center that uses another data center's OpenFGA", func() {
@@ -679,7 +679,7 @@ var _ = Describe("addMissingSecrets", func() {
 		})
 		// EnsureDefaultSecrets overwrites this one unconditionally when it runs directly.
 		vault.SetSecret(files.SecretEntry{
-			Name:   files.SecretDigitalOceanApiToken,
+			Name:   files.SecretDigitalOceanAPIToken,
 			Fields: &files.SecretFields{Password: "a-real-token"},
 		})
 
@@ -687,8 +687,8 @@ var _ = Describe("addMissingSecrets", func() {
 
 		Expect(err).ToNot(HaveOccurred())
 		Expect(added).ToNot(ContainElement(files.SecretMounterHmacSecret))
-		Expect(added).ToNot(ContainElement(files.SecretDigitalOceanApiToken))
+		Expect(added).ToNot(ContainElement(files.SecretDigitalOceanAPIToken))
 		Expect(vault.GetSecret(files.SecretMounterHmacSecret).Fields.Password).To(Equal("operator-supplied-secret"))
-		Expect(vault.GetSecret(files.SecretDigitalOceanApiToken).Fields.Password).To(Equal("a-real-token"))
+		Expect(vault.GetSecret(files.SecretDigitalOceanAPIToken).Fields.Password).To(Equal("a-real-token"))
 	})
 })

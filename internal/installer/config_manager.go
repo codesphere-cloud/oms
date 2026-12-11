@@ -113,7 +113,7 @@ func (g *InstallConfig) LoadInstallConfigFromFile(configPath string) error {
 
 	data, err = configtemplating.RenderInstallConfigTemplate(data, store)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to render install config template: %w", err)
 	}
 
 	config := files.NewRootConfig()
@@ -382,7 +382,7 @@ func (g *InstallConfig) ValidateVault() []string {
 	}
 
 	errors := []string{}
-	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSshPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey}
+	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSSHPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey}
 	foundSecrets := make(map[string]bool)
 
 	for _, secret := range g.Vault.Secrets {

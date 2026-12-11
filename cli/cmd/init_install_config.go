@@ -785,7 +785,7 @@ func (c *InitInstallConfigCmd) updateConfigFromOpts(config *files.RootConfig, va
 		}
 
 		if c.Opts.OpenfgaBackupsAccessKeyID != "" {
-			vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyId, Fields: &files.SecretFields{Password: c.Opts.OpenfgaBackupsAccessKeyID}})
+			vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyID, Fields: &files.SecretFields{Password: c.Opts.OpenfgaBackupsAccessKeyID}})
 		}
 
 		if c.Opts.OpenfgaBackupsSecretAccessKey != "" {
