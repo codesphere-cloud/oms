@@ -44,13 +44,13 @@ var _ = Describe("GCP Bootstrapper", func() {
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
 		mockGitHubClient *github.MockGitHubClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -58,7 +58,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -79,7 +79,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"": nil, "fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
@@ -126,8 +126,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 			CephNodes:         []*node.Node{fakeNode("ceph-1", nodeClient), fakeNode("ceph-2", nodeClient), fakeNode("ceph-3", nodeClient)},
 		}
 	})
-	Describe("NewGCPBootstrapper", func() {
-		It("creates a valid GCPBootstrapper", func() {
+	Describe("NewBootstrapper", func() {
+		It("creates a valid Bootstrapper", func() {
 			csEnv = &gcp.CodesphereEnvironment{}
 
 			Expect(bs).NotTo(BeNil())
@@ -1415,7 +1415,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				icg = installer.NewMockInstallConfigManager(GinkgoT())
 				icg.EXPECT().GetVault().Return(&files.InstallVault{})
 
-				gc = gcp.NewMockGCPClientManager(GinkgoT())
+				gc = gcp.NewMockClientManager(GinkgoT())
 				fw = util.NewMockFileIO(GinkgoT())
 			})
 
@@ -1739,7 +1739,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	Describe("EnsureRootLoginEnabled", func() {
 		Context("When WaitReady times out", func() {
 			It("fails", func() {
-				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("TIMEOUT!"))
+				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("timeout"))
 
 				err := bs.EnsureRootLoginEnabled()
 				Expect(err).To(HaveOccurred())
