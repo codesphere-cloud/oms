@@ -15,6 +15,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/codesphere-cloud/oms/internal/util"
 	"helm.sh/helm/v4/pkg/action"
 	"helm.sh/helm/v4/pkg/chart"
 	"helm.sh/helm/v4/pkg/chart/loader"
@@ -57,6 +58,9 @@ type ChartConfig struct {
 	Values          map[string]interface{}
 	CreateNamespace bool
 	WaitStrategy    kube.WaitStrategy // "" defaults to kube.StatusWatcherStrategy
+	Timeout         time.Duration     // zero uses the default Helm timeout
+	// ValuesFromDefaults builds overrides that depend on the pinned chart's defaults.
+	ValuesFromDefaults func(map[string]any) (map[string]any, error)
 }
 
 type InstallChartOptions struct {
@@ -294,6 +298,14 @@ func waitStrategy(s kube.WaitStrategy) kube.WaitStrategy {
 	return s
 }
 
+func chartTimeout(timeout time.Duration) time.Duration {
+	if timeout > 0 {
+		return timeout
+	}
+
+	return 5 * time.Minute
+}
+
 func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, error) {
 	env, err := h.newHelmEnv(namespace)
 	if err != nil {
@@ -356,7 +368,7 @@ func (h *helmClient) InstallChart(ctx context.Context, cfg ChartConfig, opts Ins
 	installClient.WaitStrategy = waitStrategy(cfg.WaitStrategy)
 	installClient.Version = cfg.Version
 	installClient.RepoURL = cfg.RepoURL
-	installClient.Timeout = 5 * time.Minute
+	installClient.Timeout = chartTimeout(cfg.Timeout)
 	installClient.ForceConflicts = opts.ForceConflicts
 
 	chartPath, err := installClient.LocateChart(cfg.ChartName, env.settings)
@@ -369,7 +381,12 @@ func (h *helmClient) InstallChart(ctx context.Context, cfg ChartConfig, opts Ins
 		return fmt.Errorf("load chart failed: %w", err)
 	}
 
-	_, err = installClient.RunWithContext(ctx, chartRequested, cfg.Values)
+	values, err := cfg.valuesFor(chartRequested)
+	if err != nil {
+		return err
+	}
+
+	_, err = installClient.RunWithContext(ctx, chartRequested, values)
 	if err != nil {
 		return fmt.Errorf("install failed: %w", err)
 	}
@@ -399,7 +416,7 @@ func (h *helmClient) UpgradeChart(ctx context.Context, cfg ChartConfig, opts Upg
 	upgradeClient.WaitStrategy = waitStrategy(cfg.WaitStrategy)
 	upgradeClient.Version = cfg.Version
 	upgradeClient.RepoURL = cfg.RepoURL
-	upgradeClient.Timeout = 5 * time.Minute
+	upgradeClient.Timeout = chartTimeout(cfg.Timeout)
 	upgradeClient.MaxHistory = maxReleaseHistory
 	upgradeClient.ForceConflicts = opts.ForceConflicts
 	upgradeClient.TakeOwnership = opts.TakeOwnership
@@ -414,7 +431,12 @@ func (h *helmClient) UpgradeChart(ctx context.Context, cfg ChartConfig, opts Upg
 		return fmt.Errorf("load chart failed: %w", err)
 	}
 
-	_, err = upgradeClient.RunWithContext(ctx, cfg.ReleaseName, chartRequested, cfg.Values)
+	values, err := cfg.valuesFor(chartRequested)
+	if err != nil {
+		return err
+	}
+
+	_, err = upgradeClient.RunWithContext(ctx, cfg.ReleaseName, chartRequested, values)
 	if err != nil {
 		return fmt.Errorf("upgrade failed: %w", err)
 	}
@@ -460,4 +482,22 @@ func (h *helmClient) WaitForResources(ctx context.Context, apiVersion, kind stri
 	}
 
 	return nil
+}
+
+func (cfg ChartConfig) valuesFor(loaded chart.Charter) (map[string]any, error) {
+	if cfg.ValuesFromDefaults == nil {
+		return cfg.Values, nil
+	}
+
+	accessor, err := chart.NewAccessor(loaded)
+	if err != nil {
+		return nil, fmt.Errorf("access chart defaults: %w", err)
+	}
+
+	values, err := cfg.ValuesFromDefaults(accessor.Values())
+	if err != nil {
+		return nil, fmt.Errorf("configure %s chart values: %w", cfg.ChartName, err)
+	}
+
+	return util.DeepMergeMaps(values, cfg.Values), nil
 }
