@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package local bootstraps a Codesphere environment into an existing local Kubernetes cluster.
 package local
 
 import (
@@ -51,6 +52,7 @@ type CephUserCredentials struct {
 	Key    string
 }
 
+// RGWUserCredentials holds the S3 access and secret key of a Ceph RGW user.
 type RGWUserCredentials struct {
 	AccessKey string
 	SecretKey string
@@ -77,7 +79,7 @@ type cephClientDef struct {
 }
 
 // DeployCephFilesystem creates the CephFS filesystem "codesphere" via a CephFilesystem CRD.
-func (b *LocalBootstrapper) DeployCephFilesystem() error {
+func (b *Bootstrapper) DeployCephFilesystem() error {
 	fs := &rookcephv1.CephFilesystem{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      cephFilesystemName,
@@ -124,7 +126,7 @@ func (b *LocalBootstrapper) DeployCephFilesystem() error {
 }
 
 // DeployCephFilesystemSubVolumeGroup creates the "workspace-volumes" SubVolumeGroup on the CephFS filesystem.
-func (b *LocalBootstrapper) DeployCephFilesystemSubVolumeGroup() error {
+func (b *Bootstrapper) DeployCephFilesystemSubVolumeGroup() error {
 	svg := &rookcephv1.CephFilesystemSubVolumeGroup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      cephSubVolumeGroupName,
@@ -148,7 +150,7 @@ func (b *LocalBootstrapper) DeployCephFilesystemSubVolumeGroup() error {
 
 // EnsureCephUsers creates the Ceph users required by Codesphere and returns
 // all resulting Ceph and RGW credentials.
-func (b *LocalBootstrapper) EnsureCephUsers() (*CephCredentials, error) {
+func (b *Bootstrapper) EnsureCephUsers() (*CephCredentials, error) {
 	b.stlog.Logf("Ensuring Ceph users and collecting credentials")
 
 	clients := []cephClientDef{
@@ -264,7 +266,7 @@ func (b *LocalBootstrapper) EnsureCephUsers() (*CephCredentials, error) {
 
 // ReadCephMonHosts reads the Rook object store status and converts the
 // insecure RGW endpoints into Ceph hosts for the internal install config.
-func (b *LocalBootstrapper) ReadCephMonHosts() ([]files.CephHost, error) {
+func (b *Bootstrapper) ReadCephMonHosts() ([]files.CephHost, error) {
 	store := &rookcephv1.CephObjectStore{}
 
 	key := client.ObjectKey{Name: rgwObjectStoreName, Namespace: rookNamespace}
@@ -321,7 +323,8 @@ func parseObjectStoreEndpointHost(endpoint string) (string, error) {
 	return parsed.Hostname(), nil
 }
 
-func (b *LocalBootstrapper) DeployRGWGateway() error {
+// DeployRGWGateway deploys the Ceph RGW realm, zone group, zone and object store.
+func (b *Bootstrapper) DeployRGWGateway() error {
 	if err := b.deployRGWRealm(); err != nil {
 		return err
 	}
@@ -337,7 +340,7 @@ func (b *LocalBootstrapper) DeployRGWGateway() error {
 	return b.deployRGWObjectStore()
 }
 
-func (b *LocalBootstrapper) deployRGWRealm() error {
+func (b *Bootstrapper) deployRGWRealm() error {
 	realm := &rookcephv1.CephObjectRealm{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      rgwRealmName,
@@ -359,7 +362,7 @@ func (b *LocalBootstrapper) deployRGWRealm() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) deployRGWZoneGroup() error {
+func (b *Bootstrapper) deployRGWZoneGroup() error {
 	zoneGroup := &rookcephv1.CephObjectZoneGroup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      rgwZoneGroupName,
@@ -381,7 +384,7 @@ func (b *LocalBootstrapper) deployRGWZoneGroup() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) deployRGWZone() error {
+func (b *Bootstrapper) deployRGWZone() error {
 	zone := &rookcephv1.CephObjectZone{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      rgwZoneName,
@@ -418,7 +421,7 @@ func (b *LocalBootstrapper) deployRGWZone() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) deployRGWObjectStore() error {
+func (b *Bootstrapper) deployRGWObjectStore() error {
 	store := &rookcephv1.CephObjectStore{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      rgwObjectStoreName,
@@ -470,7 +473,7 @@ func (b *LocalBootstrapper) deployRGWObjectStore() error {
 // behavior of the private cloud installer and pass
 // explicit monitor and admin-auth settings to avoid relying on pod-local Ceph
 // config files or keyrings.
-func (b *LocalBootstrapper) EnsureRGWAdminUser() (*RGWUserCredentials, error) {
+func (b *Bootstrapper) EnsureRGWAdminUser() (*RGWUserCredentials, error) {
 	b.stlog.Logf("Creating or reconciling RGW admin user %q via radosgw-admin", rgwAdminUserName)
 
 	createArgs := []string{
@@ -533,7 +536,7 @@ func (b *LocalBootstrapper) EnsureRGWAdminUser() (*RGWUserCredentials, error) {
 	return creds, nil
 }
 
-func (b *LocalBootstrapper) appendCephMonitorArgs(args []string) ([]string, error) {
+func (b *Bootstrapper) appendCephMonitorArgs(args []string) ([]string, error) {
 	monHosts, err := b.readCephMonitorHosts()
 	if err != nil {
 		return nil, err
@@ -552,7 +555,7 @@ func (b *LocalBootstrapper) appendCephMonitorArgs(args []string) ([]string, erro
 	}, args...), nil
 }
 
-func (b *LocalBootstrapper) readCephMonitorHosts() (string, error) {
+func (b *Bootstrapper) readCephMonitorHosts() (string, error) {
 	cm := &corev1.ConfigMap{}
 
 	key := client.ObjectKey{Name: cephMonEndpointsConfigMap, Namespace: rookNamespace}
@@ -591,7 +594,7 @@ func (b *LocalBootstrapper) readCephMonitorHosts() (string, error) {
 	return strings.Join(monHosts, ","), nil
 }
 
-func (b *LocalBootstrapper) readCephAdminAuth() (string, string, error) {
+func (b *Bootstrapper) readCephAdminAuth() (string, string, error) {
 	secret := &corev1.Secret{}
 
 	key := client.ObjectKey{Name: cephMonSecretName, Namespace: rookNamespace}
@@ -616,7 +619,7 @@ func (b *LocalBootstrapper) readCephAdminAuth() (string, string, error) {
 // fn should return a *retryableWaitError to signal that polling should continue,
 // a nil error on success, or any other error to abort immediately.
 // On timeout the timeoutMsg is used as the error message.
-func (b *LocalBootstrapper) retryWithBackoff(timeout time.Duration, timeoutMsg string, fn func(ctx context.Context) error) error {
+func (b *Bootstrapper) retryWithBackoff(timeout time.Duration, timeoutMsg string, fn func(ctx context.Context) error) error {
 	ctx, cancel := context.WithTimeout(b.ctx, timeout)
 	defer cancel()
 
@@ -634,7 +637,7 @@ func (b *LocalBootstrapper) retryWithBackoff(timeout time.Duration, timeoutMsg s
 
 	err := retry.OnError(backoff, isRetryableWaitError, func() error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("context done: %w", err)
 		}
 
 		return fn(ctx)
@@ -650,7 +653,7 @@ func (b *LocalBootstrapper) retryWithBackoff(timeout time.Duration, timeoutMsg s
 	return fmt.Errorf("failed while waiting: %w", err)
 }
 
-func (b *LocalBootstrapper) waitForRGWPod() (*corev1.Pod, error) {
+func (b *Bootstrapper) waitForRGWPod() (*corev1.Pod, error) {
 	var pod *corev1.Pod
 
 	err := b.retryWithBackoff(cephObjectUserReadyTimeout,
@@ -677,7 +680,7 @@ func (b *LocalBootstrapper) waitForRGWPod() (*corev1.Pod, error) {
 	return pod, nil
 }
 
-func (b *LocalBootstrapper) getRGWPod() (*corev1.Pod, error) {
+func (b *Bootstrapper) getRGWPod() (*corev1.Pod, error) {
 	serviceName := "rook-ceph-rgw-" + rgwObjectStoreName
 
 	service := &corev1.Service{}
@@ -714,7 +717,7 @@ func (b *LocalBootstrapper) getRGWPod() (*corev1.Pod, error) {
 	return nil, &retryableWaitError{err: fmt.Errorf("no running RGW pod found for service %q", serviceName)}
 }
 
-func (b *LocalBootstrapper) execRadosGWAdmin(args []string) (string, string, error) {
+func (b *Bootstrapper) execRadosGWAdmin(args []string) (string, string, error) {
 	pod, err := b.waitForRGWPod()
 	if err != nil {
 		return "", "", err
@@ -725,7 +728,7 @@ func (b *LocalBootstrapper) execRadosGWAdmin(args []string) (string, string, err
 	return b.execInPod(pod.Namespace, pod.Name, pod.Spec.Containers[0].Name, command)
 }
 
-func (b *LocalBootstrapper) execInPod(namespace, podName, containerName string, command []string) (string, string, error) {
+func (b *Bootstrapper) execInPod(namespace, podName, containerName string, command []string) (string, string, error) {
 	clientset, err := kubernetes.NewForConfig(b.restConfig)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create kubernetes clientset: %w", err)
@@ -815,7 +818,7 @@ func getSecretDataValue(secret *corev1.Secret, keys ...string) (string, error) {
 	return "", fmt.Errorf("secret %q does not contain any of the expected keys %q", secret.Name, strings.Join(keys, ", "))
 }
 
-func (b *LocalBootstrapper) waitForCephObjectStoreReady(name string) error {
+func (b *Bootstrapper) waitForCephObjectStoreReady(name string) error {
 	storeKey := client.ObjectKey{Name: name, Namespace: rookNamespace}
 	lastPhase := ""
 
@@ -828,7 +831,7 @@ func (b *LocalBootstrapper) waitForCephObjectStoreReady(name string) error {
 					return &retryableWaitError{err: fmt.Errorf("CephObjectStore %q not found yet", name)}
 				}
 
-				return err
+				return fmt.Errorf("failed to get CephObjectStore %q: %w", name, err)
 			}
 
 			if store.Status != nil {
@@ -844,7 +847,7 @@ func (b *LocalBootstrapper) waitForCephObjectStoreReady(name string) error {
 }
 
 // readCephFSID reads the Ceph FSID from the CephCluster status.
-func (b *LocalBootstrapper) readCephFSID() (string, error) {
+func (b *Bootstrapper) readCephFSID() (string, error) {
 	cluster := &rookcephv1.CephCluster{}
 
 	key := client.ObjectKey{Name: rookClusterName, Namespace: rookNamespace}
@@ -861,7 +864,7 @@ func (b *LocalBootstrapper) readCephFSID() (string, error) {
 
 // readCephClientSecret reads the key from the K8s Secret created by the Rook operator for a CephClient CR.
 // The secret is named "rook-ceph-client-<name>" in the rook-ceph namespace.
-func (b *LocalBootstrapper) readCephClientSecret(name string) (*CephUserCredentials, error) {
+func (b *Bootstrapper) readCephClientSecret(name string) (*CephUserCredentials, error) {
 	secretName := "rook-ceph-client-" + name
 	secret := &corev1.Secret{}
 
@@ -882,7 +885,7 @@ func (b *LocalBootstrapper) readCephClientSecret(name string) (*CephUserCredenti
 }
 
 // readCSISecret reads a Rook-managed CSI secret from the rook-ceph namespace.
-func (b *LocalBootstrapper) readCSISecret(secretName, idKey, keyKey string) (*CephUserCredentials, error) {
+func (b *Bootstrapper) readCSISecret(secretName, idKey, keyKey string) (*CephUserCredentials, error) {
 	secret := &corev1.Secret{}
 
 	key := client.ObjectKey{Name: secretName, Namespace: rookNamespace}
@@ -907,7 +910,7 @@ func (b *LocalBootstrapper) readCSISecret(secretName, idKey, keyKey string) (*Ce
 }
 
 // waitForCephFilesystemReady polls until the CephFilesystem reaches the Ready phase.
-func (b *LocalBootstrapper) waitForCephFilesystemReady() error {
+func (b *Bootstrapper) waitForCephFilesystemReady() error {
 	fsKey := client.ObjectKey{Name: cephFilesystemName, Namespace: rookNamespace}
 	lastPhase := ""
 
@@ -920,7 +923,7 @@ func (b *LocalBootstrapper) waitForCephFilesystemReady() error {
 					return &retryableWaitError{err: fmt.Errorf("CephFilesystem %q not found yet", cephFilesystemName)}
 				}
 
-				return err
+				return fmt.Errorf("failed to get CephFilesystem %q: %w", cephFilesystemName, err)
 			}
 
 			if fs.Status != nil {
@@ -939,7 +942,7 @@ func (b *LocalBootstrapper) waitForCephFilesystemReady() error {
 }
 
 // waitForCephClientReady polls until the CephClient reaches the Ready phase.
-func (b *LocalBootstrapper) waitForCephClientReady(name string) error {
+func (b *Bootstrapper) waitForCephClientReady(name string) error {
 	ccKey := client.ObjectKey{Name: name, Namespace: rookNamespace}
 	lastPhase := ""
 
@@ -952,7 +955,7 @@ func (b *LocalBootstrapper) waitForCephClientReady(name string) error {
 					return &retryableWaitError{err: fmt.Errorf("CephClient %q not found yet", name)}
 				}
 
-				return err
+				return fmt.Errorf("failed to get CephClient %q: %w", name, err)
 			}
 
 			if cc.Status != nil {

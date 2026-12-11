@@ -34,7 +34,7 @@ func TestSharedGatewayCreatesAndUpdatesResources(t *testing.T) {
 	config.Codesphere.WorkspaceHostingBaseDomain = "ws.example.com"
 	config.Codesphere.CustomDomains.CNameBaseDomain = "custom.example.com"
 
-	b := &LocalBootstrapper{ctx: ctx, kubeClient: kube, Env: &CodesphereEnvironment{InstallConfig: &config}}
+	b := &Bootstrapper{ctx: ctx, kubeClient: kube, Env: &CodesphereEnvironment{InstallConfig: &config}}
 	for range 2 {
 		if err := b.ExposeSharedGateway(); err != nil {
 			t.Fatal(err)

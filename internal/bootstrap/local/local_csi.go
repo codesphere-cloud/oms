@@ -19,7 +19,7 @@ const (
 )
 
 // InstallLocalCSIProvisioner installs the chart and selects its storage class as default.
-func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
+func (b *Bootstrapper) InstallLocalCSIProvisioner() error {
 	repoURL, err := b.Env.chartsRegistryURL()
 	if err != nil {
 		return err
@@ -39,7 +39,7 @@ func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
 	return b.setLocalStorageClassDefault()
 }
 
-func (b *LocalBootstrapper) localCSIChartValues() map[string]interface{} {
+func (b *Bootstrapper) localCSIChartValues() map[string]interface{} {
 	values := map[string]interface{}{
 		"storageClass": map[string]interface{}{
 			"name":      localStorageClassName,
@@ -53,7 +53,7 @@ func (b *LocalBootstrapper) localCSIChartValues() map[string]interface{} {
 	return values
 }
 
-func (b *LocalBootstrapper) setLocalStorageClassDefault() error {
+func (b *Bootstrapper) setLocalStorageClassDefault() error {
 	key := client.ObjectKey{Name: localStorageClassName}
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		storageClass := &storagev1.StorageClass{}

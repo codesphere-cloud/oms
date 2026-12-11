@@ -21,7 +21,7 @@ var _ = Describe("CloudNativePG chart", func() {
 		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/postgres-operator" && cfg.Version == "1.2.3"
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{RegistryUser: "user", RegistryPassword: "provided-password"},
 			installerBOM: &bom.Config{Components: map[string]bom.ComponentConfig{
@@ -41,7 +41,7 @@ var _ = Describe("CloudNativePG chart", func() {
 			return cfg.ChartName == "oci://registry.example.com/team/codesphere-cloud/charts/postgres-operator" &&
 				cfg.Version == "1.2.3" && cfg.Namespace == codesphereNamespace
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{
 				RegistryUser: "user", RegistryPassword: "password",
@@ -64,7 +64,7 @@ var _ = Describe("CloudNativePG chart", func() {
 			return cfg.ChartName == "oci://registry.example.com/custom/codesphere-cloud/charts/postgres-operator" &&
 				cfg.Version == "1.2.3" && cfg.Namespace == codesphereNamespace
 		}), installer.UpgradeChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm,
 			Env: &CodesphereEnvironment{
 				RegistryUser: "user", RegistryPassword: "password",

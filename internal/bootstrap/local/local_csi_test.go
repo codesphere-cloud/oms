@@ -41,7 +41,7 @@ var _ = Describe("local CSI storage", func() {
 				cfg.Version == "0.2.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
 				storageClass["name"] == "local-rwx" && storageClass["isDefault"] == true
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm, kubeClient: kube,
 			Env: &CodesphereEnvironment{RegistryUser: "user", RegistryPassword: "password"},
 		}
@@ -65,19 +65,19 @@ var _ = Describe("local CSI storage", func() {
 	})
 
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{K0s: true}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{K0s: true}}
 		Expect(b.localCSIChartValues()).To(HaveKeyWithValue("nfsCSI", map[string]interface{}{
 			"kubeletDir": "/var/lib/k0s/kubelet",
 		}))
 	})
 
 	It("uses the upstream kubelet directory on other Kubernetes distributions", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{}}
 		Expect(b.localCSIChartValues()).NotTo(HaveKey("nfsCSI"))
 	})
 
 	It("configures local storage values idempotently", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{
+		b := &Bootstrapper{Env: &CodesphereEnvironment{
 			StorageEngine: StorageEngineLocal,
 			InternalFlags: []string{"existing"},
 			InstallConfig: &files.RootConfig{Codesphere: files.CodesphereConfig{
@@ -118,7 +118,7 @@ var _ = Describe("local CSI storage", func() {
 				S3: &files.S3ManagedServiceConfig{},
 			},
 		}
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{
+		b := &Bootstrapper{Env: &CodesphereEnvironment{
 			StorageEngine: StorageEngineRookCeph,
 			InstallConfig: config,
 		}}
