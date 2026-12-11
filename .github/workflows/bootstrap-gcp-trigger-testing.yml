@@ -33,9 +33,9 @@ on:
         type: boolean
         default: false
       ttl:
-        description: Project TTL; expired projects are deleted by the monorepo's cleanup cron.
+        description: Project TTL; expired projects are deleted by the monorepo's cleanup cron. Empty means 4h on RHEL and 2h otherwise.
         type: string
-        default: 2h
+        default: ""
 
 jobs:
   changes:
@@ -101,7 +101,8 @@ jobs:
       os: ${{ inputs.rhel && 'rhel-9' || 'ubuntu' }}
       prevent-destroy: ${{ inputs.prevent_destroy || false }}
       keep-on-failure: ${{ github.event_name == 'pull_request' }}
-      ttl: ${{ inputs.ttl || '2h' }}
+      # A RHEL bootstrap takes almost 2h, so 2h would delete a failed project right after it failed.
+      ttl: ${{ inputs.ttl || (inputs.rhel && '4h' || '2h') }}
 
   bootstrap-gcp-airgapped:
     name: bootstrap-gcp-airgapped
@@ -150,6 +151,7 @@ jobs:
       oms-version: source
       keep-on-failure: true
       os: rhel-9
+      ttl: 4h
 
   bootstrap-gcp-airgapped-rhel:
     name: bootstrap-gcp-airgapped-rhel
@@ -173,3 +175,4 @@ jobs:
       keep-on-failure: true
       airgapped: true
       os: rhel-9
+      ttl: 4h
