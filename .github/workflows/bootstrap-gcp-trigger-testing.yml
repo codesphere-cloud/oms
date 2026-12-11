@@ -89,6 +89,8 @@ jobs:
       contents: read
       id-token: write
     # pull_request runs have no inputs, so they get the defaults after the ||.
+    # Pull request runs, here and in the label jobs below, keep the project when they fail, so it
+    # can be investigated until its TTL expires. A push within that time installs on top of it.
     # The oms- prefix keeps runs on branches such as main or nightly out of the release and
     # nightly bootstraps' concurrency groups and GCP projects.
     with:
@@ -98,6 +100,7 @@ jobs:
       airgapped: ${{ inputs.airgapped || false }}
       os: ${{ inputs.rhel && 'rhel-9' || 'ubuntu' }}
       prevent-destroy: ${{ inputs.prevent_destroy || false }}
+      keep-on-failure: ${{ github.event_name == 'pull_request' }}
       ttl: ${{ inputs.ttl || '2h' }}
 
   bootstrap-gcp-airgapped:
@@ -122,6 +125,7 @@ jobs:
     with:
       name: oms-ag-${{ github.head_ref }}
       oms-version: source
+      keep-on-failure: true
       airgapped: true
 
   bootstrap-gcp-rhel:
@@ -144,6 +148,7 @@ jobs:
     with:
       name: oms-rh-${{ github.head_ref }}
       oms-version: source
+      keep-on-failure: true
       os: rhel-9
 
   bootstrap-gcp-airgapped-rhel:
@@ -165,5 +170,6 @@ jobs:
     with:
       name: oms-agrh-${{ github.head_ref }}
       oms-version: source
+      keep-on-failure: true
       airgapped: true
       os: rhel-9
