@@ -38,13 +38,13 @@ func NewFakeWriter() *FakeWriter {
 	return &FakeWriter{}
 }
 
-var _ = Describe("PortalClient", func() {
+var _ = Describe("Client", func() {
 	var (
-		client         portal.PortalClient
+		client         portal.Client
 		mockEnv        *env.MockEnv
-		mockHttpClient *portal.MockHttpClient
-		apiUrl         string
-		getUrl         url.URL
+		mockHTTPClient *portal.MockHTTPClient
+		apiURL         string
+		getURL         url.URL
 		headers        http.Header
 		product        portal.Product
 		apiKey         string
@@ -57,29 +57,29 @@ var _ = Describe("PortalClient", func() {
 
 		product = portal.CodesphereProduct
 		mockEnv = env.NewMockEnv(GinkgoT())
-		mockHttpClient = portal.NewMockHttpClient(GinkgoT())
+		mockHTTPClient = portal.NewMockHTTPClient(GinkgoT())
 
-		client = portal.PortalClient{
+		client = portal.Client{
 			Env:        mockEnv,
-			HttpClient: mockHttpClient,
+			HTTPClient: mockHTTPClient,
 		}
-		apiUrl = "fake-portal.com"
+		apiURL = "fake-portal.com"
 	})
 
 	AfterEach(func() {
 		mockEnv.AssertExpectations(GinkgoT())
-		mockHttpClient.AssertExpectations(GinkgoT())
+		mockHTTPClient.AssertExpectations(GinkgoT())
 	})
 
-	Describe("AuthorizedHttpRequest", func() {
+	Describe("AuthorizedHTTPRequest", func() {
 		JustBeforeEach(func() {
 			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("HTTP Request has Status: OK", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
-					func(req *http.Request) (*http.Response, error) {
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
+					func(_ *http.Request) (*http.Response, error) {
 						return &http.Response{
 							StatusCode: http.StatusOK,
 						}, nil
@@ -90,7 +90,7 @@ var _ = Describe("PortalClient", func() {
 				testRequest, err := http.NewRequest("GET", "fake", nil)
 				Expect(err).ToNot(HaveOccurred())
 
-				resp, err := client.AuthorizedHttpRequest(testRequest)
+				resp, err := client.AuthorizedHTTPRequest(testRequest)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(resp.StatusCode).To(Equal(http.StatusOK))
 			})
@@ -98,8 +98,8 @@ var _ = Describe("PortalClient", func() {
 
 		Context("HTTP Request has Status: Unauthorized", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
-					func(req *http.Request) (*http.Response, error) {
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
+					func(_ *http.Request) (*http.Response, error) {
 						return &http.Response{
 							StatusCode: http.StatusUnauthorized,
 						}, nil
@@ -110,7 +110,7 @@ var _ = Describe("PortalClient", func() {
 				testRequest, err := http.NewRequest("GET", "fake", nil)
 				Expect(err).ToNot(HaveOccurred())
 
-				resp, err := client.AuthorizedHttpRequest(testRequest)
+				resp, err := client.AuthorizedHTTPRequest(testRequest)
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("unauthorized: invalid API key"))
 				Expect(resp).To(BeNil())
@@ -119,12 +119,12 @@ var _ = Describe("PortalClient", func() {
 
 		Context("HTTP Request has Non-OK Status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 			})
 
 			Context("OMS-Portal Health Check is OK", func() {
 				It("returns no response and an error containing the response body", func() {
-					mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+					mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 						func(req *http.Request) (*http.Response, error) {
 							if strings.Contains(req.URL.Path, "health") {
 								headers := http.Header{}
@@ -145,7 +145,7 @@ var _ = Describe("PortalClient", func() {
 					testRequest, err := http.NewRequest("GET", "fake", nil)
 					Expect(err).ToNot(HaveOccurred())
 
-					resp, err := client.AuthorizedHttpRequest(testRequest)
+					resp, err := client.AuthorizedHTTPRequest(testRequest)
 					Expect(err).To(HaveOccurred())
 					Expect(err.Error()).To(ContainSubstring("OMS-Portal returned status 404"))
 					Expect(err.Error()).To(ContainSubstring("owner must be a valid email address"))
@@ -155,8 +155,8 @@ var _ = Describe("PortalClient", func() {
 
 			Context("OMS-Portal Health Check is not OK", func() {
 				It("still returns the response body from the original request", func() {
-					mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
-						func(req *http.Request) (*http.Response, error) {
+					mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
+						func(_ *http.Request) (*http.Response, error) {
 							return &http.Response{
 								StatusCode: http.StatusNotFound,
 								Body:       io.NopCloser(strings.NewReader("owner must be a valid email address")),
@@ -166,7 +166,7 @@ var _ = Describe("PortalClient", func() {
 					testRequest, err := http.NewRequest("GET", "fake", nil)
 					Expect(err).ToNot(HaveOccurred())
 
-					resp, err := client.AuthorizedHttpRequest(testRequest)
+					resp, err := client.AuthorizedHTTPRequest(testRequest)
 					Expect(err).To(HaveOccurred())
 					Expect(err.Error()).To(ContainSubstring("OMS-Portal returned status 404"))
 					Expect(err.Error()).To(ContainSubstring("owner must be a valid email address"))
@@ -178,15 +178,15 @@ var _ = Describe("PortalClient", func() {
 
 	Describe("GetBody", func() {
 		JustBeforeEach(func() {
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("when path starts with a /", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
-						getUrl = *req.URL
+						getURL = *req.URL
 
 						return &http.Response{
 							StatusCode: http.StatusOK,
@@ -198,15 +198,15 @@ var _ = Describe("PortalClient", func() {
 			It("executes a request against the right URL", func() {
 				_, _, err := client.GetBody("/api/fake")
 				Expect(err).NotTo(HaveOccurred())
-				Expect(getUrl.String()).To(Equal("fake-portal.com/api/fake"))
+				Expect(getURL.String()).To(Equal("fake-portal.com/api/fake"))
 			})
 		})
 
 		Context("when path does not start with a /", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
-						getUrl = *req.URL
+						getURL = *req.URL
 
 						return &http.Response{
 							StatusCode: http.StatusOK,
@@ -218,7 +218,7 @@ var _ = Describe("PortalClient", func() {
 			It("executes a request against the right URL", func() {
 				_, _, err := client.GetBody("api/fake")
 				Expect(err).NotTo(HaveOccurred())
-				Expect(getUrl.String()).To(Equal("fake-portal.com/api/fake"))
+				Expect(getURL.String()).To(Equal("fake-portal.com/api/fake"))
 			})
 		})
 
@@ -250,9 +250,9 @@ var _ = Describe("PortalClient", func() {
 				}
 				responseBody, _ := json.Marshal(response)
 
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
-						getUrl = *req.URL
+						getURL = *req.URL
 
 						return &http.Response{
 							StatusCode: http.StatusOK,
@@ -260,7 +260,7 @@ var _ = Describe("PortalClient", func() {
 						}, nil
 					})
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
@@ -268,14 +268,14 @@ var _ = Describe("PortalClient", func() {
 				packages, err := client.ListBuilds(portal.CodesphereProduct, portal.SortSemver)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(packages.Builds).To(HaveLen(2))
-				Expect(getUrl.String()).To(Equal("fake-portal.com/packages/codesphere?sort=semver"))
+				Expect(getURL.String()).To(Equal("fake-portal.com/packages/codesphere?sort=semver"))
 			})
 
 			It("appends sort query parameter when provided", func() {
 				packages, err := client.ListBuilds(portal.CodesphereProduct, portal.SortDate)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(packages.Builds).To(HaveLen(2))
-				Expect(getUrl.String()).To(Equal("fake-portal.com/packages/codesphere?sort=date"))
+				Expect(getURL.String()).To(Equal("fake-portal.com/packages/codesphere?sort=date"))
 			})
 		})
 	})
@@ -290,19 +290,24 @@ var _ = Describe("PortalClient", func() {
 			buildDate, _ := time.Parse("2006-01-02", "2025-05-01")
 			build = portal.Build{Date: buildDate}
 
-			mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+			mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 				func(req *http.Request) (*http.Response, error) {
-					getUrl = *req.URL
+					getURL = *req.URL
 					headers = req.Header
 					reqCtx = req.Context()
 
+					status := http.StatusOK
+					if req.Header.Get("Range") != "" {
+						status = http.StatusPartialContent
+					}
+
 					return &http.Response{
-						StatusCode: http.StatusOK,
+						StatusCode: status,
 						Body:       io.NopCloser(bytes.NewReader([]byte("fake-file-contents"))),
 					}, nil
 				})
 
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 		})
 
@@ -311,7 +316,7 @@ var _ = Describe("PortalClient", func() {
 			err := client.DownloadBuildArtifact(context.Background(), product, build, fakeWriter, 0, false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(fakeWriter.String()).To(Equal("fake-file-contents"))
-			Expect(getUrl.String()).To(Equal("fake-portal.com/packages/codesphere/download"))
+			Expect(getURL.String()).To(Equal("fake-portal.com/packages/codesphere/download"))
 		})
 
 		It("resumes the build", func() {
@@ -422,7 +427,7 @@ var _ = Describe("PortalClient", func() {
 
 	Describe("GetLatestOmsBuild", func() {
 		BeforeEach(func() {
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 		})
 
@@ -439,9 +444,9 @@ var _ = Describe("PortalClient", func() {
 				}
 				responseBody, _ := json.Marshal(response)
 
-				mockHttpClient.EXPECT().Do(mock.Anything).RunAndReturn(
+				mockHTTPClient.EXPECT().Do(mock.Anything).RunAndReturn(
 					func(req *http.Request) (*http.Response, error) {
-						getUrl = *req.URL
+						getURL = *req.URL
 
 						return &http.Response{
 							StatusCode: http.StatusOK,
@@ -497,7 +502,7 @@ var _ = Describe("PortalClient", func() {
 				response := portal.Builds{Builds: []portal.Build{}}
 				responseBody, _ := json.Marshal(response)
 
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}, nil)
@@ -533,15 +538,15 @@ var _ = Describe("PortalClient", func() {
 			}
 			responseBody, _ = json.Marshal(responseKey)
 
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("when registration succeeds", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+				mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
 					Expect(req.Method).To(Equal(http.MethodPost))
-					Expect(req.URL.String()).To(Equal(apiUrl + "/key/register"))
+					Expect(req.URL.String()).To(Equal(apiURL + "/key/register"))
 					// Decode using the portal's camelCase API contract so an ignored
 					// expiration cannot silently fall back to the one-year default.
 					var input struct {
@@ -588,16 +593,21 @@ var _ = Describe("PortalClient", func() {
 	Describe("RevokeAPIKey", func() {
 		Context("when revocation succeeds", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+					// Decode into a map: struct decoding is case-insensitive and would hide a keyID tag.
+					var input map[string]any
+					Expect(json.NewDecoder(req.Body).Decode(&input)).To(Succeed())
+					Expect(input).To(HaveKeyWithValue("keyId", "key-to-revoke"))
+				}).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
-			It("completes without error", func() {
+			It("sends the key ID in the portal's camelCase contract", func() {
 				err := client.RevokeAPIKey("key-to-revoke")
 				Expect(err).NotTo(HaveOccurred())
 			})
@@ -607,16 +617,20 @@ var _ = Describe("PortalClient", func() {
 	Describe("UpdateAPIKey", func() {
 		Context("when update succeeds", func() {
 			BeforeEach(func() {
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+					var input map[string]any
+					Expect(json.NewDecoder(req.Body).Decode(&input)).To(Succeed())
+					Expect(input).To(HaveKeyWithValue("keyId", "key-to-update"))
+				}).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
-			It("completes without error", func() {
+			It("sends the key ID in the portal's camelCase contract", func() {
 				expiresAt, _ := time.Parse("2006-01-02", "2027-01-01")
 				err := client.UpdateAPIKey("key-to-update", expiresAt)
 				Expect(err).NotTo(HaveOccurred())
@@ -634,12 +648,12 @@ var _ = Describe("PortalClient", func() {
 				}
 				responseBody, _ := json.Marshal(keys)
 
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
@@ -656,11 +670,11 @@ var _ = Describe("PortalClient", func() {
 	Describe("GetHealth", func() {
 		Context("portal reports healthy status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 
 				headers := http.Header{}
 				headers.Add("X-Service-Name", "oms-portal")
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Header:     headers,
 				}, nil)
@@ -674,11 +688,11 @@ var _ = Describe("PortalClient", func() {
 
 		Context("portal reports unhealthy status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 
 				headers := http.Header{}
 				headers.Add("X-Service-Name", "oms-portal")
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusNotFound,
 					Header:     headers,
 				}, nil)
@@ -694,9 +708,9 @@ var _ = Describe("PortalClient", func() {
 		// When proxy answers or URL is wrong, but the status is OK
 		Context("portal does not respond itself", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiUrl)
+				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
 
-				mockHttpClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusOK,
 				}, nil)
 			})
