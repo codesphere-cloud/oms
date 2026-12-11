@@ -47,7 +47,7 @@ require (
 	github.com/lib/pq v1.12.3
 	github.com/lithammer/shortuuid v3.0.0+incompatible
 	github.com/onsi/ginkgo/v2 v2.36.0
-	github.com/onsi/gomega v1.44.0
+	github.com/onsi/gomega v1.45.0
 	github.com/pkg/sftp v1.13.13
 	github.com/rook/rook/pkg/apis v0.0.0-20261127121450-99836e578bd8
 	github.com/spf13/cobra v1.10.2
