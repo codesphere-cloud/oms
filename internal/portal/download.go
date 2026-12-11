@@ -12,7 +12,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"syscall"
 	"time"
 
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -164,13 +163,10 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 		return statusErr.StatusCode >= http.StatusInternalServerError
 	}
 
-	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
-		return true
-	}
-
+	// net.Error also matches syscall errors such as ECONNRESET and EPIPE.
 	var netErr net.Error
 
-	return errors.As(err, &netErr)
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &netErr)
 }
 
 // downloadRetryDelay returns the exponential backoff before the given retry.

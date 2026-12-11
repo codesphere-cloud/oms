@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/codesphere-cloud/oms/internal/portal"
@@ -67,22 +68,9 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 		}).Once()
 	}
 
-	It("resumes from the written bytes after the connection is cut with unexpected EOF", func() {
+	It("resumes from the written bytes after the connection is reset", func() {
 		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
-			RunAndReturn(writeAndFail("partial ", fmt.Errorf("failed to copy response body to file: %w", io.ErrUnexpectedEOF))).Once()
-		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
-		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, len("partial "), true).
-			RunAndReturn(writeAndFail("contents", nil)).Once()
-		expectVerifiedContents("partial contents")
-
-		Expect(download()).To(Succeed())
-	})
-
-	It("resumes from the written bytes when the destination was created fresh", func() {
-		opts.Resume = false
-
-		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
-			RunAndReturn(writeAndFail("partial ", io.ErrUnexpectedEOF)).Once()
+			RunAndReturn(writeAndFail("partial ", fmt.Errorf("failed to copy response body to file: %w", syscall.ECONNRESET))).Once()
 		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
 		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, len("partial "), true).
 			RunAndReturn(writeAndFail("contents", nil)).Once()
@@ -116,7 +104,10 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 					return nil
 				}
 
-				return writeAndFail("x", io.ErrUnexpectedEOF)(ctx, portal.CodesphereProduct, build, out, startByte, true)
+				_, err := out.Write([]byte("x"))
+				Expect(err).NotTo(HaveOccurred())
+
+				return io.ErrUnexpectedEOF
 			}).Times(8)
 		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Times(7)
 		expectVerifiedContents("xxxxxxx")
@@ -208,7 +199,8 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 			Expect(string(contents)).To(Equal(complete))
 		}
 
-		It("resumes with a range request after the portal cuts the connection", func() {
+		It("resumes a fresh download with a range request after the portal cuts the connection", func() {
+			opts.Resume = false
 			respond = func(w http.ResponseWriter, _ *http.Request, attempt int) {
 				if attempt == 1 {
 					cutConnection(w, 8)

@@ -428,7 +428,7 @@ func (c *Client) RegisterAPIKey(owner string, organization string, role string, 
 // RevokeAPIKey revokes the API key with the specified key ID.
 func (c *Client) RevokeAPIKey(keyID string) error {
 	req := struct {
-		KeyID string `json:"keyID"`
+		KeyID string `json:"keyId"`
 	}{
 		KeyID: keyID,
 	}
@@ -452,7 +452,7 @@ func (c *Client) RevokeAPIKey(keyID string) error {
 // UpdateAPIKey updates the expiration date of the specified API key.
 func (c *Client) UpdateAPIKey(key string, expiresAt time.Time) error {
 	req := struct {
-		Key       string    `json:"keyID"`
+		Key       string    `json:"keyId"`
 		ExpiresAt time.Time `json:"expiresAt"`
 	}{
 		Key:       key,

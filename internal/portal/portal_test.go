@@ -593,7 +593,12 @@ var _ = Describe("Client", func() {
 	Describe("RevokeAPIKey", func() {
 		Context("when revocation succeeds", func() {
 			BeforeEach(func() {
-				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+					// Decode into a map: struct decoding is case-insensitive and would hide a keyID tag.
+					var input map[string]any
+					Expect(json.NewDecoder(req.Body).Decode(&input)).To(Succeed())
+					Expect(input).To(HaveKeyWithValue("keyId", "key-to-revoke"))
+				}).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
@@ -602,7 +607,7 @@ var _ = Describe("Client", func() {
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
-			It("completes without error", func() {
+			It("sends the key ID in the portal's camelCase contract", func() {
 				err := client.RevokeAPIKey("key-to-revoke")
 				Expect(err).NotTo(HaveOccurred())
 			})
@@ -612,7 +617,11 @@ var _ = Describe("Client", func() {
 	Describe("UpdateAPIKey", func() {
 		Context("when update succeeds", func() {
 			BeforeEach(func() {
-				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
+				mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+					var input map[string]any
+					Expect(json.NewDecoder(req.Body).Decode(&input)).To(Succeed())
+					Expect(input).To(HaveKeyWithValue("keyId", "key-to-update"))
+				}).Return(&http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
@@ -621,7 +630,7 @@ var _ = Describe("Client", func() {
 				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
 			})
 
-			It("completes without error", func() {
+			It("sends the key ID in the portal's camelCase contract", func() {
 				expiresAt, _ := time.Parse("2006-01-02", "2027-01-01")
 				err := client.UpdateAPIKey("key-to-update", expiresAt)
 				Expect(err).NotTo(HaveOccurred())
