@@ -129,7 +129,7 @@ func SingleVMDef(machineType string) VMDef {
 
 // EnsureSingleVM provisions only the all-in-one host, using the same instance lifecycle and
 // Spot capacity fallback as the regular GCP bootstrap.
-func (b *GCPBootstrapper) EnsureSingleVM() error {
+func (b *Bootstrapper) EnsureSingleVM() error {
 	sshKeys, err := b.getSSHKeys()
 	if err != nil {
 		return fmt.Errorf("failed to determine SSH keys: %w", err)
@@ -154,7 +154,7 @@ func (b *GCPBootstrapper) EnsureSingleVM() error {
 }
 
 // validateVMProvisioningOptions checks that spot and preemptible options are not both set
-func (b *GCPBootstrapper) validateVMProvisioningOptions() error {
+func (b *Bootstrapper) validateVMProvisioningOptions() error {
 	if b.Env.SpotVMs && b.Env.Preemptible {
 		return fmt.Errorf("cannot specify both --spot-vms and --preemptible flags; use --spot-vms for the newer spot VM model")
 	}
@@ -175,7 +175,7 @@ type vmResult struct {
 }
 
 // EnsureComputeInstances ensures that all required compute instances are present and running.
-func (b *GCPBootstrapper) EnsureComputeInstances() error {
+func (b *Bootstrapper) EnsureComputeInstances() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -278,7 +278,7 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) getSSHKeys() (string, error) {
+func (b *Bootstrapper) getSSHKeys() (string, error) {
 	sshKeys := ""
 
 	if b.Env.GitHubPAT != "" && b.Env.GitHubTeamOrg != "" && b.Env.GitHubTeamSlug != "" {
@@ -302,7 +302,7 @@ func (b *GCPBootstrapper) getSSHKeys() (string, error) {
 
 // ensureVM handles the full lifecycle of a single VM: check existence, restart if stopped,
 // or create a new instance with spot fallback. Returns the VM result with assigned IPs.
-func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
+func (b *Bootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
 	projectID := b.Env.ProjectID
 	zone := b.Env.Zone
 
@@ -342,7 +342,7 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 
 // createVM creates a new instance for the VM. A VM with a minimum root disk size gets at least that
 // size, which is only reported here so runs that find the VM already existing stay quiet.
-func (b *GCPBootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) error {
+func (b *Bootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) error {
 	if vm.MinRootDiskSize > rootDiskSize {
 		logCh <- fmt.Sprintf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, rootDiskSize, vm.MinRootDiskSize)
 
@@ -358,7 +358,7 @@ func (b *GCPBootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string,
 }
 
 // buildInstanceSpec constructs the full compute instance specification for a VM.
-func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKeys string) (*computepb.Instance, error) {
+func (b *Bootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKeys string) (*computepb.Instance, error) {
 	projectID := b.Env.ProjectID
 	region := b.Env.Region
 	zone := b.Env.Zone
@@ -471,7 +471,7 @@ func IsInstanceReady(inst *computepb.Instance, needsExternalIP bool) bool {
 }
 
 // BuildSchedulingConfig creates the scheduling configuration based on spot/preemptible settings
-func (b *GCPBootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
+func (b *Bootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
 	if b.Env.SpotVMs {
 		return &computepb.Scheduling{
 			ProvisioningModel:         protoString("SPOT"),
@@ -492,7 +492,7 @@ func (b *GCPBootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
 
 // CreateInstanceWithFallback attempts to create an instance with the configured settings.
 // If spot VMs are enabled and creation fails due to capacity issues, it falls back to standard VMs.
-func (b *GCPBootstrapper) CreateInstanceWithFallback(projectID, zone string, instance *computepb.Instance, vmName string, logCh chan<- string) error {
+func (b *Bootstrapper) CreateInstanceWithFallback(projectID, zone string, instance *computepb.Instance, vmName string, logCh chan<- string) error {
 	err := b.GCPClient.CreateInstance(projectID, zone, instance)
 	if err == nil {
 		return nil
@@ -521,7 +521,7 @@ func (b *GCPBootstrapper) CreateInstanceWithFallback(projectID, zone string, ins
 // waitForInstanceRunning polls GetInstance until the instance status is RUNNING
 // and its internal IP (and external IP, when needsExternalIP is true) are populated.
 // It returns the ready instance or an error if the deadline is exceeded.
-func (b *GCPBootstrapper) waitForInstanceRunning(projectID, zone, name string, needsExternalIP bool) (*computepb.Instance, error) {
+func (b *Bootstrapper) waitForInstanceRunning(projectID, zone, name string, needsExternalIP bool) (*computepb.Instance, error) {
 	const (
 		maxAttempts  = 60
 		pollInterval = 5 * time.Second
@@ -576,7 +576,7 @@ func validVMNames(defs []VMDef) []string {
 }
 
 // RestartVM restarts a single stopped or terminated VM by a name defined for this environment.
-func (b *GCPBootstrapper) RestartVM(name string) error {
+func (b *Bootstrapper) RestartVM(name string) error {
 	defs := VMDefsForEnv(b.Env)
 
 	vm := findVMDef(defs, name)
@@ -624,7 +624,7 @@ func (b *GCPBootstrapper) RestartVM(name string) error {
 }
 
 // RestartVMs restarts all stopped or terminated VMs of the environment, across every data center.
-func (b *GCPBootstrapper) RestartVMs() error {
+func (b *Bootstrapper) RestartVMs() error {
 	var errs []error
 
 	for _, vm := range VMDefsForEnv(b.Env) {
@@ -641,7 +641,7 @@ func (b *GCPBootstrapper) RestartVMs() error {
 }
 
 // ReadSSHKey reads an SSH key file, expanding ~ in the path
-func (b *GCPBootstrapper) ReadSSHKey(path string) (string, error) {
+func (b *Bootstrapper) ReadSSHKey(path string) (string, error) {
 	realPath := util.ExpandPath(path)
 
 	data, err := b.fw.ReadFile(realPath)
@@ -659,7 +659,7 @@ func (b *GCPBootstrapper) ReadSSHKey(path string) (string, error) {
 
 // GetNodeByName returns the node by the given name
 // Returns an error if gce instance is not found
-func (b *GCPBootstrapper) GetNodeByName(name string) (*node.Node, error) {
+func (b *Bootstrapper) GetNodeByName(name string) (*node.Node, error) {
 	existingInstance, err := b.GCPClient.GetInstance(b.Env.ProjectID, b.Env.Zone, name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instance %s: %w", name, err)

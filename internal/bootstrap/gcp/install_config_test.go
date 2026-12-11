@@ -57,13 +57,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -71,7 +71,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -92,13 +92,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
 
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{
@@ -124,7 +124,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			InternalFlags:              gcp.DefaultInternalFlags,
 			PreviewFlags:               gcp.DefaultPreviewFlags,
 			FeatureFlags:               gcp.DefaultFeatureFlags,
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			InstallConfig: &files.RootConfig{
 				Registry: &files.RegistryConfig{},
@@ -432,7 +432,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				csEnv.InstallHash = "abc123"
 				csEnv.InstallConfig.Operations = &files.OperationsConfig{Skip: []string{"ceph"}}
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -486,8 +486,8 @@ var _ = Describe("Installconfig & Secrets", func() {
 				acme := issuers["acme"].(map[string]interface{})
 				dnsIssuer := acme["dnsSolver"].(map[string]interface{})
 				dnsConfig := dnsIssuer["config"].(map[string]interface{})
-				cloudDns := dnsConfig["cloudDNS"].(map[string]interface{})
-				Expect(cloudDns["project"]).To(Equal(bs.Env.DNSProjectID))
+				cloudDNS := dnsConfig["cloudDNS"].(map[string]interface{})
+				Expect(cloudDNS["project"]).To(Equal(bs.Env.DNSProjectID))
 
 				Expect(bs.Env.InstallConfig.Codesphere.OpenBao).To(BeNil())
 			})
@@ -496,7 +496,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				BeforeEach(func() {
 					localVaults["fake-secret"] = encryptedLocalVault
 
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					icg.EXPECT().WriteUnencryptedVault("fake-secret.plain-1234", true).Return(nil)
@@ -535,7 +535,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("uses the configured datacenter name", func() {
 				csEnv.DatacenterName = "staging"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -549,7 +549,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("does not enable ClickHouse for releases before v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.118.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -563,7 +563,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("enables ClickHouse with schema version v1beta1 from v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.119.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -576,7 +576,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("does not enable DocumentDB for releases before v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.118.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -591,7 +591,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("enables the DocumentDB provider and sidecar from v1.119.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.119.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -606,7 +606,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("does not enable Flux for releases before v1.118.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.117.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -619,7 +619,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("enables Flux from v1.118.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.118.0"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -635,7 +635,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					Service: &files.SSHWorkspaceProxyServiceConfig{Annotations: map[string]string{"team": "platform"}},
 				}
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -651,7 +651,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			It("sets the codesphere registry independently of the registry server", func() {
 				csEnv.ContainerRegistryURL = "ghcr.io"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -673,7 +673,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					{Name: "codesphere", Registry: "registry.dev.codesphere.com"},
 				}
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -692,7 +692,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				csEnv.OpenfgaBackupAccessKeyID = "access-id"
 				csEnv.OpenfgaBackupSecret = "secret-key"
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -720,7 +720,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.InternalFlags = []string{"fake-exp1", "fake-exp2"}
 				})
 				It("uses those internal flags instead of defaults", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -737,7 +737,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.PreviewFlags = []string{"fake-preview1", "fake-preview2"}
 				})
 				It("uses those preview flags instead of defaults", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -754,7 +754,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.FeatureFlags = []string{"fake-flag1", "fake-flag2"}
 				})
 				It("uses those feature flags", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -771,7 +771,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.ClusterAdminEmail = "admin@codesphere.com"
 				})
 				It("writes the email to the install config", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -788,7 +788,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.InstallConfig.Codesphere.ClusterAdminEmail = "existing@codesphere.com"
 				})
 				It("keeps the value of an existing config", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -805,7 +805,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.GitHubAppName = ""
 				})
 				It("skips setting GitHub OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -824,7 +824,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.GitLabAppClientSecret = "gitlab-app-client-secret"
 				})
 				It("sets GitLab OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -848,7 +848,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When GitLab credentials are not set", func() {
 				It("skips setting GitLab OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -866,7 +866,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.BitbucketAppClientSecret = "bitbucket-app-client-secret"
 				})
 				It("sets Bitbucket OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -890,7 +890,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When Bitbucket credentials are not set", func() {
 				It("skips setting Bitbucket OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -908,7 +908,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.AzureDevOpsAppClientSecret = "azure-devops-app-client-secret"
 				})
 				It("sets Azure DevOps OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -933,7 +933,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When Azure DevOps credentials are not set", func() {
 				It("skips setting Azure DevOps OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -953,7 +953,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.OidcProviderName = "MyIDP"
 				})
 				It("sets OIDC OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -980,7 +980,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.OidcClientSecret = "oidc-client-secret"
 				})
 				It("defaults OIDC provider name to OIDC", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -994,7 +994,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When OIDC OAuth provider is not configured", func() {
 				It("skips setting OIDC OAuth configuration", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1012,7 +1012,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelPassword = "otel-password"
 				})
 				It("sets CentralOtel credentials in install config with Enabled true", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1028,7 +1028,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					Expect(centralOtel.Password).To(Equal("otel-password"))
 				})
 				It("stores CentralOtel username and password in the vault", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1050,7 +1050,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelPassword = ""
 				})
 				It("skips setting CentralOtel credentials", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1068,7 +1068,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelPassword = "otel-password"
 				})
 				It("skips setting CentralOtel credentials", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1082,7 +1082,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When CentralOtel credentials are not set", func() {
 				It("leaves Monitoring.CentralOtel nil", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1098,7 +1098,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				BeforeEach(func() {
 					csEnv.Airgapped = true
 
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1149,7 +1149,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				It("requests EAB credentials from Public CA and uses them in the ACME config", func() {
 					gc.EXPECT().CreatePublicCAExternalAccountKey(mock.Anything).Return("fake-eab-key-id", "fake-eab-mac-key", nil).Once()
 					gc.EXPECT().CreatePublicCAExternalAccountKey(mock.Anything).Return("fake-cd-eab-key-id", "fake-cd-eab-mac-key", nil).Once()
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1199,7 +1199,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 				})
 
 				It("uses the Let's Encrypt staging directory", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1219,7 +1219,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.OpenBaoEngine = "fake-engine"
 				})
 				It("sets OpenBao config in install config", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -1241,7 +1241,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.ExternalLokiUser = "fake-loki-user"
 				})
 				It("sets Grafana Alloy Loki config", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -1257,7 +1257,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					Expect(loki.User).To(Equal("fake-loki-user"))
 				})
 				It("stores External Loki credentials in the vault", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1276,7 +1276,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.ExternalLokiEndpoint = "https://loki.example.com/loki/api/v1/push"
 				})
 				It("sets Grafana Alloy Loki config without a password secret", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -1299,7 +1299,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.PrometheusRemoteWritePassword = "prom-password"
 				})
 				It("sets Prometheus remote write config", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1319,7 +1319,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When Prometheus remote write URL is not set", func() {
 				It("leaves Prometheus remote write nil", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1338,7 +1338,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelSpanMetrics = true
 				})
 				It("sets TelemetryExport with RemoteExport true", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1361,7 +1361,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelEndpoint = "https://otel.example.com"
 				})
 				It("sets TelemetryExport with Traces true and RemoteExport false", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1386,7 +1386,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					csEnv.CentralOtelSpanMetrics = true
 				})
 				It("sets TelemetryExport with both RemoteExport and Traces true", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1405,7 +1405,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 			Context("When neither CentralOtelPassword nor LocalTraceEndpoint are set", func() {
 				It("leaves TelemetryExport nil", func() {
-					icg.EXPECT().GenerateSecrets().Return(nil)
+					icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 					icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 					icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 					nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
@@ -1442,7 +1442,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			})
 
 			It("fails when GenerateSecrets fails", func() {
-				icg.EXPECT().GenerateSecrets().Return(fmt.Errorf("generate error"))
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(fmt.Errorf("generate error"))
 
 				err := bs.UpdateInstallConfig()
 				Expect(err).To(HaveOccurred())
@@ -1450,7 +1450,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			})
 
 			It("fails when WriteInstallConfig fails", func() {
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(fmt.Errorf("write error"))
 
 				err := bs.UpdateInstallConfig()
@@ -1459,7 +1459,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			})
 
 			It("fails when WriteVault fails", func() {
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(fmt.Errorf("vault write error"))
 
@@ -1469,7 +1469,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			})
 
 			It("fails when CopyFile config fails", func() {
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -1481,7 +1481,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			})
 
 			It("fails when CopyFile secrets fails", func() {
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
 
@@ -1498,7 +1498,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 			BeforeEach(func() {
 				csEnv.ExistingConfigUsed = true
 
-				icg.EXPECT().GenerateSecrets().Return(nil)
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			})
 
 			Context("with unchanged IP and existing key", func() {

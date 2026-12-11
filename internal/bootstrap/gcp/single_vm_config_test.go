@@ -20,9 +20,9 @@ import (
 
 var _ = Describe("Single VM configuration", func() {
 	var (
-		b              *GCPBootstrapper
+		b              *Bootstrapper
 		manager        installer.InstallConfigManager
-		client         *MockGCPClientManager
+		client         *MockClientManager
 		nodeClient     *node.MockNodeClient
 		fw             *util.MockFileIO
 		n              *node.Node
@@ -36,14 +36,14 @@ var _ = Describe("Single VM configuration", func() {
 		manager, err = installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		client = NewMockGCPClientManager(GinkgoT())
+		client = NewMockClientManager(GinkgoT())
 		nodeClient = node.NewMockNodeClient(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		n = &node.Node{NodeClient: nodeClient, ExternalIP: "192.0.2.13"}
-		b = &GCPBootstrapper{
+		b = &Bootstrapper{
 			Env: &CodesphereEnvironment{
 				BaseDomain: "example.com", ProjectID: "project", DNSProjectID: "dns-project", OmsWorkdir: "/work", Jumpbox: n, GoogleACMEIssuer: true,
-				CodesphereRegistry: DefaultCodesphereRegistry, CodesphereRegistryPassword: "portal-api-key",
+				CodesphereRegistry: installer.CodesphereRegistryURL, CodesphereRegistryPassword: "portal-api-key",
 			},
 			GCPClient: client, icg: manager, fw: fw,
 		}
@@ -120,7 +120,7 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.provideSingleVMConfig()).To(Succeed())
 		Expect(uploadedConfig.AdditionalRegistries).To(ContainElement(files.AdditionalRegistryConfig{
 			Name:     CodesphereRegistryName,
-			Registry: DefaultCodesphereRegistry,
+			Registry: installer.CodesphereRegistryURL,
 		}))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryUsernameSecret(CodesphereRegistryName)).Fields.Password).To(Equal(CodesphereRegistryUsername))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryPasswordSecret(CodesphereRegistryName)).Fields.Password).To(Equal("portal-api-key"))

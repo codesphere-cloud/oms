@@ -294,6 +294,12 @@ Use `minimal` for the POC topology described in section 2 and `production` for t
 
 Interactive mode is enabled by default. In that mode, the profile seeds the wizard, while individual non-interactive configuration flags are not applied. For automation, pass `--interactive=false` and provide every required value through flags and the profile. Treat a non-interactive validation failure as a missing or inconsistent input rather than bypassing it.
 
+### Generated SSH keys
+
+The vault holds two SSH keys that OMS generates: the cephadm key that Ceph uses for root SSH between its hosts, and the host key of the SSH workspace proxy. By default they are ECDSA P-384 keys, which RHEL 9 hosts in FIPS mode accept. Pass `--ssh-key-type rsa` to generate RSA-4096 keys instead if your hosts cannot use ECDSA. The flag applies in interactive and non-interactive mode.
+
+The key type only affects keys the vault does not have yet. `oms update install-config` accepts the same flag for missing keys and keeps existing ones, so an installation created with RSA keys keeps them.
+
 After generation, set the registry section in `config.yaml` to:
 
 ```yaml

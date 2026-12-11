@@ -11,29 +11,32 @@ import (
 	"net/http"
 )
 
+// HTTP performs plain HTTP requests and file downloads.
+//
 //mockery:generate: true
-type Http interface {
+type HTTP interface {
 	Request(url string, method string, body io.Reader) (responseBody []byte, err error)
 	Get(url string) (responseBody []byte, err error)
 	Download(url string, file io.Writer, quiet bool) error
 }
 
-type HttpWrapper struct {
-	HttpClient HttpClient
+// HTTPWrapper is the production HTTP implementation based on an HttpClient.
+type HTTPWrapper struct {
+	HTTPClient HttpClient
 	// ctx is the command context. Requests are cancelled with it.
 	ctx context.Context
 }
 
 // NewHTTPWrapper returns an HTTP wrapper whose requests are cancelled with ctx.
-func NewHTTPWrapper(ctx context.Context) *HttpWrapper {
-	return &HttpWrapper{
-		HttpClient: http.DefaultClient,
+func NewHTTPWrapper(ctx context.Context) *HTTPWrapper {
+	return &HTTPWrapper{
+		HTTPClient: http.DefaultClient,
 		ctx:        ctx,
 	}
 }
 
 // context returns the wrapper's context, or a background context for a wrapper built without one.
-func (c *HttpWrapper) context() context.Context {
+func (c *HTTPWrapper) context() context.Context {
 	if c.ctx == nil {
 		return context.Background()
 	}
@@ -41,14 +44,15 @@ func (c *HttpWrapper) context() context.Context {
 	return c.ctx
 }
 
-func (c *HttpWrapper) Request(url string, method string, body io.Reader) (responseBody []byte, err error) {
+// Request sends a request with the given method and body to url and returns the response body.
+func (c *HTTPWrapper) Request(url string, method string, body io.Reader) (responseBody []byte, err error) {
 	req, err := http.NewRequestWithContext(c.context(), method, url, body)
 	if err != nil {
 		log.Fatalf("Error creating request: %v", err)
 		return
 	}
 
-	resp, err := c.HttpClient.Do(req)
+	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return []byte{}, fmt.Errorf("failed to send request: %w", err)
 	}
@@ -68,17 +72,20 @@ func (c *HttpWrapper) Request(url string, method string, body io.Reader) (respon
 	return respBody, nil
 }
 
-func (c *HttpWrapper) Get(url string) (responseBody []byte, err error) {
+// Get sends a GET request to url and returns the response body.
+func (c *HTTPWrapper) Get(url string) (responseBody []byte, err error) {
 	return c.Request(url, http.MethodGet, nil)
 }
 
-func (c *HttpWrapper) Download(url string, file io.Writer, quiet bool) error {
+// Download writes the response body of a GET request to url to file. Unless quiet, it
+// shows the download progress, as a progress bar when the server sends the content length.
+func (c *HTTPWrapper) Download(url string, file io.Writer, quiet bool) error {
 	req, err := http.NewRequestWithContext(c.context(), http.MethodGet, url, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
 
-	resp, err := c.HttpClient.Do(req)
+	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to send request: %w", err)
 	}
@@ -90,17 +97,28 @@ func (c *HttpWrapper) Download(url string, file io.Writer, quiet bool) error {
 		return fmt.Errorf("failed to get body: %d", resp.StatusCode)
 	}
 
-	counter := file
-	if !quiet {
-		counter = NewWriteCounter(file)
+	return copyWithProgress(file, resp.Body, resp.ContentLength, quiet)
+}
+
+// copyWithProgress copies body to file and, unless quiet, renders the download progress
+// of the expected size bytes. A size of zero or less shows the transferred bytes only.
+func copyWithProgress(file io.Writer, body io.Reader, size int64, quiet bool) error {
+	if quiet {
+		if _, err := io.Copy(file, body); err != nil {
+			return fmt.Errorf("failed to copy response body to file: %w", err)
+		}
+
+		return nil
 	}
 
-	_, err = io.Copy(counter, resp.Body)
+	counter := NewProgressWriteCounter(file, size)
+
+	_, err := io.Copy(counter, body)
+	counter.Finish()
+
 	if err != nil {
 		return fmt.Errorf("failed to copy response body to file: %w", err)
 	}
-
-	log.Println("Download finished successfully.")
 
 	return nil
 }

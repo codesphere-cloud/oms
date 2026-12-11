@@ -6,7 +6,9 @@ Generate a k0sctl config for installing k0s
 
 Generate a k0sctl configuration without installing k0s. Nothing is
 downloaded: the k0s binary is taken from the package or the OMS cache, see
-'oms download k0s'.
+'oms download k0s'. The config can be generated on any platform, installing k0s with
+it is only supported on Linux amd64. The OMS cache is OMS_CACHE_DIR, or the oms
+directory in the user cache directory (~/.cache/oms on Linux) when it is unset.
 
 The cluster is defined by a Codesphere install-config, an Ansible inventory and flags,
 with increasing precedence: install-config < Ansible inventory < flags. Each source
@@ -51,6 +53,9 @@ $ oms init k0s-config --install-config <path> --airgapped
 # Generate an airgap k0sctl config using the given airgap bundle
 $ oms init k0s-config --install-config <path> --airgapped --path <bundle>
 
+# With OMS_CACHE_DIR=<dir>, generate an airgap k0sctl config using k0s and the airgap bundle from <dir>
+$ oms init k0s-config --install-config <path> --airgapped
+
 ```
 
 ### Options
@@ -69,7 +74,7 @@ $ oms init k0s-config --install-config <path> --airgapped --path <bundle>
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
       --path string                Path to the k0s airgap image bundle (requires --airgapped; default: the bundle in the OMS cache)
       --ssh-key-path string        SSH private key path for remote installation
-  -v, --version string             Version of k0s to install (default "v1.36.5+k0s.0")
+  -v, --version string             Version of k0s to install (default "v1.36.7+k0s.0")
       --worker strings             IP addresses of the Kubernetes worker nodes, replacing the ones of the install-config and the Ansible inventory
   -y, --yes[=true|false]           Overwrite an existing k0sctl config without asking
 ```

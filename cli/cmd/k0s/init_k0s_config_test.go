@@ -18,6 +18,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 )
@@ -28,7 +29,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv        *env.MockEnv
 		mockFileWriter *intutil.MockFileIO
 		mockPM         *installer.MockPackageManager
-		mockK0s        *installer.MockK0sManager
+		mockK0s        *k0sinstaller.MockManager
 		mockPrompter   *prompt.MockPrompter
 		tempDir        string
 		defaultPath    string
@@ -45,7 +46,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
 		mockFileWriter = intutil.NewMockFileIO(GinkgoT())
 		mockPM = installer.NewMockPackageManager(GinkgoT())
-		mockK0s = installer.NewMockK0sManager(GinkgoT())
+		mockK0s = k0sinstaller.NewMockManager(GinkgoT())
 		mockPrompter = prompt.NewMockPrompter(GinkgoT())
 		tempDir = GinkgoT().TempDir()
 		defaultPath = filepath.Join(tempDir, "k0sctl-config-test-dc.yaml")
@@ -56,7 +57,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		c = k0s.InitK0sConfigCmd{
 			Opts: k0s.InitK0sConfigOpts{
 				GlobalOptions: &util.GlobalOptions{},
-				K0sctlConfigOpts: installer.K0sctlConfigOpts{
+				K0sctlConfigOpts: k0sinstaller.K0sctlConfigOpts{
 					InstallConfig: writeTestInstallConfig(tempDir, config),
 					Version:       "v1.30.0+k0s.0",
 				},
@@ -67,7 +68,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		}
 	})
 
-	cacheOnly := installer.DownloadOptions{CacheOnly: true}
+	cacheOnly := k0sinstaller.DownloadOptions{CacheOnly: true}
 
 	overwriteQuestion := mock.MatchedBy(func(question string) bool {
 		return strings.Contains(question, "already exists")
@@ -81,7 +82,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 	It("writes the k0sctl config to the OMS workdir by default", func() {
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().WriteFile(defaultPath, mock.Anything, os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -91,7 +92,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(true)
 		mockPrompter.EXPECT().Bool(overwriteQuestion, false).Return(true)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().WriteFile(defaultPath, mock.Anything, os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -109,7 +110,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		c.Opts.Yes = true
 
 		setupWorkdirMocks()
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().WriteFile(defaultPath, mock.Anything, os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -121,8 +122,8 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists("/etc/codesphere/k0sctl-config.yaml").Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
-		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return("/cache/bundle.tar", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
+		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/bundle.tar"}, nil)
 		mockFileWriter.EXPECT().WriteFile("/etc/codesphere/k0sctl-config.yaml", isAirgapConfig, os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -134,7 +135,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().Exists("/opt/k0s/bundle.tar").Return(true)
 		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
 			return strings.Contains(string(data), "src: /opt/k0s/bundle.tar")
@@ -154,11 +155,30 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
 		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
 			return strings.Contains(string(data), "src: "+bundlePath) &&
 				strings.Contains(string(data), "keyPath: "+filepath.Join(cwd, "keys/id_rsa"))
+		}), os.FileMode(0644)).Return(nil)
+
+		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
+	})
+
+	It("expands ~ in --path before checking that the airgap bundle exists", func() {
+		c.Opts.Airgap = true
+		c.Opts.AirgapBundlePath = "~/k0s/bundle.tar"
+		home, err := os.UserHomeDir()
+		Expect(err).NotTo(HaveOccurred())
+
+		bundlePath := filepath.Join(home, "k0s/bundle.tar")
+
+		setupWorkdirMocks()
+		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
+		mockFileWriter.EXPECT().Exists(bundlePath).Return(true)
+		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
+			return strings.Contains(string(data), "src: "+bundlePath)
 		}), os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -169,7 +189,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.MatchedBy(func(data []byte) bool {
 			return strings.Contains(string(data), "keyPath: ~/.ssh/id_rsa")
 		}), os.FileMode(0644)).Return(nil)
@@ -185,7 +205,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
 		mockPM.EXPECT().ExtractDependency("kubernetes/files/k0s", false, false).Return(nil)
 		mockPM.EXPECT().GetDependencyPath("kubernetes/files/k0s").Return("/test/path/k0s")
-		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return("/cache/bundle.tar", nil)
+		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/bundle.tar"}, nil)
 		mockFileWriter.EXPECT().WriteFile(mock.Anything, isAirgapConfig, os.FileMode(0644)).Return(nil)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -197,7 +217,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 		mockFileWriter.EXPECT().Exists("/nonexistent/bundle.tar").Return(false)
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("does not exist")))
@@ -206,7 +226,7 @@ var _ = Describe("InitK0sConfigCmd", func() {
 	It("does not download a missing k0s binary", func() {
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("", errors.New("k0s v1.30.0+k0s.0 not found in OMS cache"))
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{}, errors.New("k0s v1.30.0+k0s.0 not found in OMS cache"))
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("not found in OMS cache")))
 	})
@@ -216,8 +236,8 @@ var _ = Describe("InitK0sConfigCmd", func() {
 
 		setupWorkdirMocks()
 		mockFileWriter.EXPECT().Exists(defaultPath).Return(false)
-		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
-		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return("", errors.New("k0s airgap bundle v1.30.0+k0s.0 not found"))
+		mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
+		mockK0s.EXPECT().DownloadAirgapBundle("v1.30.0+k0s.0", "", cacheOnly).Return(k0sinstaller.DownloadResult{}, errors.New("k0s airgap bundle v1.30.0+k0s.0 not found"))
 
 		Expect(c.InitK0sConfig(mockPM, mockK0s)).To(MatchError(ContainSubstring("airgap bundle v1.30.0+k0s.0 not found")))
 	})
@@ -260,10 +280,10 @@ k8s-workers:
 `
 		)
 
-		var written installer.K0sctlConfig
+		var written k0sinstaller.K0sctlConfig
 
 		BeforeEach(func() {
-			written = installer.K0sctlConfig{}
+			written = k0sinstaller.K0sctlConfig{}
 		})
 
 		expectInventoryRead := func(content string) {
@@ -297,7 +317,7 @@ k8s-workers:
 			expectInventoryRead(inventory)
 
 			setupWorkdirMocks()
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 			expectConfigWritten(filepath.Join(tempDir, "k0sctl-config-test-dc.yaml"))
 
 			Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -314,7 +334,7 @@ k8s-workers:
 `)
 
 			setupWorkdirMocks()
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 			expectConfigWritten(filepath.Join(tempDir, "k0sctl-config-test-dc.yaml"))
 
 			Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -330,7 +350,7 @@ k8s-workers:
 			c.Opts.APIServerHost = "k8s.example.com"
 
 			setupWorkdirMocks()
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 			expectConfigWritten(filepath.Join(tempDir, "k0sctl-config-dc2.yaml"))
 
 			Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -347,7 +367,7 @@ k8s-workers:
 			c.Opts.Workers = []string{"fd00::1"}
 
 			setupWorkdirMocks()
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 			expectConfigWritten(filepath.Join(tempDir, "k0sctl-config-test-dc.yaml"))
 
 			Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())
@@ -363,7 +383,7 @@ k8s-workers:
 			c.Opts.DatacenterName = "dc1"
 
 			setupWorkdirMocks()
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return("/cache/k0s", nil)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", cacheOnly).Return(k0sinstaller.DownloadResult{Path: "/cache/k0s"}, nil)
 			expectConfigWritten(filepath.Join(tempDir, "k0sctl-config-dc1.yaml"))
 
 			Expect(c.InitK0sConfig(mockPM, mockK0s)).To(Succeed())

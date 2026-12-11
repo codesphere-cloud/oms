@@ -75,7 +75,9 @@ concurrency group `pc-testing-gcp-<name>` and are never cancelled, since a cance
 would skip the cleanup. If the project already exists, the workflow installs on top of it
 with `--recover-config`. To test an update, install the first version with `prevent-destroy`
 and the second under the same `name` with `require-existing-project`, so a deleted project
-fails the run instead of silently becoming a fresh install. Kept or leaked projects are
+fails the run instead of silently becoming a fresh install. With `keep-on-failure`, only a
+failed run keeps its project for debugging; a later run under the same `name` then installs on
+top of it until it expires. Kept or leaked projects are
 deleted when their TTL expires, as long as they are in the PC testing GCP folder
 (`PC_INSTALLER_TEST_GCP_FOLDER`), which the scheduled cleanup scans.
 

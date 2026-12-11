@@ -107,17 +107,17 @@ var _ = Describe("Multi-DC bootstrap", func() {
 	var (
 		nodeClient *node.MockNodeClient
 		csEnv      *gcp.CodesphereEnvironment
-		gc         *gcp.MockGCPClientManager
+		gc         *gcp.MockClientManager
 		fw         *util.MockFileIO
 		writes     map[string][]byte
 		primaryICG installer.InstallConfigManager
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 	)
 
 	BeforeEach(func() {
 		nodeClient = node.NewMockNodeClient(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		expectLocalVaults(fw, map[string][]byte{"prod.vault.yaml": nil, "prod-dc2.vault.yaml": nil})
 
@@ -142,7 +142,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 			RegistryType:               gcp.RegistryTypeGitHub,
 			RegistryUser:               "registry-user",
 			GitHubPAT:                  "fake-pat",
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			SSHPublicKeyPath:           "key.pub",
 			RootDiskSize:               50,
@@ -155,7 +155,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			context.Background(),
 			env.NewEnv(),
 			bootstrap.NewStepLogger(false),
@@ -166,7 +166,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 			nodeClient,
 			portal.NewMockPortal(GinkgoT()),
 			util.NewFakeTime(),
-			github.NewMockGitHubClient(GinkgoT()),
+			github.NewMockClient(GinkgoT()),
 		)
 		Expect(err).NotTo(HaveOccurred())
 

@@ -8,7 +8,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/gcp"
 	"github.com/codesphere-cloud/oms/internal/env"
-	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/spf13/cobra"
 )
 
@@ -104,5 +104,5 @@ func (c *BootstrapGcpCmd) addMultiNodeBootstrapFlags() {
 	flags.StringVar(&c.CodesphereEnv.CentralOtelPassword, "central-otel-password", "", "Central OpenTelemetry password. Needed when sending spans to central collector (optional)")
 	flags.StringVar(&c.CodesphereEnv.LocalTraceEndpoint, "local-trace-endpoint", "", "Endpoint for exporting traces to an in-cluster storage (optional)")
 	flags.BoolVar(&c.CodesphereEnv.CentralOtelSpanMetrics, "central-otel-span-metrics", false, "Enable span metrics in Central OpenTelemetry export (default: false)")
-	flags.StringVar(&c.CodesphereEnv.K0sVersion, "k0s-version", installer.DefaultK0sVersion, "K0s version to use for bootstrapping (optional)")
+	flags.StringVar(&c.CodesphereEnv.K0sVersion, "k0s-version", k0s.DefaultK0sVersion, "K0s version to use for bootstrapping (optional)")
 }

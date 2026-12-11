@@ -6,6 +6,7 @@ package k0s_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -23,14 +24,19 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 )
 
 func execCmd(name string, args ...string) ([]byte, error) {
-	cmd := exec.Command(name, args...)
-	return cmd.CombinedOutput()
+	output, err := exec.Command(name, args...).CombinedOutput()
+	if err != nil {
+		return output, fmt.Errorf("failed to run %s: %w", name, err)
+	}
+
+	return output, nil
 }
 
 var _ = Describe("InstallK0sCmd", func() {
@@ -161,16 +167,16 @@ var _ = Describe("InstallK0sCmd", func() {
 	Context("InstallK0s method", func() {
 		var (
 			mockPM       *installer.MockPackageManager
-			mockK0s      *installer.MockK0sManager
-			mockK0sctl   *installer.MockK0sctlManager
+			mockK0s      *k0sinstaller.MockManager
+			mockK0sctl   *k0sinstaller.MockK0sctlManager
 			mockPrompter *prompt.MockPrompter
 			tempDir      string
 		)
 
 		BeforeEach(func() {
 			mockPM = installer.NewMockPackageManager(GinkgoT())
-			mockK0s = installer.NewMockK0sManager(GinkgoT())
-			mockK0sctl = installer.NewMockK0sctlManager(GinkgoT())
+			mockK0s = k0sinstaller.NewMockManager(GinkgoT())
+			mockK0sctl = k0sinstaller.NewMockK0sctlManager(GinkgoT())
 			mockPrompter = prompt.NewMockPrompter(GinkgoT())
 			c.Prompter = mockPrompter
 
@@ -246,7 +252,7 @@ var _ = Describe("InstallK0sCmd", func() {
 			mockFileWriter.EXPECT().Exists(defaultConfigPath()).Return(false)
 			mockPM.EXPECT().ExtractDependency("kubernetes/files/k0s", true, false).Return(nil)
 			mockPM.EXPECT().GetDependencyPath("kubernetes/files/k0s").Return("/test/path/k0s")
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{Force: true}).Return("/tmp/k0sctl", nil)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{Force: true}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 			mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			mockK0sctl.EXPECT().Apply(mock.Anything, "/tmp/k0sctl", true).Return(nil)
 
@@ -268,9 +274,9 @@ var _ = Describe("InstallK0sCmd", func() {
 				setupWorkdirMocks()
 				mockFileWriter.EXPECT().Exists(defaultConfigPath()).Return(true)
 				mockPrompter.EXPECT().Bool(overwriteQuestion, false).Return(true)
-				mockK0s.EXPECT().Download("v1.29.0+k0s.0", installer.DownloadOptions{}).Return("/downloaded/k0s", nil)
+				mockK0s.EXPECT().Download("v1.29.0+k0s.0", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/downloaded/k0s"}, nil)
 				mockFileWriter.EXPECT().WriteFile(defaultConfigPath(), mock.Anything, os.FileMode(0644)).Return(nil)
-				mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+				mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 				mockK0sctl.EXPECT().Apply(defaultConfigPath(), "/tmp/k0sctl", false).Return(nil)
 
 				Expect(c.InstallK0s(context.Background(), mockPM, mockK0s, mockK0sctl)).To(Succeed())
@@ -288,9 +294,9 @@ var _ = Describe("InstallK0sCmd", func() {
 				c.Opts.Yes = true
 
 				setupWorkdirMocks()
-				mockK0s.EXPECT().Download("v1.29.0+k0s.0", installer.DownloadOptions{}).Return("/downloaded/k0s", nil)
+				mockK0s.EXPECT().Download("v1.29.0+k0s.0", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/downloaded/k0s"}, nil)
 				mockFileWriter.EXPECT().WriteFile(defaultConfigPath(), mock.Anything, os.FileMode(0644)).Return(nil)
-				mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+				mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 				mockK0sctl.EXPECT().Apply(defaultConfigPath(), "/tmp/k0sctl", false).Return(nil)
 
 				Expect(c.InstallK0s(context.Background(), mockPM, mockK0s, mockK0sctl)).To(Succeed())
@@ -304,8 +310,8 @@ var _ = Describe("InstallK0sCmd", func() {
 
 			setupWorkdirMocks()
 			mockFileWriter.EXPECT().Exists(defaultConfigPath()).Return(false)
-			mockK0s.EXPECT().Download("v1.29.0+k0s.0", installer.DownloadOptions{}).Return("/downloaded/k0s", nil)
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+			mockK0s.EXPECT().Download("v1.29.0+k0s.0", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/downloaded/k0s"}, nil)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 			mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			mockK0sctl.EXPECT().Apply(mock.Anything, "/tmp/k0sctl", false).Return(nil)
 
@@ -320,7 +326,7 @@ var _ = Describe("InstallK0sCmd", func() {
 			setupWorkdirMocks()
 			mockFileWriter.EXPECT().Exists(defaultConfigPath()).Return(false)
 			mockK0s.EXPECT().GetLatestVersion().Return("v1.30.0+k0s.0", nil)
-			mockK0s.EXPECT().Download("v1.30.0+k0s.0", installer.DownloadOptions{}).Return("", os.ErrNotExist)
+			mockK0s.EXPECT().Download("v1.30.0+k0s.0", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{}, os.ErrNotExist)
 
 			err := c.InstallK0s(context.Background(), mockPM, mockK0s, mockK0sctl)
 			Expect(err).To(HaveOccurred())
@@ -332,7 +338,7 @@ var _ = Describe("InstallK0sCmd", func() {
 
 			setupWorkdirMocks()
 			mockFileWriter.EXPECT().Exists("/etc/codesphere/k0sctl-config.yaml").Return(true)
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 			mockK0sctl.EXPECT().Apply("/etc/codesphere/k0sctl-config.yaml", "/tmp/k0sctl", false).Return(nil)
 
 			Expect(c.InstallK0s(context.Background(), mockPM, mockK0s, mockK0sctl)).To(Succeed())
@@ -357,7 +363,7 @@ var _ = Describe("InstallK0sCmd", func() {
 			mockPM.EXPECT().ExtractDependency("kubernetes/files/k0s", false, false).Return(nil)
 			mockPM.EXPECT().GetDependencyPath("kubernetes/files/k0s").Return("/test/path/k0s")
 			mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("", os.ErrPermission)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{}, os.ErrPermission)
 
 			err := c.InstallK0s(context.Background(), mockPM, mockK0s, mockK0sctl)
 			Expect(err).To(HaveOccurred())
@@ -373,7 +379,7 @@ var _ = Describe("InstallK0sCmd", func() {
 			mockFileWriter.EXPECT().Exists(defaultConfigPath()).Return(false)
 			mockPM.EXPECT().ExtractDependency("kubernetes/files/k0s", false, false).Return(nil)
 			mockPM.EXPECT().GetDependencyPath("kubernetes/files/k0s").Return("/test/path/k0s")
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 			mockFileWriter.EXPECT().WriteFile(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			mockK0sctl.EXPECT().Apply(mock.Anything, "/tmp/k0sctl", false).Return(os.ErrPermission)
 
@@ -386,7 +392,7 @@ var _ = Describe("InstallK0sCmd", func() {
 			mockEnv.EXPECT().GetOmsWorkdir().Return(tempDir)
 			mockPM.EXPECT().ExtractDependency("kubernetes/files/k0s", false, false).Return(nil)
 			mockPM.EXPECT().GetDependencyPath("kubernetes/files/k0s").Return("/test/path/k0s")
-			mockK0sctl.EXPECT().Download("", installer.DownloadOptions{}).Return("/tmp/k0sctl", nil)
+			mockK0sctl.EXPECT().Download("", k0sinstaller.DownloadOptions{}).Return(k0sinstaller.DownloadResult{Path: "/tmp/k0sctl"}, nil)
 			mockK0sctl.EXPECT().Apply(mock.Anything, "/tmp/k0sctl", false).Return(nil)
 		}
 

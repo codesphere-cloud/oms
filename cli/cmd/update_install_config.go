@@ -41,6 +41,7 @@ type UpdateInstallConfigOpts struct {
 
 	WithComments bool
 	Yes          bool
+	SSHKeyType   string
 
 	// Fields that can be updated
 	PostgresPrimaryIP       string
@@ -127,6 +128,9 @@ func AddUpdateInstallConfigCmd(update *cobra.Command, opts *util.GlobalOptions) 
 
 	c.cmd.Flags().BoolVar(&c.Opts.WithComments, "with-comments", false, "Add helpful comments to the generated YAML files")
 	c.cmd.Flags().BoolVarP(&c.Opts.Yes, "yes", "y", false, "Auto-approve every change to the vault (regenerated certificates and missing secrets)")
+	c.cmd.Flags().StringVar(&c.Opts.SSHKeyType, "ssh-key-type", string(secrets.DefaultSSHKeyType),
+		fmt.Sprintf("Type of SSH keys generated for secrets missing from the vault (%s for ECDSA P-384, %s for RSA-4096); existing keys are kept",
+			secrets.SSHKeyTypeECDSA, secrets.SSHKeyTypeRSA))
 
 	// PostgreSQL update flags
 	c.cmd.Flags().StringVar(&c.Opts.PostgresPrimaryIP, "postgres-primary-ip", "", "Primary PostgreSQL server IP")
@@ -179,9 +183,14 @@ func AddUpdateInstallConfigCmd(update *cobra.Command, opts *util.GlobalOptions) 
 
 // UpdateInstallConfig loads the existing config and vault, applies the requested changes and regenerates dependent secrets.
 func (c *UpdateInstallConfigCmd) UpdateInstallConfig(icg installer.InstallConfigManager) error {
+	sshKeyType, err := secrets.ParseSSHKeyType(c.Opts.SSHKeyType)
+	if err != nil {
+		return fmt.Errorf("invalid --ssh-key-type: %w", err)
+	}
+
 	log.Printf("Loading existing configuration from: %s\n", c.Opts.ConfigFile)
 
-	err := icg.LoadInstallConfigFromFile(c.Opts.ConfigFile)
+	err = icg.LoadInstallConfigFromFile(c.Opts.ConfigFile)
 	if err != nil {
 		return fmt.Errorf("failed to load config file: %w", err)
 	}
@@ -223,7 +232,7 @@ func (c *UpdateInstallConfigCmd) UpdateInstallConfig(icg installer.InstallConfig
 		log.Println("\nNo changes detected that require secret regeneration.")
 	}
 
-	added, err := c.confirmAndAddMissingSecrets(config, vault)
+	added, err := c.confirmAndAddMissingSecrets(config, vault, sshKeyType)
 	if err != nil {
 		return err
 	}
@@ -496,8 +505,8 @@ func (c *UpdateInstallConfigCmd) approve(question, intro string, items []string)
 // confirmAndAddMissingSecrets asks about the secrets the vault is missing and adds them if
 // the operator agrees. Returns the names of the ones that were added, none if the operator
 // declined.
-func (c *UpdateInstallConfigCmd) confirmAndAddMissingSecrets(config *files.RootConfig, vault *files.InstallVault) ([]string, error) {
-	missing, err := missingSecrets(config, vault)
+func (c *UpdateInstallConfigCmd) confirmAndAddMissingSecrets(config *files.RootConfig, vault *files.InstallVault, sshKeyType secrets.SSHKeyType) ([]string, error) {
+	missing, err := missingSecrets(config, vault, sshKeyType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to determine missing secrets: %w", err)
 	}
@@ -512,7 +521,7 @@ func (c *UpdateInstallConfigCmd) confirmAndAddMissingSecrets(config *files.RootC
 		return nil, nil
 	}
 
-	added, err := addMissingSecrets(config, vault)
+	added, err := addMissingSecrets(config, vault, sshKeyType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to add missing secrets: %w", err)
 	}
@@ -524,24 +533,24 @@ func (c *UpdateInstallConfigCmd) confirmAndAddMissingSecrets(config *files.RootC
 
 // missingSecrets reports what addMissingSecrets would generate, without changing anything:
 // it runs against copies, so only the names survive.
-func missingSecrets(config *files.RootConfig, vault *files.InstallVault) ([]string, error) {
+func missingSecrets(config *files.RootConfig, vault *files.InstallVault, sshKeyType secrets.SSHKeyType) ([]string, error) {
 	configCopy, err := config.Clone()
 	if err != nil {
 		return nil, fmt.Errorf("copy config: %w", err)
 	}
 
-	return addMissingSecrets(configCopy, vault.Clone())
+	return addMissingSecrets(configCopy, vault.Clone(), sshKeyType)
 }
 
 // addMissingSecrets generates the secrets the vault does not have yet and returns their
 // names. EnsureSecrets keeps what is already there, so this only ever adds.
-func addMissingSecrets(config *files.RootConfig, vault *files.InstallVault) ([]string, error) {
+func addMissingSecrets(config *files.RootConfig, vault *files.InstallVault, sshKeyType secrets.SSHKeyType) ([]string, error) {
 	existing := make(map[string]bool, len(vault.Secrets))
 	for _, secret := range vault.Secrets {
 		existing[secret.Name] = true
 	}
 
-	if err := secrets.EnsureSecrets(vault, config); err != nil {
+	if err := secrets.EnsureSecrets(vault, config, sshKeyType); err != nil {
 		return nil, fmt.Errorf("ensure secrets: %w", err)
 	}
 

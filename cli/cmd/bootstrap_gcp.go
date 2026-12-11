@@ -89,7 +89,7 @@ func (c *BootstrapGcpCmd) addSharedBootstrapFlags() {
 
 	flags.StringVar(&c.CodesphereEnv.GitHubPAT, "github-pat", "", patHelp)
 	flags.StringVar(&c.CodesphereEnv.RegistryUser, "registry-user", "", userHelp)
-	flags.StringVar(&c.CodesphereEnv.CodesphereRegistry, "codesphere-registry", gcp.DefaultCodesphereRegistry, "Codesphere registry server written to the \"codesphere\" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY")
+	flags.StringVar(&c.CodesphereEnv.CodesphereRegistry, "codesphere-registry", installer.CodesphereRegistryURL, "Codesphere registry server written to the \"codesphere\" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY")
 
 	flags.BoolVar(&c.StepTimer, util.TimerFlag, false, util.ShowStepDurationHelp)
 	flags.StringVar(&c.CodesphereEnv.ProjectName, "project-name", "", "Unique GCP Project Name (required)")
@@ -160,7 +160,7 @@ func (c *BootstrapGcpCmd) BootstrapGcp() error {
 		return fmt.Errorf("failed to initialize config manager: %w", err)
 	}
 
-	gcpClient := gcp.NewGCPClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	gcpClient := gcp.NewClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 	portalClient := portal.NewPortalClient(ctx)
 
 	githubClient, err := github.NewGitHubClient(ctx, c.CodesphereEnv.GitHubPAT)
@@ -173,7 +173,7 @@ func (c *BootstrapGcpCmd) BootstrapGcp() error {
 		sshClient.RegistryPassword = c.CodesphereEnv.GitHubPAT
 	}
 
-	bs, err := gcp.NewGCPBootstrapper(
+	bs, err := gcp.NewBootstrapper(
 		ctx,
 		c.Env,
 		stlog,

@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package gcp bootstraps Codesphere environments on Google Cloud Platform.
 package gcp
 
 import (
@@ -72,12 +73,13 @@ func CheckOMSManagedLabel(labels map[string]string) bool {
 	return exists && value == "true"
 }
 
+// DefaultInternalFlags lists the internal feature flags enabled by default.
 // This should ALWAYS be empty. Internal flags are for internal feature
 // development and not intended for customer use.
 // Atm. it's not empty as the internal flags below are likely preview or
 // feature flags, but are still in the internal bucket for historical
 // reasons (before we only had one "experiments" bucket).
-var DefaultInternalFlags []string = []string{
+var DefaultInternalFlags = []string{
 	"headless-services",
 	"vcluster",
 	"vcluster-helm-integration",
@@ -85,7 +87,8 @@ var DefaultInternalFlags []string = []string{
 	"ms-in-ls",
 }
 
-var DefaultPreviewFlags []string = []string{
+// DefaultPreviewFlags lists the preview feature flags enabled by default.
+var DefaultPreviewFlags = []string{
 	"openfga-authz",
 	"secret-management",
 	"sub-path-mount",
@@ -93,47 +96,49 @@ var DefaultPreviewFlags []string = []string{
 	"virtual-machines",
 }
 
-var DefaultFeatureFlags []string = []string{}
+// DefaultFeatureFlags lists the feature flags enabled by default.
+var DefaultFeatureFlags = []string{}
 
-type GCPBootstrapper struct {
+// Bootstrapper provisions the GCP infrastructure for a Codesphere environment and installs Codesphere on it.
+type Bootstrapper struct {
 	ctx       context.Context
 	stlog     *bootstrap.StepLogger
 	fw        util.FileIO
 	icg       installer.InstallConfigManager
 	Time      util.Time
-	GCPClient GCPClientManager
+	GCPClient ClientManager
 	// Environment
 	Env               *CodesphereEnvironment
 	vaultTransferCopy string
 	// SSH command runner
 	NodeClient         node.NodeClient
 	PortalClient       portal.Portal
-	GitHubClient       github.GitHubClient
+	GitHubClient       github.Client
 	InstallVaultLoader InstallVaultLoader
 	installVault       *files.InstallVault
 }
 
 // primaryDC returns the first data center, which owns the shared PostgreSQL server and the
 // platform gateway that codesphere.domain resolves to.
-func (b *GCPBootstrapper) primaryDC() *datacenter.DataCenter {
+func (b *Bootstrapper) primaryDC() *datacenter.DataCenter {
 	return b.Env.DataCenters[0]
 }
 
 // secondaryDCs returns every data center apart from the primary one.
-func (b *GCPBootstrapper) secondaryDCs() []*datacenter.DataCenter {
+func (b *Bootstrapper) secondaryDCs() []*datacenter.DataCenter {
 	return b.Env.DataCenters[1:]
 }
 
 // allNodes returns every node of the project: the jumpbox, the shared postgres node and all
 // data centers' Ceph and k0s nodes.
-func (b *GCPBootstrapper) allNodes() []*node.Node {
+func (b *Bootstrapper) allNodes() []*node.Node {
 	nodes := []*node.Node{b.Env.Jumpbox, b.Env.PostgreSQLNode}
 	return append(nodes, b.clusterNodes()...)
 }
 
 // clusterNodes returns every Ceph and k0s node of all data centers, i.e. all nodes except the
 // jumpbox and the shared postgres node.
-func (b *GCPBootstrapper) clusterNodes() []*node.Node {
+func (b *Bootstrapper) clusterNodes() []*node.Node {
 	nodes := []*node.Node{}
 	for _, dc := range b.Env.DataCenters {
 		nodes = append(nodes, dc.ControlPlaneNodes...)
@@ -143,6 +148,7 @@ func (b *GCPBootstrapper) clusterNodes() []*node.Node {
 	return nodes
 }
 
+// CodesphereEnvironment holds the configuration and state of a bootstrapped Codesphere environment.
 type CodesphereEnvironment struct {
 	ProjectID      string     `json:"project_id"`
 	ProjectTTL     string     `json:"project_ttl"`
@@ -287,20 +293,21 @@ type CodesphereEnvironment struct {
 	K0sVersion string `json:"k0s_version"`
 }
 
-func NewGCPBootstrapper(
+// NewBootstrapper creates a Bootstrapper with the given dependencies.
+func NewBootstrapper(
 	ctx context.Context,
-	env env.Env,
+	_ env.Env,
 	stlog *bootstrap.StepLogger,
 	CodesphereEnv *CodesphereEnvironment,
 	icg installer.InstallConfigManager,
-	gcpClient GCPClientManager,
+	gcpClient ClientManager,
 	fw util.FileIO,
 	sshRunner node.NodeClient,
 	portalClient portal.Portal,
 	time util.Time,
-	gitHubClient github.GitHubClient,
-) (*GCPBootstrapper, error) {
-	return &GCPBootstrapper{
+	gitHubClient github.Client,
+) (*Bootstrapper, error) {
+	return &Bootstrapper{
 		ctx:                ctx,
 		stlog:              stlog,
 		fw:                 fw,
@@ -317,7 +324,8 @@ func NewGCPBootstrapper(
 
 const defaultStepMaxRetries = 3
 
-func (b *GCPBootstrapper) Bootstrap() error {
+// Bootstrap runs all steps to provision the infrastructure and install Codesphere.
+func (b *Bootstrapper) Bootstrap() error {
 	err := b.stlog.Step("Validate input", b.ValidateInput)
 	if err != nil {
 		return fmt.Errorf("invalid input: %w", err)
@@ -494,7 +502,7 @@ func (b *GCPBootstrapper) Bootstrap() error {
 
 // createTestUser creates a test user in the shared PostgreSQL instance using the testuser package
 // and logs the credentials. The user's team is homed in the primary data center.
-func (b *GCPBootstrapper) createTestUser() error {
+func (b *Bootstrapper) createTestUser() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -531,7 +539,7 @@ func (b *GCPBootstrapper) createTestUser() error {
 		SeedAuthz:    primary.InstallConfig.Codesphere.Preview["openfga-authz"],
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create test user: %w", err)
 	}
 
 	testuser.LogAndPersistResult(result, b.Env.OmsWorkdir)
@@ -539,7 +547,8 @@ func (b *GCPBootstrapper) createTestUser() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) ValidateInput() error {
+// ValidateInput checks the environment configuration for invalid or conflicting options.
+func (b *Bootstrapper) ValidateInput() error {
 	if b.Env.GoogleACMEIssuer && b.Env.ACMEStaging {
 		return fmt.Errorf("acme-staging cannot be combined with google-acme-issuer")
 	}
@@ -616,7 +625,7 @@ func (b *GCPBootstrapper) ValidateInput() error {
 // would upload a vault other than the jumpbox's: the bootstrap copies its vault to the jumpbox,
 // and only the jumpbox's copy holds the kubeconfig "oms install k0s" added, which a
 // Codesphere-only install does not add again.
-func (b *GCPBootstrapper) validateCodesphereOnly() error {
+func (b *Bootstrapper) validateCodesphereOnly() error {
 	if !b.Env.InstallCodesphereOnly {
 		return nil
 	}
@@ -633,7 +642,7 @@ func (b *GCPBootstrapper) validateCodesphereOnly() error {
 }
 
 // validateMultiDC rejects flag combinations a multi-data-center bootstrap cannot satisfy.
-func (b *GCPBootstrapper) validateMultiDC() error {
+func (b *Bootstrapper) validateMultiDC() error {
 	if !b.Env.MultiDC {
 		return nil
 	}
@@ -668,7 +677,7 @@ func (b *GCPBootstrapper) validateMultiDC() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) validateClusterAdminEmail() error {
+func (b *Bootstrapper) validateClusterAdminEmail() error {
 	if b.Env.ClusterAdminEmail == "" {
 		return nil
 	}
@@ -690,7 +699,7 @@ func (b *GCPBootstrapper) validateClusterAdminEmail() error {
 }
 
 // validateInstallVersion checks if the specified install version exists and contains the required installer artifact
-func (b *GCPBootstrapper) validateInstallVersion() error {
+func (b *Bootstrapper) validateInstallVersion() error {
 	if b.Env.InstallLocal != "" {
 		if b.Env.InstallVersion != "" || b.Env.InstallHash != "" {
 			return fmt.Errorf("cannot specify both install-local and install-version/install-hash")
@@ -730,7 +739,7 @@ func (b *GCPBootstrapper) validateInstallVersion() error {
 }
 
 // validateGitProviderParams checks that git provider credentials are fully specified (both client ID and secret, or neither)
-func (b *GCPBootstrapper) validateGitProviderParams() error {
+func (b *Bootstrapper) validateGitProviderParams() error {
 	providers := []struct {
 		name   string
 		id     string
@@ -755,7 +764,7 @@ func (b *GCPBootstrapper) validateGitProviderParams() error {
 }
 
 // validateOidcParams checks that OIDC OAuth provider credentials are fully specified (all or none of issuer URL, client ID, client secret)
-func (b *GCPBootstrapper) validateOidcParams() error {
+func (b *Bootstrapper) validateOidcParams() error {
 	oidcParams := []string{b.Env.OidcIssuerURL, b.Env.OidcClientID, b.Env.OidcClientSecret}
 	if slices.Contains(oidcParams, "") && strings.Join(oidcParams, "") != "" {
 		return fmt.Errorf("OIDC OAuth provider credentials are not fully specified (all or none of OidcIssuerURL, OidcClientID, OidcClientSecret must be set)")
@@ -764,7 +773,7 @@ func (b *GCPBootstrapper) validateOidcParams() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) validateExternalLokiParams() error {
+func (b *Bootstrapper) validateExternalLokiParams() error {
 	if b.Env.ExternalLokiEndpoint != "" {
 		return nil
 	}
@@ -776,7 +785,7 @@ func (b *GCPBootstrapper) validateExternalLokiParams() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) validatePrometheusRemoteWriteParams() error {
+func (b *Bootstrapper) validatePrometheusRemoteWriteParams() error {
 	if b.Env.PrometheusRemoteWriteURL != "" && (b.Env.PrometheusRemoteWriteUser == "" || b.Env.PrometheusRemoteWritePassword == "") {
 		return fmt.Errorf("prometheus remote write username and password must both be set when remote write URL is specified")
 	}
@@ -788,7 +797,7 @@ func (b *GCPBootstrapper) validatePrometheusRemoteWriteParams() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) validateTelemetryExportParams() error {
+func (b *Bootstrapper) validateTelemetryExportParams() error {
 	if b.Env.CentralOtelEndpoint != "" && b.Env.CentralOtelPassword == "" {
 		return fmt.Errorf("central OTel password is required when central OTel endpoint is set")
 	}
@@ -804,7 +813,8 @@ func (b *GCPBootstrapper) validateTelemetryExportParams() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) EnsureVPC() error {
+// EnsureVPC creates the VPC network, subnet, router and NAT gateway of the project.
+func (b *Bootstrapper) EnsureVPC() error {
 	networkName := fmt.Sprintf("%s-vpc", b.Env.ProjectID)
 	subnetName := fmt.Sprintf("%s-%s-subnet", b.Env.ProjectID, b.Env.Region)
 	routerName := fmt.Sprintf("%s-router", b.Env.ProjectID)
@@ -819,7 +829,8 @@ func (b *GCPBootstrapper) EnsureVPC() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) EnsureFirewallRules() error {
+// EnsureFirewallRules creates the firewall rules required by the environment.
+func (b *Bootstrapper) EnsureFirewallRules() error {
 	network := fmt.Sprintf("projects/%s/global/networks/%s-vpc", b.Env.ProjectID, b.Env.ProjectID)
 
 	rules := baseFirewallRules()
@@ -929,7 +940,7 @@ func airgappedEgressRules() []*computepb.Firewall {
 }
 
 // createFirewallRules creates the given rules in the project's VPC network.
-func (b *GCPBootstrapper) createFirewallRules(network string, rules []*computepb.Firewall) error {
+func (b *Bootstrapper) createFirewallRules(network string, rules []*computepb.Firewall) error {
 	for _, rule := range rules {
 		rule.Network = protoString(network)
 
@@ -948,7 +959,7 @@ func (b *GCPBootstrapper) createFirewallRules(network string, rules []*computepb
 // inbound connections still pass, since GCP firewall rules are stateful. A local container registry
 // alone does not cut the VMs off, as only airgapped installations stage the k0s airgap bundle.
 // Without airgapping the rules are removed, so a re-run that switches it off can pull again.
-func (b *GCPBootstrapper) ensureAirgappedEgressRules(network string) error {
+func (b *Bootstrapper) ensureAirgappedEgressRules(network string) error {
 	if b.Env.Airgapped {
 		if err := b.GCPClient.EnsurePrivateGoogleAccess(b.Env.ProjectID, b.Env.Region, b.Env.ProjectID+"-vpc", b.Env.ProjectID+"-"+b.Env.Region+"-subnet"); err != nil {
 			return fmt.Errorf("failed to configure private Google API access: %w", err)
@@ -970,7 +981,7 @@ func (b *GCPBootstrapper) ensureAirgappedEgressRules(network string) error {
 
 // EnsureGatewayIPAddresses reserves the static external IP addresses of every data center: the
 // ingress controllers of its cluster (gateway and public gateway) and its SSH workspace proxy.
-func (b *GCPBootstrapper) EnsureGatewayIPAddresses() error {
+func (b *Bootstrapper) EnsureGatewayIPAddresses() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -986,7 +997,7 @@ func (b *GCPBootstrapper) EnsureGatewayIPAddresses() error {
 
 // ensureGatewayIPAddresses reserves one data center's static external IP addresses. Their names
 // carry the data-center suffix, so the primary data center keeps the unsuffixed names.
-func (b *GCPBootstrapper) ensureGatewayIPAddresses(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) ensureGatewayIPAddresses(dc *datacenter.DataCenter) error {
 	var err error
 
 	dc.GatewayIP, err = b.EnsureExternalIP("gateway" + dc.Suffix)
@@ -1008,7 +1019,7 @@ func (b *GCPBootstrapper) ensureGatewayIPAddresses(dc *datacenter.DataCenter) er
 }
 
 // EnsureExternalIP ensures that a static external IP address with the given name exists.
-func (b *GCPBootstrapper) EnsureExternalIP(name string) (string, error) {
+func (b *Bootstrapper) EnsureExternalIP(name string) (string, error) {
 	desiredAddress := &computepb.Address{
 		Name:        &name,
 		AddressType: protoString("EXTERNAL"),
@@ -1039,7 +1050,8 @@ func (b *GCPBootstrapper) EnsureExternalIP(name string) (string, error) {
 	return "", fmt.Errorf("failed to get address %s after creation", name)
 }
 
-func (b *GCPBootstrapper) EnsureRootLoginEnabled() error {
+// EnsureRootLoginEnabled enables root SSH login on all nodes.
+func (b *Bootstrapper) EnsureRootLoginEnabled() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1049,7 +1061,7 @@ func (b *GCPBootstrapper) EnsureRootLoginEnabled() error {
 			return b.ensureRootLoginEnabledInNode(node)
 		})
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to enable root login on %s: %w", node.GetName(), err)
 		}
 	}
 
@@ -1058,7 +1070,7 @@ func (b *GCPBootstrapper) EnsureRootLoginEnabled() error {
 
 const sshReadyTimeout = 5 * time.Minute
 
-func (b *GCPBootstrapper) ensureRootLoginEnabledInNode(node *node.Node) error {
+func (b *Bootstrapper) ensureRootLoginEnabledInNode(node *node.Node) error {
 	err := node.NodeClient.WaitReady(node, sshReadyTimeout)
 	if err != nil {
 		return fmt.Errorf("timed out waiting for SSH service to start on %s: %w", node.GetName(), err)
@@ -1086,7 +1098,8 @@ func (b *GCPBootstrapper) ensureRootLoginEnabledInNode(node *node.Node) error {
 	return nil
 }
 
-func (b *GCPBootstrapper) EnsureJumpboxConfigured() error {
+// EnsureJumpboxConfigured configures SSH AcceptEnv on the jumpbox and ensures OMS and its dependencies are installed.
+func (b *Bootstrapper) EnsureJumpboxConfigured() error {
 	if !b.Env.Jumpbox.HasAcceptEnvConfigured() {
 		err := b.Env.Jumpbox.ConfigureAcceptEnv()
 		if err != nil {
@@ -1107,7 +1120,8 @@ func (b *GCPBootstrapper) EnsureJumpboxConfigured() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) EnsureOmsInstalled() (err error) {
+// EnsureOmsInstalled copies the local OMS binary to the jumpbox, or installs OMS there if it is missing.
+func (b *Bootstrapper) EnsureOmsInstalled() (err error) {
 	if b.Env.RemoteOmsBinaryPath != "" {
 		err = b.Env.Jumpbox.NodeClient.CopyFile(b.Env.Jumpbox, b.Env.RemoteOmsBinaryPath, "/usr/local/bin/oms")
 		if err != nil {
@@ -1134,7 +1148,9 @@ func (b *GCPBootstrapper) EnsureOmsInstalled() (err error) {
 	return nil
 }
 
-func (b *GCPBootstrapper) EnsureHostsConfigured() error {
+// EnsureHostsConfigured prepares the PostgreSQL and cluster nodes for the installation: package proxy,
+// host packages, Docker, kernel settings and secrets directories.
+func (b *Bootstrapper) EnsureHostsConfigured() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1219,7 +1235,7 @@ func ensureHostPackages(n *node.Node, hostOSSettings hostOSSettings) error {
 // The installer's docker step only checks that Docker runs, so it has to be there before the
 // installation starts. A node that already runs Docker is left alone, so a re-run neither needs the
 // Docker repository to be reachable nor touches healthy hosts.
-func (b *GCPBootstrapper) ensureDocker(n *node.Node, hostOSSettings hostOSSettings) error {
+func (b *Bootstrapper) ensureDocker(n *node.Node, hostOSSettings hostOSSettings) error {
 	if len(hostOSSettings.dockerInstallCommands) == 0 {
 		return nil
 	}
@@ -1240,7 +1256,7 @@ func (b *GCPBootstrapper) ensureDocker(n *node.Node, hostOSSettings hostOSSettin
 
 // runDockerInstallCommand retries RPM transaction lock contention caused by background
 // updates. Other package failures and SSH transport errors fail immediately.
-func (b *GCPBootstrapper) runDockerInstallCommand(n *node.Node, command string) error {
+func (b *Bootstrapper) runDockerInstallCommand(n *node.Node, command string) error {
 	deadline := b.Time.Now().Add(5 * time.Minute)
 
 	for {
@@ -1267,7 +1283,7 @@ func (b *GCPBootstrapper) runDockerInstallCommand(n *node.Node, command string) 
 
 // InstallK0sAndCodesphere configures k0s before installing Codesphere into every data center.
 // A Codesphere-only install leaves k0s and its config script alone.
-func (b *GCPBootstrapper) InstallK0sAndCodesphere() error {
+func (b *Bootstrapper) InstallK0sAndCodesphere() error {
 	if b.Env.InstallCodesphereOnly {
 		log.Printf("Warning: installing only Codesphere. k0s, PostgreSQL, Ceph and the database keep their current state, so installing an older version than the running one, e.g. for a rollback, can fail or leave the instance broken.")
 	} else {
@@ -1288,7 +1304,7 @@ func (b *GCPBootstrapper) InstallK0sAndCodesphere() error {
 // InstallCodesphere installs Codesphere into every data center from the shared jumpbox, in
 // ascending data center order. The order matters: the primary data center's install creates the
 // database, roles and schema that the secondary ones reuse.
-func (b *GCPBootstrapper) InstallCodesphere() error {
+func (b *Bootstrapper) InstallCodesphere() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -1328,11 +1344,11 @@ func (b *GCPBootstrapper) InstallCodesphere() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) codesphereVersionForPortal() string {
+func (b *Bootstrapper) codesphereVersionForPortal() string {
 	return (files.CodespherePackageConfig{Version: b.Env.InstallVersion}).FormatVersionForPortal()
 }
 
-func (b *GCPBootstrapper) codespherePackageFilename() string {
+func (b *Bootstrapper) codespherePackageFilename() string {
 	if b.Env.InstallLocal != "" {
 		return "local-" + InstallerArchiveName
 	}
@@ -1341,7 +1357,7 @@ func (b *GCPBootstrapper) codespherePackageFilename() string {
 	return filepath.Join(env.DefaultOmsWorkdir, portal.BuildPackageFilenameFromParts(b.codesphereVersionForPortal(), b.Env.InstallHash, InstallerArchiveName))
 }
 
-func (b *GCPBootstrapper) ensureCodespherePackageOnJumpbox() error {
+func (b *Bootstrapper) ensureCodespherePackageOnJumpbox() error {
 	if b.Env.InstallLocal != "" {
 		b.stlog.Logf("Copying local package %s to jumpbox...", b.Env.InstallLocal)
 
@@ -1379,7 +1395,7 @@ func (b *GCPBootstrapper) ensureCodespherePackageOnJumpbox() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) runInstallCommand(dc *datacenter.DataCenter, packageFilename string) error {
+func (b *Bootstrapper) runInstallCommand(dc *datacenter.DataCenter, packageFilename string) error {
 	b.stlog.Logf("Installing Codesphere in data center %d...", dc.ID)
 
 	if err := b.Env.Jumpbox.RunSSHCommand("root", b.InstallCommand(dc, packageFilename)); err != nil {
@@ -1391,7 +1407,7 @@ func (b *GCPBootstrapper) runInstallCommand(dc *datacenter.DataCenter, packageFi
 
 // InstallCommand returns the command that installs Codesphere into the given data center from
 // the jumpbox. It is also printed for the operator when the bootstrap does not install itself.
-func (b *GCPBootstrapper) InstallCommand(dc *datacenter.DataCenter, packageFilename string) string {
+func (b *Bootstrapper) InstallCommand(dc *datacenter.DataCenter, packageFilename string) string {
 	packageArg := ""
 	// Without a selected version this also renders the manual install command
 	// with its package placeholder after an infrastructure-only bootstrap.
@@ -1422,7 +1438,7 @@ func remotePCAppsValuesPath(i int, localPath string) string {
 
 // CopyPCAppsValuesToJumpbox copies the pc-apps values files to the jumpbox unchanged, so the
 // install command can pass them on to the installer.
-func (b *GCPBootstrapper) CopyPCAppsValuesToJumpbox() error {
+func (b *Bootstrapper) CopyPCAppsValuesToJumpbox() error {
 	for i, valuesFile := range b.Env.PCAppsValues {
 		remotePath := remotePCAppsValuesPath(i, valuesFile)
 		b.stlog.Logf("Copying pc-apps values %s to jumpbox at %s...", valuesFile, remotePath)
@@ -1436,7 +1452,7 @@ func (b *GCPBootstrapper) CopyPCAppsValuesToJumpbox() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) generatePCAppsValuesArg() string {
+func (b *Bootstrapper) generatePCAppsValuesArg() string {
 	var arg strings.Builder
 	for i, valuesFile := range b.Env.PCAppsValues {
 		arg.WriteString(" --pc-apps-values " + remotePCAppsValuesPath(i, valuesFile))
@@ -1449,7 +1465,7 @@ func (b *GCPBootstrapper) generatePCAppsValuesArg() string {
 // container registry, which EnsureLocalContainerRegistry leaves on the jumpbox. ArgoCD pulls the
 // Helm charts from that registry and verifies its certificate inside its own containers, where the
 // jumpbox's trust store does not reach.
-func (b *GCPBootstrapper) generateRegistryTrustArg() string {
+func (b *Bootstrapper) generateRegistryTrustArg() string {
 	if b.Env.RegistryType != RegistryTypeLocalContainer {
 		return ""
 	}
@@ -1457,7 +1473,7 @@ func (b *GCPBootstrapper) generateRegistryTrustArg() string {
 	return " --argo-registry-ca " + jumpboxRegistryCertFile
 }
 
-func (b *GCPBootstrapper) generateSkipStepsArg() string {
+func (b *Bootstrapper) generateSkipStepsArg() string {
 	// k0s is installed by OMS before the TypeScript installer runs, so the
 	// TypeScript Kubernetes step must never run during GCP bootstrapping.
 	skipSteps := []string{"kubernetes"}

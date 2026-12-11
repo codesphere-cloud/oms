@@ -21,6 +21,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
@@ -43,13 +44,13 @@ var _ = Describe("GCP Bootstrapper", func() {
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -57,7 +58,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -78,13 +79,13 @@ var _ = Describe("GCP Bootstrapper", func() {
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"": nil, "fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
 
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{
@@ -105,7 +106,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			DNSZoneName:                "test-zone",
 			SSHPublicKeyPath:           "key.pub",
 			ProjectID:                  "pid",
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			InternalFlags:              gcp.DefaultInternalFlags,
 			PreviewFlags:               gcp.DefaultPreviewFlags,
@@ -125,8 +126,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 			CephNodes:         []*node.Node{fakeNode("ceph-1", nodeClient), fakeNode("ceph-2", nodeClient), fakeNode("ceph-3", nodeClient)},
 		}
 	})
-	Describe("NewGCPBootstrapper", func() {
-		It("creates a valid GCPBootstrapper", func() {
+	Describe("NewBootstrapper", func() {
+		It("creates a valid Bootstrapper", func() {
 			csEnv = &gcp.CodesphereEnvironment{}
 
 			Expect(bs).NotTo(BeNil())
@@ -424,7 +425,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			gc.EXPECT().GetAddress(projectID, "us-central1", "ssh-proxy").Return(&computepb.Address{Address: protoString("3.3.3.3")}, nil)
 
 			// UpdateInstallConfig
-			icg.EXPECT().GenerateSecrets().Return(nil)
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-config-file", "/etc/codesphere/config.yaml").Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-secret", "/etc/codesphere/secrets/prod.vault.yaml").Return(nil)
@@ -1414,7 +1415,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				icg = installer.NewMockInstallConfigManager(GinkgoT())
 				icg.EXPECT().GetVault().Return(&files.InstallVault{})
 
-				gc = gcp.NewMockGCPClientManager(GinkgoT())
+				gc = gcp.NewMockClientManager(GinkgoT())
 				fw = util.NewMockFileIO(GinkgoT())
 			})
 
@@ -1738,7 +1739,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	Describe("EnsureRootLoginEnabled", func() {
 		Context("When WaitReady times out", func() {
 			It("fails", func() {
-				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("TIMEOUT!"))
+				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("timeout"))
 
 				err := bs.EnsureRootLoginEnabled()
 				Expect(err).To(HaveOccurred())
@@ -2563,7 +2564,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			csEnv.PublicGatewayIP = "1.1.1.2"
 
 			icg.EXPECT().GetVault().Return(&files.InstallVault{}).Maybe()
-			icg.EXPECT().GenerateSecrets().Return(nil).Maybe()
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil).Maybe()
 			icg.EXPECT().WriteInstallConfig(mock.Anything, mock.Anything).Return(nil).Maybe()
 			icg.EXPECT().WriteVault(mock.Anything, mock.Anything).Return(nil).Maybe()
 			nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()

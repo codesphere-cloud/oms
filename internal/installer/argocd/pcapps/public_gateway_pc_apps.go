@@ -6,7 +6,6 @@ package pcapps
 import (
 	"strings"
 
-	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -23,30 +22,21 @@ const publicGatewayTLSSecretName = "workspace-reverse-proxy-tls"
 // creates in the Codesphere namespaces.
 const RegistryPullSecretName = "docker-regcred"
 
-// PublicGatewayPcAppsValues hands public-gateway to ArgoCD for packages whose PC installer no longer
-// installs it, which is the case when the package BOM has no public-gateway chart. For older packages
-// it returns nil: the PC installer installs the chart and the application stays off, its
-// pc-applications default.
+// PublicGatewayPcAppsValues derives the pc-applications values for public-gateway from the config.yaml.
+//
+// The pc-applications chart decides whether the application is enabled, in step with the PC installer
+// dropping its public-gateway installation: a package that still installs the chart pins a
+// pc-applications version that keeps the application off, so these values render nothing there.
+// The package BOM can't tell the two apart, because packaging adds every chart pc-applications
+// references to it.
 //
 // The values reproduce what the PC installer rendered (PublicGatewayComponent in
 // codesphere-monorepo packages/script-lib/src/ts/private-cloud/cluster.ts and the chart's
 // values-private-cloud.yaml), so the handover changes nothing in the cluster but the
 // workspace-reverse-proxy pull secret the installer listed twice. Images are the chart defaults,
 // like for the other pc-applications. cluster.publicGateway.override is merged last.
-//
-// Skipping the set-up-cluster step does not turn the application off: that would remove
-// public-gateway from the desired state, while the PC installer only skipped reinstalling it.
-func PublicGatewayPcAppsValues(config *files.RootConfig, packageBOM *bom.Config) files.ChartValues {
-	if packageBOM == nil {
-		return nil
-	}
-
-	if _, legacy := packageBOM.GetChart(PublicGatewayChartName); legacy {
-		return nil
-	}
-
+func PublicGatewayPcAppsValues(config *files.RootConfig) files.ChartValues {
 	return files.ChartValues{"applications": files.ChartValues{PublicGatewayChartName: files.ChartValues{
-		"enabled":      true,
 		"valuesObject": util.DeepMergeMaps(publicGatewayValues(config), config.Cluster.PublicGateway.Override),
 	}}}
 }
