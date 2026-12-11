@@ -171,12 +171,7 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 
 // downloadRetryDelay returns the exponential backoff before the given retry.
 func downloadRetryDelay(retry int) time.Duration {
-	delay := initialDownloadRetryDelay << (retry - 1)
-	if delay > maxDownloadRetryDelay {
-		return maxDownloadRetryDelay
-	}
-
-	return delay
+	return min(initialDownloadRetryDelay<<(retry-1), maxDownloadRetryDelay)
 }
 
 func sizeOf(file *os.File) (int, error) {
