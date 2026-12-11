@@ -15,6 +15,7 @@ type DockerfileManager interface {
 	UpdateFromStatement(dockerfile io.Reader, baseImage string) (string, error)
 }
 
+// Dockerfile implements DockerfileManager.
 type Dockerfile struct{}
 
 // NewDockerfileManager creates a new instance of DockerfileManager

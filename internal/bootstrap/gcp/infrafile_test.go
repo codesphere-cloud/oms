@@ -32,7 +32,7 @@ var _ = Describe("Infrafile", func() {
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
 		bs *gcp.Bootstrapper
 	)
@@ -64,7 +64,7 @@ var _ = Describe("Infrafile", func() {
 		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{

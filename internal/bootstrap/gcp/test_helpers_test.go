@@ -121,12 +121,12 @@ func newTestBootstrapper(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager)
 // newTestBootstrapperWithFileIO creates a Bootstrapper with a specific FileIO mock,
 // allowing tests to set expectations on file operations.
 func newTestBootstrapperWithFileIO(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager, fw util.FileIO) *gcp.Bootstrapper {
-	return newTestBootstrapperAll(csEnv, gc, fw, github.NewMockGitHubClient(GinkgoT()))
+	return newTestBootstrapperAll(csEnv, gc, fw, github.NewMockClient(GinkgoT()))
 }
 
 // newTestBootstrapperAll creates a Bootstrapper with explicit FileIO and GitHubClient mocks,
 // allowing tests to set expectations on both file operations and GitHub API calls.
-func newTestBootstrapperAll(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager, fw util.FileIO, ghClient github.GitHubClient) *gcp.Bootstrapper {
+func newTestBootstrapperAll(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager, fw util.FileIO, ghClient github.Client) *gcp.Bootstrapper {
 	bs, err := gcp.NewBootstrapper(
 		context.Background(),
 		env.NewEnv(),

@@ -623,13 +623,13 @@ var _ = Describe("GCE", func() {
 			csEnv            *gcp.CodesphereEnvironment
 			gc               *gcp.MockClientManager
 			fw               *util.MockFileIO
-			mockGitHubClient *github.MockGitHubClient
+			mockGitHubClient *github.MockClient
 		)
 
 		BeforeEach(func() {
 			gc = gcp.NewMockClientManager(GinkgoT())
 			fw = util.NewMockFileIO(GinkgoT())
-			mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+			mockGitHubClient = github.NewMockClient(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectName:      "test-project",
 				ProjectID:        "pid",
