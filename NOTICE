@@ -1217,9 +1217,9 @@ License URL: https://github.com/santhosh-tekuri/jsonschema/blob/v6.0.3/LICENSE
  
 ----------
 Module: github.com/sergi/go-diff/diffmatchpatch
-Version: v1.4.0
+Version: v1.4.5
 License: MIT
-License URL: https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE
+License URL: https://github.com/sergi/go-diff/blob/v1.4.5/LICENSE
  
 ----------
 Module: github.com/shopspring/decimal
