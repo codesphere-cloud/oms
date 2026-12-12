@@ -1727,21 +1727,21 @@ License URL: https://github.com/kubernetes/streaming/blob/v0.37.4/LICENSE
  
 ----------
 Module: k8s.io/utils
-Version: v0.0.0-20261203222508-229abab9d2c4
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: Apache-2.0
-License URL: https://github.com/kubernetes/utils/blob/229abab9d2c4/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/LICENSE
  
 ----------
 Module: k8s.io/utils/internal/third_party/forked/golang
-Version: v0.0.0-20261203222508-229abab9d2c4
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: BSD-3-Clause
-License URL: https://github.com/kubernetes/utils/blob/229abab9d2c4/internal/third_party/forked/golang/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/internal/third_party/forked/golang/LICENSE
  
 ----------
 Module: k8s.io/utils/third_party/forked/golang/btree
-Version: v0.0.0-20261203222508-229abab9d2c4
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: Apache-2.0
-License URL: https://github.com/kubernetes/utils/blob/229abab9d2c4/third_party/forked/golang/btree/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/third_party/forked/golang/btree/LICENSE
  
 ----------
 Module: oras.land/oras-go/v2
