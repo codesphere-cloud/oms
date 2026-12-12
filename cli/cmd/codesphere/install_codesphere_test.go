@@ -6,7 +6,7 @@ package codesphere_test
 import (
 	"context"
 	"os"
-	"runtime"
+	"path/filepath"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -53,7 +53,7 @@ var _ = Describe("InstallCodesphereCmd", func() {
 			Expect(err).To(MatchError("--local-components requires install codesphere dependencies or install codesphere platform"))
 		})
 
-		It("calls GetOmsWorkdir and fails on non-linux platform", func() {
+		It("vault that cannot be loaded -> fails the registry check before any phase", func() {
 			c.Opts.Package = "test-package.tar.gz"
 
 			tempConfigFile, err := os.CreateTemp("", "test-config.yaml")
@@ -68,19 +68,9 @@ var _ = Describe("InstallCodesphereCmd", func() {
 
 			c.Opts.Configs = []string{tempConfigFile.Name()}
 
-			mockEnv.EXPECT().GetOmsWorkdir().Return("/test/workdir")
-
 			err = c.Run(context.Background())
 
-			Expect(err).To(HaveOccurred())
-
-			if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-				// Should fail with platform error on non-Linux platform
-				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
-			} else {
-				// On Linux amd64, it should fail on package extraction since the package doesn't exist
-				Expect(err.Error()).To(ContainSubstring("failed to extract package to workdir"))
-			}
+			Expect(err).To(MatchError(ContainSubstring("failed to load the vault to check the registry")))
 		})
 	})
 })
@@ -152,5 +142,45 @@ var _ = Describe("AddInstallCodesphereCmd", func() {
 		vaultSecretNameFlag := codesphereCmd.PersistentFlags().Lookup("vault-secret-name")
 		Expect(vaultSecretNameFlag).NotTo(BeNil())
 		Expect(vaultSecretNameFlag.DefValue).To(Equal("cs-vault"))
+	})
+})
+
+var _ = Describe("install codesphere phase commands", func() {
+	var (
+		opts    *codesphere.InstallCodesphereOpts
+		mockEnv *env.MockEnv
+	)
+
+	BeforeEach(func() {
+		mockEnv = env.NewMockEnv(GinkgoT())
+		configPath := filepath.Join(GinkgoT().TempDir(), "config.yaml")
+		Expect(os.WriteFile(configPath, []byte("codesphere:\n  deployConfig:\n    images: {}\n"), 0o600)).To(Succeed())
+		opts = &codesphere.InstallCodesphereOpts{
+			GlobalOptions:   &util.GlobalOptions{},
+			Package:         "test-package.tar.gz",
+			Configs:         []string{configPath},
+			VaultType:       "sops",
+			PrivKey:         "age-key.txt",
+			VaultSecretName: "cs-vault",
+		}
+	})
+
+	AfterEach(func() {
+		mockEnv.AssertExpectations(GinkgoT())
+	})
+
+	It("infra, vault that cannot be loaded -> fails the registry check before the phase", func() {
+		c := codesphere.InstallCodesphereInfraCmd{Opts: opts, Env: mockEnv}
+		Expect(c.Run(context.Background())).To(MatchError(ContainSubstring("failed to load the vault to check the registry")))
+	})
+
+	It("dependencies, vault that cannot be loaded -> fails the registry check before the phase", func() {
+		c := codesphere.InstallCodesphereDepenciesCmd{Opts: opts, Env: mockEnv}
+		Expect(c.Run(context.Background())).To(MatchError(ContainSubstring("failed to load the vault to check the registry")))
+	})
+
+	It("platform, vault that cannot be loaded -> fails the registry check before the phase", func() {
+		c := codesphere.InstallCodespherePlatformCmd{Opts: opts, Env: mockEnv}
+		Expect(c.Run(context.Background())).To(MatchError(ContainSubstring("failed to load the vault to check the registry")))
 	})
 })

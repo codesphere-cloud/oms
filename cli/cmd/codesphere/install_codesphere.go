@@ -85,6 +85,10 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
+	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
+		return err
+	}
+
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}
@@ -205,6 +209,21 @@ func validateInstallCodesphereVault(opts *InstallCodesphereOpts) error {
 
 	if err := vault.ValidateSecretName(opts.VaultSecretName); err != nil {
 		return fmt.Errorf("failed to validate --vault-secret-name: %w", err)
+	}
+
+	return nil
+}
+
+// checkInstallRegistry fails before the package download and any phase when the merged config or
+// the vault lack the registry the installation pulls its charts and images from.
+func checkInstallRegistry(opts *InstallCodesphereOpts, cfg files.RootConfig) error {
+	installVault, err := installer.LoadInstallVault(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	if err != nil {
+		return fmt.Errorf("failed to load the vault to check the registry: %w", err)
+	}
+
+	if errs := installer.RegistryErrors(&cfg, installVault); len(errs) > 0 {
+		return fmt.Errorf("registry check failed: %s", strings.Join(errs, "; "))
 	}
 
 	return nil

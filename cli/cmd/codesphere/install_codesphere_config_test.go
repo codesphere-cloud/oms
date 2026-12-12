@@ -535,3 +535,55 @@ var _ = Describe("ensureCodespherePackageForVersion", func() {
 		Expect(cfg.Operations.Skip).To(Equal([]string{"ceph"}))
 	})
 })
+
+var _ = Describe("checkInstallRegistry", func() {
+	var (
+		cfg  files.RootConfig
+		opts *InstallCodesphereOpts
+	)
+
+	// writeVault encrypts secrets into a SOPS vault the way an operator's prod.vault.yaml is.
+	writeVault := func(secrets ...files.SecretEntry) {
+		tmpDir := GinkgoT().TempDir()
+		plaintextPath := filepath.Join(tmpDir, "prod.vault.plain.yaml")
+		opts.Vault = filepath.Join(tmpDir, "prod.vault.yaml")
+		opts.PrivKey = filepath.Join(tmpDir, "age_key.txt")
+
+		vaultYAML, err := (&files.InstallVault{Secrets: secrets}).Marshal()
+		Expect(err).ToNot(HaveOccurred())
+		Expect(os.WriteFile(plaintextPath, vaultYAML, 0600)).To(Succeed())
+		Expect(exec.Command("age-keygen", "-o", opts.PrivKey).Run()).To(Succeed())
+		recipient, err := exec.Command("age-keygen", "-y", opts.PrivKey).Output()
+		Expect(err).ToNot(HaveOccurred())
+		Expect(sops.EncryptFile(plaintextPath, opts.Vault, strings.TrimSpace(string(recipient)))).To(Succeed())
+	}
+
+	username := files.SecretEntry{Name: files.SecretRegistryUsername, Fields: &files.SecretFields{Password: "user"}}
+	password := files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: "secret"}}
+
+	BeforeEach(func() {
+		if !installCodesphereSopsAndAgeAvailable() {
+			Skip("sops and age-keygen not available")
+		}
+
+		cfg = files.RootConfig{Registry: &files.RegistryConfig{Server: "registry.example.com"}}
+		opts = &InstallCodesphereOpts{VaultType: string(vault.TypeSOPS)}
+	})
+
+	It("registry server and both credentials -> passes", func() {
+		writeVault(username, password)
+		Expect(checkInstallRegistry(opts, cfg)).To(Succeed())
+	})
+
+	It("no registry server -> names registry.server", func() {
+		writeVault(username, password)
+
+		cfg.Registry = nil
+		Expect(checkInstallRegistry(opts, cfg)).To(MatchError(ContainSubstring("registry.server is required")))
+	})
+
+	It("no registry password -> names registryPassword", func() {
+		writeVault(username)
+		Expect(checkInstallRegistry(opts, cfg)).To(MatchError(ContainSubstring("vault secret registryPassword")))
+	})
+})
