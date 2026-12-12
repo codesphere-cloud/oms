@@ -493,6 +493,30 @@ The combined command installs in this order:
 
 The installation can also be run as the separate `infra`, `dependencies`, and `platform` phases when operational change control requires distinct checkpoints.
 
+### Run masterdata PostgreSQL in Kubernetes
+
+Set `postgres.mode` to `in-cluster` to provision masterdata with CloudNativePG during `oms install codesphere dependencies`. This also works when you run all three install phases together. The installer package determines how CloudNativePG is installed. Older packages install it through the Helm installer. Packages that enable the pc-applications `postgres-operator` Application require an OMS release that supplies its operator values. After the cluster dependency steps, OMS creates the masterdata database and waits for it to become ready. If an existing installation provides the operator, set `cluster.pgOperator.enabled: false` and `cluster.pgOperator.managedExternally: true`.
+
+```yaml
+postgres:
+  mode: in-cluster
+  migrationMode: in-cluster
+  k8sManagedConfig:
+    storageSize: 50Gi
+    instances: 3
+    synchronousReplicas: 1
+```
+
+New clusters use `ghcr.io/codesphere-cloud/docker/ghcr.io/cloudnative-pg/postgresql:16`, the PostgreSQL 16 image distributed with OpenFGA. Pods pull the current image for that tag when they start. Existing databases retain their image on reruns.
+
+Storage defaults to one instance and a 10Gi volume using the cluster's default StorageClass. Use `instances`, `storageSize`, and `storageClass` under `k8sManagedConfig` to change those defaults. The same block accepts resource `requests` and `limits` and a `podAntiAffinityType` of `preferred` or `required`.
+
+The platform phase reads the CNPG CA and uses the superuser password saved by the dependencies phase. Choose the migration connection with `postgres.migrationMode`.
+
+- `in-cluster` requires an installer package containing the `database-setup` chart. The packaged installer runs the Job against the primary Service.
+- `exposed` creates a temporary NodePort for the migration and removes it when the platform command returns. The migration runner must be able to reach a cluster node on the allocated port. Legacy packages run migrations from the installer host. Job-capable packages use the same NodePort from their Job. Codesphere itself connects through the internal Service.
+- Omitting `migrationMode` uses the internal Service with Job-capable packages and the temporary NodePort with older packages.
+
 ## 14. Complete the infrastructure integration
 
 If the selected infrastructure needs a Kubernetes cloud controller, install its supported provider integration and enable external cloud-provider mode on the k0s controller and workers. Use only manifests and service annotations intended for that infrastructure.

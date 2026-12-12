@@ -19,7 +19,7 @@ oms beta bootstrap-gcp single-node [flags]
 ```
       --base-domain string                   Base domain for Codesphere (required)
       --billing-account string               GCP Billing Account ID (required)
-      --codesphere-registry string           Codesphere registry server written to the "codesphere" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY (default "registry.codesphere.com")
+      --codesphere-registry string           Codesphere registry used for single-node prerequisite charts and written to the "codesphere" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY (default "registry.codesphere.com")
       --codesphere-via-argocd[=true|false]   Deploy Codesphere through the cs-applications ArgoCD app of apps instead of Helm. Passes --codesphere-via-argocd to the Codesphere installation (default: false)
       --config stringArray                   Local config.yaml file; repeat to merge in order before VM settings
       --dns-project-id string                GCP Project ID for Cloud DNS (optional)

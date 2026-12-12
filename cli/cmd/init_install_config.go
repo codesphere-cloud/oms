@@ -251,7 +251,7 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	c.cmd.Flags().StringVar(&c.Opts.RegistryServer, "registry-server", "", "Server for container registry")
 
 	// Postgres
-	c.cmd.Flags().StringVar(&c.Opts.PostgresMode, "postgres-mode", "", "PostgreSQL setup mode (install/external)")
+	c.cmd.Flags().StringVar(&c.Opts.PostgresMode, "postgres-mode", "", "PostgreSQL setup mode (install/external/in-cluster)")
 	c.cmd.Flags().StringVar(&c.Opts.PostgresServerAddress, "postgres-server", "", "PostgreSQL server: primary hostname in install mode, connection address in external mode")
 	c.cmd.Flags().StringVar(&c.Opts.PostgresPrimaryIP, "postgres-primary-ip", "", "Primary PostgreSQL server IP")
 
@@ -530,6 +530,9 @@ func (c *InitInstallConfigCmd) updateConfigFromOpts(config *files.RootConfig, va
 	// Postgres settings
 	if c.Opts.PostgresMode != "" {
 		config.Postgres.Mode = c.Opts.PostgresMode
+		if config.Postgres.Mode == files.PostgresModeInCluster {
+			config.Postgres.Primary, config.Postgres.Replica = nil, nil
+		}
 	}
 
 	postgresPrimaryHostname, postgresServerAddress := determinePostgresServerConfig(

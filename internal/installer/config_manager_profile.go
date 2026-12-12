@@ -65,7 +65,7 @@ func (g *InstallConfig) applyCommonProperties() {
 		g.Config.Postgres.Mode = "install"
 	}
 
-	if g.Config.Postgres.Primary == nil {
+	if g.Config.Postgres.Primary == nil && g.Config.Postgres.Mode != files.PostgresModeInCluster {
 		g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{
 			IP:       "127.0.0.1",
 			Hostname: "localhost",

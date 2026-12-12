@@ -72,14 +72,9 @@ func registryCredentialsValues(config *files.RootConfig, vault *files.InstallVau
 func additionalRegistriesValues(config *files.RootConfig, vault *files.InstallVault) ([]any, error) {
 	registries := make([]any, 0, len(config.AdditionalRegistries))
 	for _, registry := range config.AdditionalRegistries {
-		username := getSecretPassword(vault, files.AdditionalRegistryUsernameSecret(registry.Name))
-		if username == "" {
-			return nil, fmt.Errorf("username of additional registry %s is required for cluster-config", registry.Name)
-		}
-
-		password := getSecretPassword(vault, files.AdditionalRegistryPasswordSecret(registry.Name))
-		if password == "" {
-			return nil, fmt.Errorf("password of additional registry %s is required for cluster-config", registry.Name)
+		username, password, err := registry.Credentials(vault)
+		if err != nil {
+			return nil, fmt.Errorf("cluster-config: %w", err)
 		}
 
 		registries = append(registries, files.ChartValues{

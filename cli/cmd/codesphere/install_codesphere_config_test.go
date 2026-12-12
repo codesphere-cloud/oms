@@ -479,6 +479,44 @@ var _ = Describe("ensureCodespherePackageForVersion", func() {
 		parent.SetArgs([]string{"codesphere", "-c", "config.yaml"})
 		Expect(parent.Execute()).To(Succeed())
 	})
+	It("gives the packaged installer a Service connection while retaining CNPG settings for dependencies", func() {
+		path := filepath.Join(GinkgoT().TempDir(), "config.yaml")
+		input := []byte(`cluster:
+  pgOperator: {enabled: true}
+postgres:
+  mode: in-cluster
+  migrationMode: exposed
+  rolesPrefix: dc2
+  k8sManagedConfig: {instances: 3}
+  primary: {ip: 127.0.0.1}
+codesphere:
+  migration:
+    postgres: {host: old-node}
+  customPackageSetting: preserved
+`)
+		Expect(os.WriteFile(path, input, 0600)).To(Succeed())
+		opts, cfg, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{Configs: []string{path}}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+		Expect(cfg.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
+		Expect(cfg.Postgres.K8sManagedConfig.Instances).To(Equal(3))
+		Expect(shouldProvisionMasterdata(cfg, opts)).To(BeTrue())
+		opts.SkipSteps = []string{"postgres"}
+		Expect(shouldProvisionMasterdata(cfg, opts)).To(BeFalse())
+		raw, err := os.ReadFile(opts.ConfigPath)
+		Expect(err).NotTo(HaveOccurred())
+
+		var rendered map[string]any
+		Expect(yaml.Unmarshal(raw, &rendered)).To(Succeed())
+		Expect(rendered["codesphere"]).To(Equal(map[string]any{"customPackageSetting": "preserved"}))
+		Expect(rendered["cluster"]).To(HaveKeyWithValue("pgOperator", map[string]any{"enabled": true}))
+		Expect(rendered["postgres"]).To(Equal(map[string]any{
+			"mode": "external", "rolesPrefix": "dc2", "serverAddress": "masterdata-rw.codesphere.svc.cluster.local",
+			"altName": "masterdata-rw.codesphere.svc.cluster.local", "port": 5432, "database": "masterdata", "useSsl": true,
+		}))
+		Expect(os.ReadFile(path)).To(Equal(input))
+	})
+
 	It("preserves an explicit package without requiring operations or portal access", func() {
 		opts := &InstallCodesphereOpts{Package: "offline-package.tar.gz"}
 		Expect(ensureCodespherePackageForVersion(context.Background(), opts, files.RootConfig{}, env.NewMockEnv(GinkgoT()))).To(Succeed())

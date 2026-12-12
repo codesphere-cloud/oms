@@ -64,6 +64,49 @@ var _ = Describe("local CSI storage", func() {
 		}
 	})
 
+	Context("with a Codesphere registry supplied by the single-node bootstrap", func() {
+		var (
+			b    *LocalBootstrapper
+			helm *installer.MockHelmClient
+		)
+
+		BeforeEach(func() {
+			config := files.NewRootConfig()
+			config.SetAdditionalRegistry(files.AdditionalRegistryConfig{Name: "other", Registry: "other.example.com"})
+			config.SetAdditionalRegistry(files.AdditionalRegistryConfig{Name: "codesphere", Registry: "mirror.example.com:5443/team/"})
+
+			vault := &files.InstallVault{}
+			vault.SetSecret(files.SecretEntry{Name: "codesphereRegistryUsername", Fields: &files.SecretFields{Password: "portal-user"}})
+			vault.SetSecret(files.SecretEntry{Name: "codesphereRegistryPassword", Fields: &files.SecretFields{Password: "portal-key"}})
+
+			helm = installer.NewMockHelmClient(GinkgoT())
+			b = &LocalBootstrapper{
+				ctx: context.Background(), helmClient: helm,
+				kubeClient: fake.NewClientBuilder().WithObjects(&storagev1.StorageClass{
+					ObjectMeta: metav1.ObjectMeta{Name: localStorageClassName},
+				}).Build(),
+				Env: &CodesphereEnvironment{
+					RegistryURL: "ghcr.io", RegistryUser: "github-user", RegistryPassword: "github-token",
+					InstallConfig: &config, Vault: vault,
+				},
+			}
+		})
+
+		It("authenticates to the configured host and pulls the CSI chart from its repository prefix", func() {
+			helm.EXPECT().LoginRegistry(mock.Anything, "mirror.example.com:5443", "portal-user", "portal-key").Return(nil)
+			helm.EXPECT().FindRelease(localCSINamespace, localCSIReleaseName).Return(nil, nil)
+			helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
+				return cfg.ChartName == "oci://mirror.example.com:5443/team/codesphere-cloud/charts/local-csi-provisioner" && cfg.RepoURL == ""
+			}), installer.InstallChartOptions{}).Return(nil)
+			Expect(b.InstallLocalCSIProvisioner()).To(Succeed())
+		})
+
+		It("reports missing Codesphere credentials before attempting a registry login", func() {
+			b.Env.Vault.RemoveSecret("codesphereRegistryPassword")
+			Expect(b.InstallLocalCSIProvisioner()).To(MatchError(ContainSubstring("password of additional registry codesphere is required")))
+		})
+	})
+
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
 		b := &LocalBootstrapper{Env: &CodesphereEnvironment{K0s: true}}
 		Expect(b.localCSIChartValues()).To(HaveKeyWithValue("nfsCSI", map[string]interface{}{

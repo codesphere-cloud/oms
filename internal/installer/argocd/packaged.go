@@ -27,7 +27,7 @@ func (a *Installer) shouldManagePackagedChart(existing *installer.ReleaseInfo) (
 		return false, fmt.Errorf("comparing ArgoCD chart versions: %w", err)
 	}
 
-	if comparison > 0 {
+	if comparison > 0 || (comparison == 0 && existing.Failed) {
 		return true, nil
 	}
 
