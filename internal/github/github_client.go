@@ -44,13 +44,14 @@ type TeamMemberKeys struct {
 	Keys  []string
 }
 
-// GitHubClient abstracts the GitHub API call used to fetch team SSH keys.
+// Client abstracts the GitHub API call used to fetch team SSH keys.
 //
 //mockery:generate: true
-type GitHubClient interface {
+type Client interface {
 	GetTeamMemberSSHKeys(ctx context.Context, org, teamSlug string) ([]TeamMemberKeys, error)
 }
 
+// RealGitHubClient implements Client against the GitHub REST API.
 type RealGitHubClient struct {
 	httpClient *http.Client
 	endpoint   string

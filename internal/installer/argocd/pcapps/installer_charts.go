@@ -7,9 +7,10 @@ import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendS3     = "ms-backend-s3"
-	Rgw             = "rgw"
-	RgwLoadBalancer = "rgw-load-balancer"
+	MsBackendS3      = "ms-backend-s3"
+	PostgresOperator = "postgres-operator"
+	Rgw              = "rgw"
+	RgwLoadBalancer  = "rgw-load-balancer"
 )
 
 // InstallerChartsPcAppsValues derives chart values from the install config.
@@ -20,7 +21,28 @@ func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
 	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
+	if config.Postgres.Mode == files.PostgresModeInCluster {
+		applications[PostgresOperator] = postgresOperatorApplication(config.Cluster.PgOperator)
+	}
+
 	return files.ChartValues{"applications": applications}
+}
+
+// The package enables the application when it drops the Helm install.
+func postgresOperatorApplication(operator *files.PgOperatorConfig) files.ChartValues {
+	application := files.ChartValues{"valuesObject": files.ChartValues{}}
+	if operator == nil {
+		return application
+	}
+
+	if !operator.Enabled {
+		application["enabled"] = false
+	}
+	if len(operator.Override) > 0 {
+		application["valuesObject"] = operator.Override
+	}
+
+	return application
 }
 
 // setApplication sets the entry of a chart: `enabled: false` when the config does not request it,

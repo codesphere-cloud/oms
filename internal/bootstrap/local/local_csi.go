@@ -20,15 +20,9 @@ const (
 
 // InstallLocalCSIProvisioner installs the chart and selects its storage class as default.
 func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
-	repoURL, err := b.Env.chartsRegistryURL()
-	if err != nil {
-		return err
-	}
-
 	if err := b.installPrerequisiteChart(prerequisiteChartConfig{
 		Name:           localCSIReleaseName,
 		Chart:          localCSIReleaseName,
-		RepoURL:        repoURL,
 		TargetRevision: localCSIVersion,
 		Namespace:      localCSINamespace,
 		Values:         b.localCSIChartValues(),

@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package bom reads the Bill of Materials (BOM) of an installer package.
 package bom
 
 import (
@@ -65,7 +66,7 @@ type ComponentConfig struct {
 // FileRef represents a file reference in the BOM.
 type FileRef struct {
 	SrcPath    string   `json:"srcPath,omitempty"`
-	SrcUrl     string   `json:"srcUrl,omitempty"`
+	SrcURL     string   `json:"srcUrl,omitempty"`
 	Executable bool     `json:"executable,omitempty"`
 	Glob       *GlobRef `json:"glob,omitempty"`
 	// OciRef is an OCI image reference for a Helm chart, e.g. ghcr.io/org/charts/my-chart:1.0.0

@@ -19,6 +19,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -117,7 +118,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 		}
 	}
 
-	if dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
+	if shouldProvisionMasterdata(cfg, laterOpts) || dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
 		if err := installCodesphereDepencies(ctx, laterOpts, cfg, c.Env); err != nil {
 			return err
 		}
@@ -358,6 +359,11 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 	if err != nil {
 		cleanup()
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("failed to parse merged config.yaml: %w", err)
+	}
+
+	if err := postgres.PrepareConfig(mergedPath, merged, &cfg); err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("prepare PostgreSQL configuration: %w", err)
 	}
 
 	effectiveOpts := *opts

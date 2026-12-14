@@ -39,12 +39,12 @@ oms beta bootstrap-local [flags]
       --install-hash string                  Optional Codesphere package hash used to select a specific build
       --install-local string                 Path to a local installer package (tar.gz or unpacked directory)
       --install-version string               Codesphere version to install (downloaded from the OMS portal)
-      --internal-flags stringArray           Internal flags to enable in Codesphere installation (optional) (default [headless-services,vcluster,custom-service-image,ms-in-ls])
+      --internal-flags stringArray           Internal flags to enable in Codesphere installation (optional) (default [headless-services,vcluster,vcluster-helm-integration,custom-service-image,ms-in-ls])
       --k0s[=true|false]                     Use k0s-specific configuration (required to deploy to k0s clusters)
       --pod-cidr string                      Service CIDR of the Kubernetes cluster. If not specified, OMS will try to determine it.
       --preview-flags stringArray            Preview flags to enable in Codesphere installation (optional) (default [openfga-authz,secret-management,sub-path-mount,workspace-ssh,virtual-machines])
       --profile string                       Profile to apply to the install config like resources (supported: dev, minimal, prod) (default "dev")
-      --registry-url string                  Registry host with optional port and repository path, without a scheme; Helm charts are pulled from <registry-url>/codesphere-cloud/charts (default "ghcr.io")
+      --registry-url string                  Registry host with optional port and repository path, without a scheme; prerequisite charts use this registry unless additionalRegistries configures the codesphere registry (default "ghcr.io")
       --registry-user string                 Custom Registry username
       --secrets-file string                  Path to secrets file (default: <install-dir>/prod.vault.yaml)
       --service-cidr string                  Service CIDR of the Kubernetes cluster. If not specified, OMS will try to determine it.

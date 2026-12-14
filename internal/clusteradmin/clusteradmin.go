@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package clusteradmin manages the cluster admin email stored in the cluster.
 package clusteradmin
 
 import (

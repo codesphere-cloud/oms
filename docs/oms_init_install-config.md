@@ -88,7 +88,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --openfga-backups-retention string               Retention policy (e.g. 7d, empty for chart default)
       --openfga-backups-schedule string                Backup schedule (6-field cron, empty for chart default)
       --openfga-backups-secret-access-key string       S3 secret access key for OpenFGA backups
-      --postgres-mode string                           PostgreSQL setup mode (install/external)
+      --postgres-mode string                           PostgreSQL setup mode (install/external/in-cluster)
       --postgres-primary-ip string                     Primary PostgreSQL server IP
       --postgres-server string                         PostgreSQL server: primary hostname in install mode, connection address in external mode
       --profile string                                 Use a predefined configuration profile (dev, production, minimal)

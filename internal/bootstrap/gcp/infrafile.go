@@ -11,6 +11,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// GetInfraFilePath returns the path of the local infra file in the OMS workdir.
 func GetInfraFilePath() string {
 	workdir := env.NewEnv().GetOmsWorkdir()
 
@@ -39,7 +40,7 @@ func LoadInfraFile(fw util.FileIO, infraFilePath string) (CodesphereEnvironment,
 }
 
 // WriteInfraFile writes details about the bootstrapped codesphere environment into a file.
-func (b *GCPBootstrapper) WriteInfraFile() error {
+func (b *Bootstrapper) WriteInfraFile() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}

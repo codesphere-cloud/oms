@@ -272,11 +272,18 @@ type SecretsConfig struct {
 	BaseDir string `yaml:"baseDir"`
 }
 
+// RegistryPullSecretName is the registry pull secret OMS creates for ArgoCD and cluster-config
+// creates in the Codesphere namespaces.
+const RegistryPullSecretName = "docker-regcred"
+
 type RegistryConfig struct {
 	Server              string `yaml:"server"`
 	ReplaceImagesInBom  bool   `yaml:"replaceImagesInBom"`
 	LoadContainerImages bool   `yaml:"loadContainerImages"`
 }
+
+// CodesphereRegistryName identifies the registry used to pull Codesphere prerequisite charts.
+const CodesphereRegistryName = "codesphere"
 
 // AdditionalRegistryConfig is a named registry the installation logs in to, independent of
 // RegistryConfig, which describes the registry the installation's images are served from. Its
@@ -285,6 +292,25 @@ type RegistryConfig struct {
 type AdditionalRegistryConfig struct {
 	Name     string `yaml:"name"`
 	Registry string `yaml:"registry"`
+}
+
+// Credentials reads this registry's username and password from the install vault.
+func (r AdditionalRegistryConfig) Credentials(vault *InstallVault) (string, string, error) {
+	if vault == nil {
+		return "", "", fmt.Errorf("vault is required for additional registry %s", r.Name)
+	}
+
+	username := vault.GetSecret(AdditionalRegistryUsernameSecret(r.Name))
+	if username == nil || username.Fields == nil || username.Fields.Password == "" {
+		return "", "", fmt.Errorf("username of additional registry %s is required", r.Name)
+	}
+
+	password := vault.GetSecret(AdditionalRegistryPasswordSecret(r.Name))
+	if password == nil || password.Fields == nil || password.Fields.Password == "" {
+		return "", "", fmt.Errorf("password of additional registry %s is required", r.Name)
+	}
+
+	return username.Fields.Password, password.Fields.Password, nil
 }
 
 // SetAdditionalRegistry adds the registry or replaces the one with the same name.
@@ -307,15 +333,53 @@ func (r RegistryConfig) WorkspaceImage(imageKey, flavorKey string) string {
 // PostgresPort is the port the Postgres installed by OMS listens on.
 const PostgresPort = 5432
 
+// PostgreSQL provisioning and migration modes for CloudNativePG installations.
+const (
+	PostgresModeInCluster  = "in-cluster"
+	MigrationModeExposed   = "exposed"
+	MigrationModeInCluster = "in-cluster"
+)
+
+// K8sManagedPostgresConfig overrides the CNPG cluster defaults.
+type K8sManagedPostgresConfig struct {
+	Instances           int               `yaml:"instances,omitempty"`
+	StorageSize         string            `yaml:"storageSize,omitempty"`
+	Requests            map[string]string `yaml:"requests,omitempty"`
+	Limits              map[string]string `yaml:"limits,omitempty"`
+	SynchronousReplicas *int              `yaml:"synchronousReplicas,omitempty"`
+	PodAntiAffinityType string            `yaml:"podAntiAffinityType,omitempty"`
+	StorageClass        string            `yaml:"storageClass,omitempty"`
+}
+
 type PostgresConfig struct {
-	Mode          string                 `yaml:"mode,omitempty"`
-	CACertPem     string                 `yaml:"caCertPem,omitempty"`
-	Primary       *PostgresPrimaryConfig `yaml:"primary,omitempty"`
-	Replica       *PostgresReplicaConfig `yaml:"replica,omitempty"`
-	ServerAddress string                 `yaml:"serverAddress,omitempty"`
-	AltName       string                 `yaml:"altName,omitempty"`
-	Port          int                    `yaml:"port,omitempty"`
-	Database      string                 `yaml:"database,omitempty"`
+	UseSSL           *bool                     `yaml:"useSsl,omitempty"`
+	K8sManagedConfig *K8sManagedPostgresConfig `yaml:"k8sManagedConfig,omitempty"`
+	MigrationMode    string                    `yaml:"migrationMode,omitempty"`
+	RolesPrefix      string                    `yaml:"rolesPrefix,omitempty"`
+	Mode             string                    `yaml:"mode,omitempty"`
+	CACertPem        string                    `yaml:"caCertPem,omitempty"`
+	Primary          *PostgresPrimaryConfig    `yaml:"primary,omitempty"`
+	Replica          *PostgresReplicaConfig    `yaml:"replica,omitempty"`
+	ServerAddress    string                    `yaml:"serverAddress,omitempty"`
+	AltName          string                    `yaml:"altName,omitempty"`
+	Port             int                       `yaml:"port,omitempty"`
+	Database         string                    `yaml:"database,omitempty"`
+}
+
+// ValidateMigrationMode checks that the migration selection applies to this database.
+func (pg PostgresConfig) ValidateMigrationMode() error {
+	switch pg.MigrationMode {
+	case "":
+		return nil
+	case MigrationModeExposed, MigrationModeInCluster:
+		if pg.Mode != PostgresModeInCluster {
+			return fmt.Errorf("postgres.migrationMode requires postgres.mode in-cluster")
+		}
+
+		return nil
+	default:
+		return fmt.Errorf("unknown postgres.migrationMode %q (use exposed or in-cluster)", pg.MigrationMode)
+	}
 }
 
 type PostgresPrimaryConfig struct {
@@ -601,6 +665,7 @@ type CodesphereConfig struct {
 	OpenBao                       *OpenBaoConfig         `yaml:"openBao,omitempty"`
 	OpenfgaBackups                *OpenfgaBackupsConfig  `yaml:"openfgaBackups,omitempty"`
 	OpenFga                       *OpenFgaConfig         `yaml:"openFga,omitempty"`
+	SkipDatabaseSetup             bool                   `yaml:"skipDatabaseSetup,omitempty"`
 	Migration                     *MigrationConfig       `yaml:"migration,omitempty"`
 	TelemetryExport               *TelemetryExport       `yaml:"telemetryExport,omitempty"`
 	Override                      ChartOverride          `yaml:"override,omitempty"`

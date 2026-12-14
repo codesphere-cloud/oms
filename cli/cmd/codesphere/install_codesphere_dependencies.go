@@ -18,6 +18,7 @@ import (
 	argocdinstaller "github.com/codesphere-cloud/oms/internal/installer/argocd"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/system"
 	"github.com/spf13/cobra"
@@ -129,7 +130,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 
 		appsConfig := cfg
 		if opts.LocalComponents {
-			// The temporary NodePort is only for local component migrations.
+			// Host-side migration overrides do not belong in pc-apps.
 			appsConfig.Codesphere.Migration = nil
 		}
 
@@ -145,7 +146,38 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		return fmt.Errorf("failed to install dependencies: %w", err)
 	}
 
+	if shouldProvisionMasterdata(cfg, opts) {
+		err = stlog.Step("Provision masterdata PostgreSQL", func() error {
+			vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
+			if err != nil {
+				return fmt.Errorf("resolve masterdata vault: %w", err)
+			}
+
+			db := postgres.Database{Context: ctx, KubeClient: kubeClient}
+			if cfg.Postgres.K8sManagedConfig != nil {
+				db.Config = *cfg.Postgres.K8sManagedConfig
+			}
+
+			if err := db.DeployDatabase(); err != nil {
+				return fmt.Errorf("deploy CNPG cluster: %w", err)
+			}
+
+			if err := db.SyncPassword(vaultPath, opts.PrivKey, cfg.Secrets.BaseDir); err != nil {
+				return fmt.Errorf("sync masterdata credentials: %w", err)
+			}
+
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("provision masterdata: %w", err)
+		}
+	}
+
 	return nil
+}
+
+func shouldProvisionMasterdata(cfg files.RootConfig, opts *InstallCodesphereOpts) bool {
+	return cfg.Postgres.Mode == files.PostgresModeInCluster && !installer.IsStepSkipped(cfg, opts.SkipSteps, "postgres")
 }
 
 // installArgoCDAndApps runs ArgoCD install, vault secret sync, and pc-apps install
@@ -273,6 +305,7 @@ func AddInstallCodesphereDepenciesCmd(codesphere *cobra.Command, opts *InstallCo
 			Short: "Install Codesphere cluster dependencies (Phase 2)",
 			Long: io.Long(`Install cluster dependencies for a Codesphere instance (Phase 2).
 			Runs ArgoCD install, vault secret sync, and pc-apps deployment first, then steps: set-up-cluster, ms-backends.
+			With postgres.mode in-cluster, provisions the CloudNativePG masterdata cluster after the dependency steps.
 			Requires the infrastructure phase to have completed successfully.
 			Pass --skip-steps argocd or add argocd to operations.skip to skip the ArgoCD pre-step.`),
 			Example: util.FormatExamples("install codesphere dependencies", []io.Example{

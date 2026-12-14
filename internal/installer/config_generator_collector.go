@@ -109,9 +109,10 @@ func (g *InstallConfig) collectRegistryConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 	log.Println("\n=== PostgreSQL Configuration ===")
 
-	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", []string{"install", "external"}, "install")
+	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", []string{"install", "external", files.PostgresModeInCluster}, "install")
 
-	if g.Config.Postgres.Mode == "install" {
+	switch g.Config.Postgres.Mode {
+	case "install":
 		if g.Config.Postgres.Primary == nil {
 			g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{}
 		}
@@ -140,7 +141,9 @@ func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 		} else {
 			g.Config.Postgres.Replica = nil
 		}
-	} else {
+	case files.PostgresModeInCluster:
+		g.Config.Postgres.Primary, g.Config.Postgres.Replica = nil, nil
+	case "external":
 		g.Config.Postgres.ServerAddress = g.collectString(prompter, "External PostgreSQL server address", "postgres.example.com:5432")
 	}
 }

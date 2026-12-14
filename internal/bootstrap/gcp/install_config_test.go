@@ -57,13 +57,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -71,7 +71,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -92,13 +92,13 @@ var _ = Describe("Installconfig & Secrets", func() {
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
 
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{
@@ -486,8 +486,8 @@ var _ = Describe("Installconfig & Secrets", func() {
 				acme := issuers["acme"].(map[string]interface{})
 				dnsIssuer := acme["dnsSolver"].(map[string]interface{})
 				dnsConfig := dnsIssuer["config"].(map[string]interface{})
-				cloudDns := dnsConfig["cloudDNS"].(map[string]interface{})
-				Expect(cloudDns["project"]).To(Equal(bs.Env.DNSProjectID))
+				cloudDNS := dnsConfig["cloudDNS"].(map[string]interface{})
+				Expect(cloudDNS["project"]).To(Equal(bs.Env.DNSProjectID))
 
 				Expect(bs.Env.InstallConfig.Codesphere.OpenBao).To(BeNil())
 			})
@@ -602,6 +602,32 @@ var _ = Describe("Installconfig & Secrets", func() {
 				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(files.ManagedServiceConfig{Name: "documentdb", SchemaVersion: "v1beta1"}))
 				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("ms-backend-postgres",
 					HaveKeyWithValue("valuesObject", HaveKeyWithValue("documentdb", HaveKeyWithValue("enabled", true)))))
+			})
+			It("does not enable Flux for releases before v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.117.0"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).NotTo(HaveKey("flux2"))
+			})
+			It("enables Flux from v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.118.0"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
 			})
 			It("keeps configured SSH proxy annotations next to the reserved IP", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"

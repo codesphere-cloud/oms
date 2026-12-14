@@ -21,7 +21,8 @@ type ListAPIKeysCmd struct {
 	TableWriter intutil.TableWriter
 }
 
-func (c *ListAPIKeysCmd) RunE(_ *cobra.Command, args []string) error {
+// RunE lists the API keys and prints them as a table.
+func (c *ListAPIKeysCmd) RunE(_ *cobra.Command, _ []string) error {
 	p := portal.NewPortalClient(c.cmd.Context())
 
 	keys, err := p.ListAPIKeys()

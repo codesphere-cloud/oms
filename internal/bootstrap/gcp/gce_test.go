@@ -209,7 +209,7 @@ var _ = Describe("GCE", func() {
 
 	Describe("BuildSchedulingConfig", func() {
 		var (
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 			csEnv *gcp.CodesphereEnvironment
 		)
 
@@ -226,7 +226,7 @@ var _ = Describe("GCE", func() {
 				InternalFlags: gcp.DefaultInternalFlags,
 				PreviewFlags:  gcp.DefaultPreviewFlags,
 			}
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			bs = newTestBootstrapper(csEnv, gc)
 		})
 
@@ -288,7 +288,7 @@ var _ = Describe("GCE", func() {
 			func(spot, preemptible bool) {
 				csEnv.SpotVMs = spot
 				csEnv.Preemptible = preemptible
-				gc := gcp.NewMockGCPClientManager(GinkgoT())
+				gc := gcp.NewMockClientManager(GinkgoT())
 				bs := newTestBootstrapper(csEnv, gc)
 				err := bs.ValidateInput()
 				Expect(err).NotTo(HaveOccurred())
@@ -300,20 +300,20 @@ var _ = Describe("GCE", func() {
 
 		It("accepts RHEL 9 as host OS", func() {
 			csEnv.HostOS = gcp.HostOSRHEL9
-			bs := newTestBootstrapper(csEnv, gcp.NewMockGCPClientManager(GinkgoT()))
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
 			Expect(bs.ValidateInput()).To(Succeed())
 		})
 
 		It("fails for an unsupported host OS", func() {
 			csEnv.HostOS = "debian-12"
-			bs := newTestBootstrapper(csEnv, gcp.NewMockGCPClientManager(GinkgoT()))
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
 			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --os: unsupported host OS "debian-12" (supported: rhel-9, ubuntu)`)))
 		})
 
 		It("fails when both spot and preemptible are set", func() {
 			csEnv.SpotVMs = true
 			csEnv.Preemptible = true
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			bs := newTestBootstrapper(csEnv, gc)
 			err := bs.ValidateInput()
 			Expect(err).To(HaveOccurred())
@@ -324,14 +324,14 @@ var _ = Describe("GCE", func() {
 
 	Describe("CreateInstanceWithFallback", func() {
 		var (
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 			csEnv *gcp.CodesphereEnvironment
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			logCh chan string
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectName:   "test",
 				ProjectID:     "test-pid",
@@ -570,12 +570,12 @@ var _ = Describe("GCE", func() {
 
 	Describe("readSSHKey", func() {
 		var (
-			bs *gcp.GCPBootstrapper
+			bs *gcp.Bootstrapper
 			fw *util.MockFileIO
 		)
 
 		BeforeEach(func() {
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			fw = util.NewMockFileIO(GinkgoT())
 			csEnv := &gcp.CodesphereEnvironment{
 				ProjectName:   "test",
@@ -619,17 +619,17 @@ var _ = Describe("GCE", func() {
 
 	Describe("EnsureComputeInstances", func() {
 		var (
-			bs               *gcp.GCPBootstrapper
+			bs               *gcp.Bootstrapper
 			csEnv            *gcp.CodesphereEnvironment
-			gc               *gcp.MockGCPClientManager
+			gc               *gcp.MockClientManager
 			fw               *util.MockFileIO
-			mockGitHubClient *github.MockGitHubClient
+			mockGitHubClient *github.MockClient
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			fw = util.NewMockFileIO(GinkgoT())
-			mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+			mockGitHubClient = github.NewMockClient(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectName:      "test-project",
 				ProjectID:        "pid",
@@ -1057,13 +1057,13 @@ var _ = Describe("GCE", func() {
 
 	Describe("RestartVM", func() {
 		var (
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			csEnv *gcp.CodesphereEnvironment
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectID: "test-project",
 				Zone:      "us-central1-a",
@@ -1162,13 +1162,13 @@ var _ = Describe("GCE", func() {
 
 	Describe("RestartVMs", func() {
 		var (
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			csEnv *gcp.CodesphereEnvironment
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectID: "test-project",
 				Zone:      "us-central1-a",

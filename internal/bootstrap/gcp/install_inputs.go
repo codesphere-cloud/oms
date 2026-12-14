@@ -39,7 +39,7 @@ func (l *sopsInstallVaultLoader) Load(path, privateKey string) (*files.InstallVa
 	return loaded, nil
 }
 
-func (b *GCPBootstrapper) installInputPaths() []string {
+func (b *Bootstrapper) installInputPaths() []string {
 	paths := append([]string(nil), b.Env.InstallConfigs...)
 	if b.Env.InstallConfigTemplatePath != "" {
 		paths = append([]string{b.Env.InstallConfigTemplatePath}, paths...)
@@ -50,7 +50,7 @@ func (b *GCPBootstrapper) installInputPaths() []string {
 
 // validateBootstrapFiles checks supplied files consistently in both modes. A missing
 // binary selects the normal remote OMS reuse/download behavior.
-func (b *GCPBootstrapper) validateBootstrapFiles() error {
+func (b *Bootstrapper) validateBootstrapFiles() error {
 	if b.Env.RemoteOmsBinaryPath != "" && !b.fw.Exists(b.Env.RemoteOmsBinaryPath) {
 		return fmt.Errorf("remote OMS binary not found at path: %s", b.Env.RemoteOmsBinaryPath)
 	}
@@ -74,7 +74,7 @@ func (b *GCPBootstrapper) validateBootstrapFiles() error {
 }
 
 // loadInstallVault seeds missing secrets while keeping active/recovered vault values.
-func (b *GCPBootstrapper) loadInstallVault(manager installer.InstallConfigManager) error {
+func (b *Bootstrapper) loadInstallVault(manager installer.InstallConfigManager) error {
 	if b.Env.InstallVaultPath == "" {
 		return nil
 	}
@@ -105,7 +105,7 @@ func (b *GCPBootstrapper) loadInstallVault(manager installer.InstallConfigManage
 
 // loadInstallInputs overlays the template and repeated configs on the existing config
 // or profile. Infrastructure-specific settings are applied by the caller afterwards.
-func (b *GCPBootstrapper) loadInstallInputs(base files.RootConfig, manager installer.InstallConfigManager) (files.RootConfig, error) {
+func (b *Bootstrapper) loadInstallInputs(base files.RootConfig, manager installer.InstallConfigManager) (files.RootConfig, error) {
 	if len(b.installInputPaths()) == 0 {
 		return base, nil
 	}
@@ -143,7 +143,7 @@ func (b *GCPBootstrapper) loadInstallInputs(base files.RootConfig, manager insta
 	return config, nil
 }
 
-func (b *GCPBootstrapper) readInstallInput(path string, store configtemplating.SecretStore) (map[string]any, error) {
+func (b *Bootstrapper) readInstallInput(path string, store configtemplating.SecretStore) (map[string]any, error) {
 	data, err := b.fw.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read install config %s: %w", path, err)

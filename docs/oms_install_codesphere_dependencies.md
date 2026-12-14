@@ -6,6 +6,7 @@ Install Codesphere cluster dependencies (Phase 2)
 
 Install cluster dependencies for a Codesphere instance (Phase 2).
 Runs ArgoCD install, vault secret sync, and pc-apps deployment first, then steps: set-up-cluster, ms-backends.
+With postgres.mode in-cluster, provisions the CloudNativePG masterdata cluster after the dependency steps.
 Requires the infrastructure phase to have completed successfully.
 Pass --skip-steps argocd or add argocd to operations.skip to skip the ArgoCD pre-step.
 

@@ -36,10 +36,10 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 )
 
-// Interface for high-level GCP operations
+// ClientManager is the interface for high-level GCP operations.
 //
 //mockery:generate: true
-type GCPClientManager interface {
+type ClientManager interface {
 	GetProjectByName(folderID string, displayName string) (*resourcemanagerpb.Project, error)
 	CreateProjectID(projectName string) string
 	CreateProject(parent, projectName, displayName string, labels map[string]string) (string, error)
@@ -72,15 +72,16 @@ type GCPClientManager interface {
 	CreateHMACKey(projectID, serviceAccountEmail string) (accessID, secret string, err error)
 }
 
-// Concrete implementation
-type GCPClient struct {
+// Client is the production implementation of ClientManager backed by the GCP SDKs.
+type Client struct {
 	ctx             context.Context
 	st              *bootstrap.StepLogger
 	CredentialsFile string
 }
 
-func NewGCPClient(ctx context.Context, st *bootstrap.StepLogger, credentialsFile string) *GCPClient {
-	return &GCPClient{
+// NewClient creates a GCP client that uses the given context and step logger.
+func NewClient(ctx context.Context, st *bootstrap.StepLogger, credentialsFile string) *Client {
+	return &Client{
 		ctx:             ctx,
 		st:              st,
 		CredentialsFile: credentialsFile,
@@ -88,10 +89,10 @@ func NewGCPClient(ctx context.Context, st *bootstrap.StepLogger, credentialsFile
 }
 
 // GetProjectByName retrieves a GCP project by its display name within the specified folder.
-func (c *GCPClient) GetProjectByName(folderID string, displayName string) (*resourcemanagerpb.Project, error) {
+func (c *Client) GetProjectByName(folderID string, displayName string) (*resourcemanagerpb.Project, error) {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create resource manager client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -122,17 +123,17 @@ func (c *GCPClient) GetProjectByName(folderID string, displayName string) (*reso
 }
 
 // CreateProjectID generates a unique project ID based on the given project name.
-func (c *GCPClient) CreateProjectID(projectName string) string {
-	projectGuid := strings.ToLower(shortuuid.New()[:8])
-	return projectName + "-" + projectGuid
+func (c *Client) CreateProjectID(projectName string) string {
+	projectGUID := strings.ToLower(shortuuid.New()[:8])
+	return projectName + "-" + projectGUID
 }
 
 // CreateProject creates a new GCP project under the specified parent (folder or organization).
 // It returns the project ID of the newly created project.
-func (c *GCPClient) CreateProject(parent, projectID, displayName string, labels map[string]string) (string, error) {
+func (c *Client) CreateProject(parent, projectID, displayName string, labels map[string]string) (string, error) {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create resource manager client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -150,7 +151,7 @@ func (c *GCPClient) CreateProject(parent, projectID, displayName string, labels 
 
 	resp, err := op.Wait(c.ctx)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to wait for project creation: %w", err)
 	}
 
 	return resp.ProjectId, nil
@@ -158,10 +159,10 @@ func (c *GCPClient) CreateProject(parent, projectID, displayName string, labels 
 
 // UpdateProject updates the project's labels of an existing GCP project.
 // Returns an error if the update operation fails or if the project does not exist.
-func (c *GCPClient) UpdateProject(projectID string, labels map[string]string) error {
+func (c *Client) UpdateProject(projectID string, labels map[string]string) error {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create resource manager client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -188,7 +189,7 @@ func (c *GCPClient) UpdateProject(projectID string, labels map[string]string) er
 }
 
 // DeleteProject deletes the specified GCP project.
-func (c *GCPClient) DeleteProject(projectID string) error {
+func (c *Client) DeleteProject(projectID string) error {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create resource manager client: %w", err)
@@ -210,7 +211,7 @@ func (c *GCPClient) DeleteProject(projectID string) error {
 }
 
 // IsOMSManagedProject checks if the given project was created by OMS by verifying the 'oms-managed' label.
-func (c *GCPClient) IsOMSManagedProject(projectID string) (bool, error) {
+func (c *Client) IsOMSManagedProject(projectID string) (bool, error) {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
 		return false, fmt.Errorf("failed to create resource manager client: %w", err)
@@ -236,43 +237,47 @@ func getBillingAccountResourceName(billingAccount string) string {
 }
 
 // GetBillingInfo retrieves the billing information for the given project.
-func (c *GCPClient) GetBillingInfo(projectID string) (*cloudbilling.ProjectBillingInfo, error) {
+func (c *Client) GetBillingInfo(projectID string) (*cloudbilling.ProjectBillingInfo, error) {
 	billingService, err := cloudbilling.NewService(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create billing service: %w", err)
 	}
 
 	projectName := getProjectResourceName(projectID)
 
 	billingInfo, err := billingService.Projects.GetBillingInfo(projectName).Context(c.ctx).Do()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to get billing info for project %s: %w", projectID, err)
 	}
 
 	return billingInfo, nil
 }
 
 // EnableBilling enables billing for the given project using the specified billing account.
-func (c *GCPClient) EnableBilling(projectID, billingAccount string) error {
+func (c *Client) EnableBilling(projectID, billingAccount string) error {
 	billingService, err := cloudbilling.NewService(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create billing service: %w", err)
 	}
 
 	projectName := getProjectResourceName(projectID)
 	billingInfo := &cloudbilling.ProjectBillingInfo{
 		BillingAccountName: getBillingAccountResourceName(billingAccount),
 	}
-	_, err = billingService.Projects.UpdateBillingInfo(projectName, billingInfo).Context(c.ctx).Do()
 
-	return err
+	_, err = billingService.Projects.UpdateBillingInfo(projectName, billingInfo).Context(c.ctx).Do()
+	if err != nil {
+		return fmt.Errorf("failed to update billing info for project %s: %w", projectID, err)
+	}
+
+	return nil
 }
 
 // EnableAPIs enables the specified APIs for the given project.
-func (c *GCPClient) EnableAPIs(projectID string, apis []string) error {
+func (c *Client) EnableAPIs(projectID string, apis []string) error {
 	client, err := serviceusage.NewClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create service usage client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 	// enable APIs in parallel
@@ -325,10 +330,10 @@ func (c *GCPClient) EnableAPIs(projectID string, apis []string) error {
 }
 
 // CreateArtifactRegistry creates and returns an Artifact Registry repository by its name.
-func (c *GCPClient) CreateArtifactRegistry(projectID, region, repoName string) (*artifactpb.Repository, error) {
+func (c *Client) CreateArtifactRegistry(projectID, region, repoName string) (*artifactpb.Repository, error) {
 	client, err := artifact.NewClient(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create artifact registry client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -344,7 +349,7 @@ func (c *GCPClient) CreateArtifactRegistry(projectID, region, repoName string) (
 
 	op, err := client.CreateRepository(c.ctx, repoReq)
 	if err != nil && !strings.Contains(err.Error(), "already exists") {
-		return nil, err
+		return nil, fmt.Errorf("failed to create artifact registry repository %s: %w", repoName, err)
 	}
 
 	var repo *artifactpb.Repository
@@ -352,7 +357,7 @@ func (c *GCPClient) CreateArtifactRegistry(projectID, region, repoName string) (
 	if err == nil {
 		_, err = op.Wait(c.ctx)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to wait for artifact registry creation: %w", err)
 		}
 	}
 
@@ -366,10 +371,10 @@ func (c *GCPClient) CreateArtifactRegistry(projectID, region, repoName string) (
 }
 
 // GetArtifactRegistry retrieves an existing Artifact Registry repository by its name.
-func (c *GCPClient) GetArtifactRegistry(projectID, region, repoName string) (*artifactpb.Repository, error) {
+func (c *Client) GetArtifactRegistry(projectID, region, repoName string) (*artifactpb.Repository, error) {
 	client, err := artifact.NewClient(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create artifact registry client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -388,12 +393,12 @@ func (c *GCPClient) GetArtifactRegistry(projectID, region, repoName string) (*ar
 // CreateServiceAccount creates a new service account with the given name and display name.
 // It returns the email of the created service account, a boolean indicating whether the account was newly created,
 // and an error if any occurred during the process.
-func (c *GCPClient) CreateServiceAccount(projectID, name, displayName string) (string, bool, error) {
+func (c *Client) CreateServiceAccount(projectID, name, displayName string) (string, bool, error) {
 	saMail := fmt.Sprintf("%s@%s.iam.gserviceaccount.com", name, projectID)
 
 	iamService, err := iam.NewService(c.ctx)
 	if err != nil {
-		return saMail, false, err
+		return saMail, false, fmt.Errorf("failed to create IAM service: %w", err)
 	}
 
 	saReq := &iam.CreateServiceAccountRequest{
@@ -405,7 +410,7 @@ func (c *GCPClient) CreateServiceAccount(projectID, name, displayName string) (s
 
 	_, err = iamService.Projects.ServiceAccounts.Create(fmt.Sprintf("projects/%s", projectID), saReq).Context(c.ctx).Do()
 	if err != nil && !strings.Contains(err.Error(), "already exists") {
-		return saMail, false, err
+		return saMail, false, fmt.Errorf("failed to create service account %s: %w", name, err)
 	}
 
 	if err != nil && strings.Contains(err.Error(), "already exists") {
@@ -417,10 +422,10 @@ func (c *GCPClient) CreateServiceAccount(projectID, name, displayName string) (s
 
 // CreateServiceAccountKey creates a new key for the specified service account.
 // It returns the private key data in PEM format and an error if any occurred during the process.
-func (c *GCPClient) CreateServiceAccountKey(projectID, saEmail string) (string, error) {
+func (c *Client) CreateServiceAccountKey(projectID, saEmail string) (string, error) {
 	iamService, err := iam.NewService(c.ctx)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create IAM service: %w", err)
 	}
 
 	keyReq := &iam.CreateServiceAccountKeyRequest{}
@@ -428,14 +433,14 @@ func (c *GCPClient) CreateServiceAccountKey(projectID, saEmail string) (string, 
 
 	key, err := iamService.Projects.ServiceAccounts.Keys.Create(saName, keyReq).Context(c.ctx).Do()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create key for service account %s: %w", saEmail, err)
 	}
 
 	return string(key.PrivateKeyData), nil
 }
 
 // AssignIAMRole assigns the specified IAM role to a service account in a project.
-func (c *GCPClient) AssignIAMRole(projectID, saName string, saProjectID string, roles []string) error {
+func (c *Client) AssignIAMRole(projectID, saName string, saProjectID string, roles []string) error {
 	saEmail := fmt.Sprintf("%s@%s.iam.gserviceaccount.com", saName, saProjectID)
 	member := fmt.Sprintf("serviceAccount:%s", saEmail)
 	resource := fmt.Sprintf("projects/%s", projectID)
@@ -443,10 +448,10 @@ func (c *GCPClient) AssignIAMRole(projectID, saName string, saProjectID string, 
 	return c.addRoleBindingToProject(member, roles, resource)
 }
 
-func (c *GCPClient) addRoleBindingToProject(member string, roles []string, resource string) error {
+func (c *Client) addRoleBindingToProject(member string, roles []string, resource string) error {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create resource manager client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -456,7 +461,7 @@ func (c *GCPClient) addRoleBindingToProject(member string, roles []string, resou
 
 	policy, err := client.GetIamPolicy(c.ctx, getReq)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get IAM policy for %s: %w", resource, err)
 	}
 
 	// Add role bindings to policy
@@ -498,13 +503,15 @@ func (c *GCPClient) addRoleBindingToProject(member string, roles []string, resou
 		Resource: resource,
 		Policy:   policy,
 	}
-	_, err = client.SetIamPolicy(c.ctx, setReq)
+	if _, err = client.SetIamPolicy(c.ctx, setReq); err != nil {
+		return fmt.Errorf("failed to set IAM policy for %s: %w", resource, err)
+	}
 
-	return err
+	return nil
 }
 
 // RemoveIAMRoleBinding removes the specified IAM role bindings for a service account from a project.
-func (c *GCPClient) RemoveIAMRoleBinding(projectID, saName string, saProjectID string, roles []string) error {
+func (c *Client) RemoveIAMRoleBinding(projectID, saName string, saProjectID string, roles []string) error {
 	saEmail := fmt.Sprintf("%s@%s.iam.gserviceaccount.com", saName, saProjectID)
 	member := fmt.Sprintf("serviceAccount:%s", saEmail)
 	resource := fmt.Sprintf("projects/%s", projectID)
@@ -512,16 +519,16 @@ func (c *GCPClient) RemoveIAMRoleBinding(projectID, saName string, saProjectID s
 	return c.removeRoleBindingFromProject(member, roles, resource)
 }
 
-func (c *GCPClient) removeRoleBindingFromProject(member string, roles []string, resource string) error {
+func (c *Client) removeRoleBindingFromProject(member string, roles []string, resource string) error {
 	client, err := resourcemanager.NewProjectsClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create resource manager client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
 	policy, err := client.GetIamPolicy(c.ctx, &iampb.GetIamPolicyRequest{Resource: resource})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get IAM policy for %s: %w", resource, err)
 	}
 
 	updated := false
@@ -563,16 +570,19 @@ func (c *GCPClient) removeRoleBindingFromProject(member string, roles []string, 
 		Resource: resource,
 		Policy:   policy,
 	})
+	if err != nil {
+		return fmt.Errorf("failed to set IAM policy for %s: %w", resource, err)
+	}
 
-	return err
+	return nil
 }
 
 // CreateVPC creates a VPC network with the specified subnet, router, and NAT gateway.
-func (c *GCPClient) CreateVPC(projectID, region, networkName, subnetName, routerName, natName string) error {
+func (c *Client) CreateVPC(projectID, region, networkName, subnetName, routerName, natName string) error {
 	// Create Network
 	networksClient, err := compute.NewNetworksRESTClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create networks client: %w", err)
 	}
 	defer util.IgnoreError(networksClient.Close)
 
@@ -586,12 +596,12 @@ func (c *GCPClient) CreateVPC(projectID, region, networkName, subnetName, router
 		NetworkResource: network,
 	})
 	if err != nil && !strings.Contains(err.Error(), "already exists") {
-		return err
+		return fmt.Errorf("failed to create network %s: %w", networkName, err)
 	}
 
 	if err == nil {
 		if err := op.Wait(c.ctx); err != nil {
-			return err
+			return fmt.Errorf("failed to wait for network creation: %w", err)
 		}
 	}
 
@@ -600,7 +610,7 @@ func (c *GCPClient) CreateVPC(projectID, region, networkName, subnetName, router
 	// Create Subnet
 	subnetsClient, err := compute.NewSubnetworksRESTClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create subnetworks client: %w", err)
 	}
 	defer util.IgnoreError(subnetsClient.Close)
 
@@ -617,12 +627,12 @@ func (c *GCPClient) CreateVPC(projectID, region, networkName, subnetName, router
 		SubnetworkResource: subnet,
 	})
 	if err != nil && !strings.Contains(err.Error(), "already exists") {
-		return err
+		return fmt.Errorf("failed to create subnetwork %s: %w", subnetName, err)
 	}
 
 	if err == nil {
 		if err := op.Wait(c.ctx); err != nil {
-			return err
+			return fmt.Errorf("failed to wait for subnetwork creation: %w", err)
 		}
 	}
 
@@ -694,10 +704,10 @@ func (c *GCPClient) CreateVPC(projectID, region, networkName, subnetName, router
 }
 
 // CreateFirewallRule creates a firewall rule in the specified project.
-func (c *GCPClient) CreateFirewallRule(projectID string, rule *computepb.Firewall) error {
+func (c *Client) CreateFirewallRule(projectID string, rule *computepb.Firewall) error {
 	firewallsClient, err := compute.NewFirewallsRESTClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create firewalls client: %w", err)
 	}
 	defer util.IgnoreError(firewallsClient.Close)
 
@@ -706,7 +716,7 @@ func (c *GCPClient) CreateFirewallRule(projectID string, rule *computepb.Firewal
 		FirewallResource: rule,
 	})
 	if err != nil && !IsAlreadyExistsError(err) {
-		return err
+		return fmt.Errorf("failed to create firewall rule: %w", err)
 	}
 
 	return nil
@@ -714,7 +724,7 @@ func (c *GCPClient) CreateFirewallRule(projectID string, rule *computepb.Firewal
 
 // DeleteFirewallRule deletes the named firewall rule from the specified project. A rule that does
 // not exist counts as deleted.
-func (c *GCPClient) DeleteFirewallRule(projectID, ruleName string) error {
+func (c *Client) DeleteFirewallRule(projectID, ruleName string) error {
 	firewallsClient, err := compute.NewFirewallsRESTClient(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create firewalls client: %w", err)
@@ -741,10 +751,10 @@ func (c *GCPClient) DeleteFirewallRule(projectID, ruleName string) error {
 }
 
 // CreateInstance creates a new Compute Engine instance in the specified project and zone.
-func (c *GCPClient) CreateInstance(projectID, zone string, instance *computepb.Instance) error {
+func (c *Client) CreateInstance(projectID, zone string, instance *computepb.Instance) error {
 	client, err := compute.NewInstancesRESTClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create instances client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -754,32 +764,41 @@ func (c *GCPClient) CreateInstance(projectID, zone string, instance *computepb.I
 		InstanceResource: instance,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create instance: %w", err)
 	}
 
-	return op.Wait(c.ctx)
+	if err := op.Wait(c.ctx); err != nil {
+		return fmt.Errorf("failed to wait for instance creation: %w", err)
+	}
+
+	return nil
 }
 
 // GetInstance retrieves a Compute Engine instance by its name in the specified project and zone.
-func (c *GCPClient) GetInstance(projectID, zone, instanceName string) (*computepb.Instance, error) {
+func (c *Client) GetInstance(projectID, zone, instanceName string) (*computepb.Instance, error) {
 	client, err := compute.NewInstancesRESTClient(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create instances client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
-	return client.Get(c.ctx, &computepb.GetInstanceRequest{
+	instance, err := client.Get(c.ctx, &computepb.GetInstanceRequest{
 		Project:  projectID,
 		Zone:     zone,
 		Instance: instanceName,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get instance %s: %w", instanceName, err)
+	}
+
+	return instance, nil
 }
 
 // StartInstance starts a stopped Compute Engine instance in the specified project and zone.
-func (c *GCPClient) StartInstance(projectID, zone, instanceName string) error {
+func (c *Client) StartInstance(projectID, zone, instanceName string) error {
 	client, err := compute.NewInstancesRESTClient(c.ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create instances client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -789,17 +808,21 @@ func (c *GCPClient) StartInstance(projectID, zone, instanceName string) error {
 		Instance: instanceName,
 	})
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to start instance %s: %w", instanceName, err)
 	}
 
-	return op.Wait(c.ctx)
+	if err := op.Wait(c.ctx); err != nil {
+		return fmt.Errorf("failed to wait for instance %s to start: %w", instanceName, err)
+	}
+
+	return nil
 }
 
 // CreateAddress creates a new static IP address in the specified project and region.
-func (c *GCPClient) CreateAddress(projectID, region string, address *computepb.Address) (string, error) {
+func (c *Client) CreateAddress(projectID, region string, address *computepb.Address) (string, error) {
 	client, err := compute.NewAddressesRESTClient(c.ctx)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create addresses client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
@@ -809,11 +832,11 @@ func (c *GCPClient) CreateAddress(projectID, region string, address *computepb.A
 		AddressResource: address,
 	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to create address: %w", err)
 	}
 
 	if err = op.Wait(c.ctx); err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to wait for address creation: %w", err)
 	}
 
 	// Fetch the created address to get the IP
@@ -823,29 +846,34 @@ func (c *GCPClient) CreateAddress(projectID, region string, address *computepb.A
 		Address: *address.Name,
 	})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to get created address: %w", err)
 	}
 
 	return *createdAddress.Address, nil
 }
 
 // GetAddress retrieves a static IP address by its name in the specified project and region.
-func (c *GCPClient) GetAddress(projectID, region, addressName string) (*computepb.Address, error) {
+func (c *Client) GetAddress(projectID, region, addressName string) (*computepb.Address, error) {
 	client, err := compute.NewAddressesRESTClient(c.ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create addresses client: %w", err)
 	}
 	defer util.IgnoreError(client.Close)
 
-	return client.Get(c.ctx, &computepb.GetAddressRequest{
+	address, err := client.Get(c.ctx, &computepb.GetAddressRequest{
 		Project: projectID,
 		Region:  region,
 		Address: addressName,
 	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get address %s: %w", addressName, err)
+	}
+
+	return address, nil
 }
 
 // EnsureDNSManagedZone ensures that a DNS managed zone exists in the specified project.
-func (c *GCPClient) EnsureDNSManagedZone(projectID, zoneName, dnsName, description string) error {
+func (c *Client) EnsureDNSManagedZone(projectID, zoneName, dnsName, description string) error {
 	service, err := dns.NewService(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create DNS service: %w", err)
@@ -874,7 +902,7 @@ func (c *GCPClient) EnsureDNSManagedZone(projectID, zoneName, dnsName, descripti
 }
 
 // EnsureDNSRecordSets ensures that the specified DNS record sets exist in the given managed zone.
-func (c *GCPClient) EnsureDNSRecordSets(projectID, zoneName string, records []*dns.ResourceRecordSet) error {
+func (c *Client) EnsureDNSRecordSets(projectID, zoneName string, records []*dns.ResourceRecordSet) error {
 	service, err := dns.NewService(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create DNS service: %w", err)
@@ -913,7 +941,7 @@ func (c *GCPClient) EnsureDNSRecordSets(projectID, zoneName string, records []*d
 }
 
 // DeleteDNSRecordSets deletes the given DNS record sets, ignoring those that no longer exist.
-func (c *GCPClient) DeleteDNSRecordSets(projectID, zoneName string, records []DNSRecordName) error {
+func (c *Client) DeleteDNSRecordSets(projectID, zoneName string, records []DNSRecordName) error {
 	service, err := dns.NewService(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create DNS service: %w", err)
@@ -949,7 +977,7 @@ func (c *GCPClient) DeleteDNSRecordSets(projectID, zoneName string, records []DN
 // key pair from the Google Public CA, used to register an ACME account against
 // https://dv.acme-v02.api.pki.goog/directory. The publicca.googleapis.com API
 // must be enabled on the project.
-func (c *GCPClient) CreatePublicCAExternalAccountKey(projectID string) (string, string, error) {
+func (c *Client) CreatePublicCAExternalAccountKey(projectID string) (string, string, error) {
 	svc, err := publicca.NewService(c.ctx)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create publicca client: %w", err)
@@ -969,7 +997,7 @@ func (c *GCPClient) CreatePublicCAExternalAccountKey(projectID string) (string, 
 // location. It is idempotent: an already-existing bucket owned by the project is
 // treated as success. The bucket lives in the project so it is removed together
 // with the project on cleanup.
-func (c *GCPClient) EnsureStorageBucket(projectID, bucketName, location string) error {
+func (c *Client) EnsureStorageBucket(projectID, bucketName, location string) error {
 	svc, err := storage.NewService(c.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to create storage client: %w", err)
@@ -997,7 +1025,7 @@ func (c *GCPClient) EnsureStorageBucket(projectID, bucketName, location string) 
 // S3-compatible access to Cloud Storage. The secret is only returned at creation
 // time, so callers must persist it. HMAC keys are removed together with the
 // project on cleanup.
-func (c *GCPClient) CreateHMACKey(projectID, serviceAccountEmail string) (string, string, error) {
+func (c *Client) CreateHMACKey(projectID, serviceAccountEmail string) (string, string, error) {
 	svc, err := storage.NewService(c.ctx)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create storage client: %w", err)
@@ -1023,7 +1051,7 @@ func protoInt64(i int64) *int64    { return &i }
 
 // EnsurePrivateGoogleAccess enables private Google API access for an existing
 // subnet and maps Google API names to the private VIP inside this VPC only.
-func (c *GCPClient) EnsurePrivateGoogleAccess(projectID, region, networkName, subnetName string) error {
+func (c *Client) EnsurePrivateGoogleAccess(projectID, region, networkName, subnetName string) error {
 	client, err := compute.NewSubnetworksRESTClient(c.ctx)
 	if err != nil {
 		return fmt.Errorf("creating subnet client: %w", err)

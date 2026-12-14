@@ -69,7 +69,7 @@ func (c *BootstrapGcpCmd) validateSingleVMOptions() error {
 	return nil
 }
 
-func (c *BootstrapGcpCmd) bootstrapSingleVM(bs *gcp.GCPBootstrapper) error {
+func (c *BootstrapGcpCmd) bootstrapSingleVM(bs *gcp.Bootstrapper) error {
 	if err := bs.BootstrapSingleVM(c.CodesphereEnv.RegistryUser, c.StorageEngine, c.StepTimer); err != nil {
 		return fmt.Errorf("failed to bootstrap single VM: %w", err)
 	}
