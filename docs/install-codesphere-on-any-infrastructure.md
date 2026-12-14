@@ -315,6 +315,16 @@ If you change `registry.server` afterwards, update `pcApps.chartsRegistry` too.
 For older configs without this value, installation defaults child chart sources
 to Argo CD's configured OCI repository. `--pc-apps-values` can override it.
 
+With a registry other than `ghcr.io`, `oms install codesphere` installs the
+`codesphere-image-registry` admission policy, which rewrites Codesphere image
+references to that registry. With `ghcr.io` the step is skipped and makes no
+Kubernetes API calls. OMS does not remove the policy when an existing cluster
+switches back to `ghcr.io`; remove it before reinstalling:
+
+```bash
+kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy codesphere-image-registry
+```
+
 As part of install-config generation, set the existing registry entries in `prod.vault.yaml` to the GHCR username and token supplied by Codesphere. The token is the registry password:
 
 ```yaml
