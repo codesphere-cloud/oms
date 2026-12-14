@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
@@ -16,6 +17,7 @@ import (
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -45,7 +47,51 @@ func admissionResource(kind string) any {
 	return admissionResourceVersion(kind, admissionv1.SchemeGroupVersion.String())
 }
 
-const betaAdmissionAPI = "admissionregistration.k8s.io/v1beta1"
+const (
+	betaAdmissionAPI = "admissionregistration.k8s.io/v1beta1"
+	policyKind       = "MutatingAdmissionPolicy"
+	bindingKind      = "MutatingAdmissionPolicyBinding"
+)
+
+var v1AdmissionAPI = admissionv1.SchemeGroupVersion.String()
+
+func expectRegistryDelete(client *installer.MockRegistryPolicyClient, kind, apiVersion string, err error) *mock.Call {
+	deletes := mock.MatchedBy(func(obj ctrlclient.Object) bool {
+		gvk := obj.GetObjectKind().GroupVersionKind()
+
+		return gvk.Kind == kind && gvk.GroupVersion().String() == apiVersion && obj.GetName() == "codesphere-image-registry"
+	})
+
+	return client.EXPECT().Delete(mock.Anything, deletes).Return(err).Once()
+}
+
+// expectV1RegistryDelete expects a delete through the v1 API on a cluster that does not serve the beta API.
+func expectV1RegistryDelete(client *installer.MockRegistryPolicyClient, kind string, err error) *mock.Call {
+	call := expectRegistryDelete(client, kind, v1AdmissionAPI, err)
+	expectRegistryDelete(client, kind, betaAdmissionAPI, registryAPIUnavailable(kind, betaAdmissionAPI)).NotBefore(call)
+
+	return call
+}
+
+func expectNoRegistryPolicy(client *installer.MockRegistryPolicyClient) {
+	expectV1RegistryDelete(client, bindingKind, registryResourceNotFound("mutatingadmissionpolicybindings"))
+	expectV1RegistryDelete(client, policyKind, registryResourceNotFound("mutatingadmissionpolicies"))
+}
+
+func expectRegistryAPIUnavailable(client *installer.MockRegistryPolicyClient, kind string) {
+	expectRegistryDelete(client, kind, v1AdmissionAPI, registryAPIUnavailable(kind, v1AdmissionAPI))
+	expectRegistryDelete(client, kind, betaAdmissionAPI, registryAPIUnavailable(kind, betaAdmissionAPI))
+}
+
+func registryResourceNotFound(resource string) error {
+	return apierrors.NewNotFound(schema.GroupResource{Group: "admissionregistration.k8s.io", Resource: resource}, "codesphere-image-registry")
+}
+
+func registryAPIUnavailable(kind, apiVersion string) error {
+	gvk := schema.FromAPIVersionAndKind(apiVersion, kind)
+
+	return &meta.NoKindMatchError{GroupKind: gvk.GroupKind(), SearchedVersions: []string{gvk.Version}}
+}
 
 func supportedCluster() *installer.MockClusterVersionClient {
 	client := installer.NewMockClusterVersionClient(GinkgoT())
@@ -232,22 +278,87 @@ var _ = Describe("Registry admission policy", func() {
 		Expect(installer.EnsureRegistryPolicy(context.Background(), installer.NewMockRegistryPolicyClient(GinkgoT()), "registry.example.com", versions)).To(MatchError(ContainSubstring("failed to parse Kubernetes server version")))
 	})
 
-	It("skips the policy without contacting Kubernetes when the registry is unset", func() {
+	It("changes nothing when the registry is unset and no policy exists", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectNoRegistryPolicy(client)
 		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
 	})
-	It("skips the policy without contacting Kubernetes for the default registry", func() {
+	It("changes nothing for the default registry when no policy exists", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectNoRegistryPolicy(client)
 		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io/", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
 	})
-	It("leaves a policy from a previous custom registry in place when switching to the default registry", func() {
+	It("succeeds for the default registry on clusters without the policy API", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectRegistryAPIUnavailable(client, bindingKind)
+		expectRegistryAPIUnavailable(client, policyKind)
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("removes the binding before the policy when reverting from a custom registry", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
 		client.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
 		expectRegistryProbe(client, "old.example.com")
 		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "old.example.com", supportedCluster())).To(Succeed())
 
+		binding := expectV1RegistryDelete(client, bindingKind, nil)
+		policy := expectV1RegistryDelete(client, policyKind, nil).NotBefore(binding)
+		expectRegistryProbe(client, "ghcr.io").NotBefore(policy)
 		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
-		client.AssertNotCalled(GinkgoT(), "Delete", mock.Anything, mock.Anything)
+	})
+	It("removes beta API resources when reverting to the default registry on Kubernetes 1.34", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectRegistryDelete(client, bindingKind, v1AdmissionAPI, registryAPIUnavailable(bindingKind, v1AdmissionAPI))
+		binding := expectRegistryDelete(client, bindingKind, betaAdmissionAPI, nil)
+		expectRegistryDelete(client, policyKind, v1AdmissionAPI, registryAPIUnavailable(policyKind, v1AdmissionAPI))
+		policy := expectRegistryDelete(client, policyKind, betaAdmissionAPI, nil).NotBefore(binding)
+		expectRegistryProbe(client, "ghcr.io").NotBefore(policy)
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("continues when the API server is not reachable for the default registry cleanup", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		unreachable := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("i/o timeout")}
+		expectRegistryDelete(client, bindingKind, v1AdmissionAPI, unreachable)
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("keeps the policy and continues when removing its binding fails", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		cause := apierrors.NewForbidden(schema.GroupResource{Group: "admissionregistration.k8s.io", Resource: "mutatingadmissionpolicybindings"}, "codesphere-image-registry", errors.New("denied"))
+		expectRegistryDelete(client, bindingKind, v1AdmissionAPI, cause)
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("continues when removing the policy fails after removing the binding", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectV1RegistryDelete(client, bindingKind, nil)
+		expectRegistryDelete(client, policyKind, v1AdmissionAPI, apierrors.NewServiceUnavailable("API restarting"))
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("continues when dry-run admission fails after removing the policy", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		expectV1RegistryDelete(client, bindingKind, nil)
+		expectV1RegistryDelete(client, policyKind, registryResourceNotFound("mutatingadmissionpolicies"))
+
+		cause := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "probe", errors.New("probe forbidden"))
+		client.EXPECT().Create(mock.Anything, mock.Anything, mock.Anything).Return(cause).Once()
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("bounds the default registry cleanup with a deadline", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		client.EXPECT().Delete(mock.Anything, mock.Anything).
+			Run(func(ctx context.Context, _ ctrlclient.Object, _ ...ctrlclient.DeleteOption) {
+				_, hasDeadline := ctx.Deadline()
+				Expect(hasDeadline).To(BeTrue())
+			}).
+			Return(context.DeadlineExceeded).Once()
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("stops when the installation is cancelled during the default registry cleanup", func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		client.EXPECT().Delete(mock.Anything, mock.Anything).Return(context.Canceled).Once()
+		err := installer.EnsureRegistryPolicy(ctx, client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))
+		Expect(err).To(MatchError(ContainSubstring("image registry policy cleanup cancelled")))
+		Expect(errors.Is(err, context.Canceled)).To(BeTrue())
 	})
 	It("names the policy and binding in the manual cleanup command", func() {
 		Expect(installer.RegistryPolicyCleanupCommand).To(Equal("kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy codesphere-image-registry"))

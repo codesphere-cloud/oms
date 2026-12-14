@@ -17,9 +17,11 @@ import (
 	admissionv1beta1 "k8s.io/api/admissionregistration/v1beta1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/apimachinery/pkg/util/version"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -35,10 +37,13 @@ const (
 	codesphereRegistryPrefix   = CodesphereRegistryURL + "/" + codesphereRepository
 	registryPolicyReadyTimeout = 30 * time.Second
 	registryPolicyPollInterval = time.Second
+	// registryPolicyCleanupTimeout bounds the cleanup for the default registry, so an API
+	// server that is not reachable delays the installation by at most this long.
+	registryPolicyCleanupTimeout = time.Minute
 )
 
 // RegistryPolicyCleanupCommand removes the policy and binding that a custom registry
-// installed. Run it after switching an existing cluster back to the default registry.
+// installed. Run it when the automatic cleanup for the default registry did not succeed.
 const RegistryPolicyCleanupCommand = "kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy " + registryPolicyName
 
 // codesphereImagePrefixes are the source repositories of Codesphere images. Images are
@@ -69,9 +74,9 @@ type ClusterVersionClient interface {
 // where the MutatingAdmissionPolicy feature and v1beta1 API must be enabled.
 // After applying both resources, it verifies container and init-container mutation
 // through dry-run Pod admission, waiting at most 30 seconds before returning an error.
-// The default registry needs no rewriting, so it returns without contacting Kubernetes.
-// A policy left by a previous custom registry is not removed automatically; see
-// RegistryPolicyCleanupCommand for the manual cleanup.
+// The default registry needs no rewriting: it removes an existing Codesphere policy
+// and binding left by a previous custom registry and otherwise changes nothing. That
+// cleanup is best effort, see cleanupDefaultRegistryPolicy.
 func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base string, versions ClusterVersionClient) error {
 	registry, err := NormalizeRegistry(base)
 	if err != nil {
@@ -79,10 +84,7 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 	}
 
 	if registry == DefaultRegistryURL {
-		log.Printf("Registry %s needs no image registry policy, skipping. If this cluster previously used a custom registry, remove the leftover policy with: %s\n",
-			DefaultRegistryURL, RegistryPolicyCleanupCommand)
-
-		return nil
+		return cleanupDefaultRegistryPolicy(ctx, client)
 	}
 
 	apiVersion, err := registryPolicyAPIVersion(versions)
@@ -137,6 +139,84 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 	}
 
 	return waitForRegistryPolicy(ctx, client, registry)
+}
+
+// cleanupDefaultRegistryPolicy removes a policy left by a previous custom registry. Fresh
+// installations on the default registry have nothing to remove, so a failed cleanup, for
+// example because the API server is not reachable yet, is logged with the manual cleanup
+// command instead of stopping the installation. Only cancellation of ctx is returned.
+func cleanupDefaultRegistryPolicy(ctx context.Context, client RegistryPolicyClient) error {
+	cleanupCtx, cancel := context.WithTimeout(ctx, registryPolicyCleanupTimeout)
+	defer cancel()
+
+	err := removeRegistryPolicy(cleanupCtx, client)
+	if err == nil {
+		return nil
+	}
+
+	if ctx.Err() != nil {
+		return fmt.Errorf("image registry policy cleanup cancelled: %w", errors.Join(ctx.Err(), err))
+	}
+
+	log.Printf("WARNING: image registry policy cleanup failed, continuing: %v\n"+
+		"If this cluster previously used a custom registry, remove the leftover policy with: %s\n", err, RegistryPolicyCleanupCommand)
+
+	return nil
+}
+
+// removeRegistryPolicy deletes the binding before its policy so admission stops rewriting
+// images first. Both API versions are listed because Kubernetes 1.34–1.35 only serve the
+// beta API. Version discovery is skipped so clusters without the policy API succeed.
+// When anything was removed, it waits until dry-run Pods keep their default images.
+func removeRegistryPolicy(ctx context.Context, client RegistryPolicyClient) error {
+	removed, err := deleteRegistryResources(ctx, client, []*unstructured.Unstructured{
+		registryResource(admissionv1.SchemeGroupVersion.WithKind(registryPolicyBindingKind)),
+		registryResource(admissionv1beta1.SchemeGroupVersion.WithKind(registryPolicyBindingKind)),
+		registryResource(admissionv1.SchemeGroupVersion.WithKind(registryPolicyKind)),
+		registryResource(admissionv1beta1.SchemeGroupVersion.WithKind(registryPolicyKind)),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to remove image registry policy: %w", err)
+	}
+
+	if !removed {
+		return nil
+	}
+
+	if err := waitForRegistryPolicy(ctx, client, DefaultRegistryURL); err != nil {
+		return fmt.Errorf("failed to verify image registry policy removal: %w", err)
+	}
+
+	return nil
+}
+
+func registryResource(gvk schema.GroupVersionKind) *unstructured.Unstructured {
+	resource := &unstructured.Unstructured{}
+	resource.SetGroupVersionKind(gvk)
+	resource.SetName(registryPolicyName)
+
+	return resource
+}
+
+// deleteRegistryResources deletes the resources in order, skipping those whose API is not
+// served or that do not exist. It reports whether any resource was deleted.
+func deleteRegistryResources(ctx context.Context, client RegistryPolicyClient, resources []*unstructured.Unstructured) (bool, error) {
+	removed := false
+
+	for _, resource := range resources {
+		err := client.Delete(ctx, resource)
+		if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
+			continue
+		}
+
+		if err != nil {
+			return removed, fmt.Errorf("failed to delete %s %s: %w", resource.GetAPIVersion(), resource.GetKind(), err)
+		}
+
+		removed = true
+	}
+
+	return removed, nil
 }
 
 // waitForRegistryPolicy verifies admission has observed the policy and binding before
