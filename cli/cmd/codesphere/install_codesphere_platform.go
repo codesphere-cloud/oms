@@ -6,11 +6,11 @@ package codesphere
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
 
-	"errors"
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
@@ -198,24 +198,32 @@ func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 		return fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 
-	if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
-		db := postgres.Database{Context: ctx, KubeClient: kubeClient}
-
-		password, err := db.ReadSuperuserPassword()
+	if shouldProvisionMasterdata(cfg) {
+		installVault, err = preparePlatformMasterdataVault(opts, cfg, postgres.Database{Context: ctx, KubeClient: kubeClient}, installVault)
 		if err != nil {
-			return fmt.Errorf("read masterdata credentials before platform migrations: %w", err)
-		}
-
-		if installVault.Password(files.SecretPostgresPassword) != password {
-			return fmt.Errorf("vault postgresPassword does not match masterdata; run the dependencies phase before platform migrations")
+			return err
 		}
 	}
 
+	source := client.ObjectKey{Namespace: vault.VaultSecretNamespace, Name: opts.VaultSecretName}
 	creator := vault.NewVaultSecretCreator(kubeClient)
 
-	err = creator.CreateSecretFromVault(ctx, installVault, vault.VaultSecretNamespace, opts.VaultSecretName)
+	err = creator.CreateSecretFromVault(ctx, installVault, source.Namespace, source.Name)
 	if err != nil {
-		return fmt.Errorf("failed to write vault secret %q: %w", opts.VaultSecretName, err)
+		return fmt.Errorf("write vault Secret %s: %w", source, err)
+	}
+
+	err = installer.RefreshVaultExternalSecrets(ctx, kubeClient, source)
+	if err != nil {
+		return fmt.Errorf("sync vault consumers before platform installation: %w", err)
+	}
+
+	openFGAKey := installVault.Password(files.SecretOpenFgaPresharedKey)
+	if openFGAKey != "" && cfg.Codesphere.OpenFga.DeploysOpenFga() {
+		err = installer.WaitForOpenFGAKey(ctx, kubeClient, restConfig, source, openFGAKey)
+		if err != nil {
+			return fmt.Errorf("prepare OpenFGA before platform installation: %w", err)
+		}
 	}
 
 	err = vault.WriteVaultValuesToConfig(opts.ConfigPath, opts.VaultSecretName, rand.Text())
@@ -224,6 +232,38 @@ func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 	}
 
 	return nil
+}
+
+func preparePlatformMasterdataVault(opts *InstallCodesphereOpts, cfg files.RootConfig, db postgres.Database, installVault *files.InstallVault) (*files.InstallVault, error) {
+	if cfg.InCluster() {
+		password, err := db.ReadSuperuserPassword()
+		if err != nil {
+			return nil, fmt.Errorf("read masterdata credentials before platform migrations: %w", err)
+		}
+
+		if installVault.Password(files.SecretPostgresPassword) != password {
+			return nil, fmt.Errorf("vault postgresPassword does not match masterdata; run the dependencies phase before platform migrations")
+		}
+
+		return installVault, nil
+	}
+
+	path, err := installer.ResolveVaultPath(opts.Vault, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("resolve vault for CNPG credential sync: %w", err)
+	}
+
+	err = db.SyncPassword(path, opts.PrivKey, cfg.Secrets.BaseDir, opts.VaultType)
+	if err != nil {
+		return nil, fmt.Errorf("sync CNPG superuser credential before platform installation: %w", err)
+	}
+
+	installVault, _, err = installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("reload installer vault after CNPG credential sync: %w", err)
+	}
+
+	return installVault, nil
 }
 
 // AddInstallCodespherePlatformCmd registers the Codesphere platform phase.

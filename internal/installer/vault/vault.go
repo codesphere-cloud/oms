@@ -17,6 +17,9 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// InClusterSecretStoreName identifies the ESO store that reads the installer vault Secret.
+const InClusterSecretStoreName = "kubernetes-in-cluster"
+
 // Type identifies the on-disk vault format.
 type Type string
 
