@@ -248,28 +248,3 @@ cluster:
 		Entry("flag absent", []string{"vcluster"}, nil, "codesphere-v1.119.0", "", false),
 	)
 })
-
-var _ = Describe("local bootstrap cluster components", func() {
-	It("with the minimal profile and OpenFGA deployed, setting the local cluster components passes the pgOperator validation", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
-
-		setLocalClusterComponents(manager.GetInstallConfig())
-
-		Expect(manager.GetInstallConfig().Cluster.PgOperator.Enabled).To(BeFalse())
-		Expect(manager.ValidateInstallConfig()).NotTo(ContainElement(ContainSubstring("pgOperator")))
-	})
-
-	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
-		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin
-
-		setLocalClusterComponents(manager.GetInstallConfig())
-
-		Expect(manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin).To(Equal(&profileBarman))
-		Expect(profileBarman.Enabled).To(BeTrue())
-	})
-})

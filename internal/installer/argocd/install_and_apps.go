@@ -264,14 +264,22 @@ func NewAppInstaller(cfg AppInstallerConfig) *AppInstaller {
 	return &AppInstaller{cfg: cfg}
 }
 
-// InstallArgoCD installs or upgrades ArgoCD using the configured installer.
+// InstallArgoCD installs or upgrades ArgoCD and waits for its Application CRD.
 func (i *AppInstaller) InstallArgoCD(ctx context.Context) error {
 	if i.cfg.Installer == nil {
 		return fmt.Errorf("ArgoCD installer is required")
 	}
 
+	if i.cfg.HelmClient == nil {
+		return fmt.Errorf("waiting for the ArgoCD Application CRD requires a Helm client")
+	}
+
 	if err := i.cfg.Installer.Install(ctx); err != nil {
 		return fmt.Errorf("failed to install ArgoCD: %w", err)
+	}
+
+	if err := i.cfg.HelmClient.WaitForResources(ctx, "apiextensions.k8s.io/v1", "CustomResourceDefinition", []string{"applications.argoproj.io"}, time.Minute); err != nil {
+		return fmt.Errorf("waiting for ArgoCD Application CRD: %w", err)
 	}
 
 	return nil

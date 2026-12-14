@@ -17,8 +17,8 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	k8s "github.com/codesphere-cloud/oms/internal/util"
 	"helm.sh/helm/v4/pkg/chart/common/util"
 	"helm.sh/helm/v4/pkg/kube"
@@ -358,7 +358,7 @@ func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 	}
 
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: pcapps.RegistryPullSecretName, Namespace: DefaultNamespace},
+		ObjectMeta: metav1.ObjectMeta{Name: files.RegistryPullSecretName, Namespace: DefaultNamespace},
 		Type:       corev1.SecretTypeDockerConfigJson,
 		Data:       map[string][]byte{corev1.DockerConfigJsonKey: config},
 	}, nil

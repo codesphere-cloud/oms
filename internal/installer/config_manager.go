@@ -171,9 +171,13 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 	}
 
 	if g.Config.Postgres.Mode == "" {
-		errors = append(errors, "postgres mode is required (install or external)")
-	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" {
-		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", g.Config.Postgres.Mode))
+		errors = append(errors, "postgres mode is required (install, external or in-cluster)")
+	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" && g.Config.Postgres.Mode != files.PostgresModeInCluster {
+		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install', 'external' or 'in-cluster')", g.Config.Postgres.Mode))
+	}
+
+	if err := g.Config.Postgres.ValidateMigrationMode(); err != nil {
+		errors = append(errors, err.Error())
 	}
 
 	switch g.Config.Postgres.Mode {

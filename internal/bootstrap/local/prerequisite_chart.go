@@ -5,7 +5,6 @@ package local
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 )
@@ -24,19 +23,22 @@ func (b *LocalBootstrapper) installPrerequisiteChart(cfg prerequisiteChartConfig
 
 	chartName := cfg.Chart
 
-	repoURL := cfg.RepoURL
-	if !strings.HasPrefix(repoURL, "https://") && !strings.HasPrefix(repoURL, "http://") {
-		repoURL = strings.TrimPrefix(repoURL, "oci://")
-		if err := helm.LoginRegistry(b.ctx, installer.RegistryHost(repoURL), b.Env.RegistryUser, b.Env.RegistryPassword); err != nil {
+	// Charts without an upstream HTTP repository come from the Codesphere OCI registry.
+	if cfg.RepoURL == "" {
+		repository, username, password, err := b.Env.prerequisiteChartRegistry()
+		if err != nil {
+			return err
+		}
+
+		if err := helm.LoginRegistry(b.ctx, installer.RegistryHost(repository), username, password); err != nil {
 			return fmt.Errorf("failed to log in to chart registry: %w", err)
 		}
 
-		chartName = "oci://" + strings.TrimSuffix(repoURL, "/") + "/" + cfg.Chart
-		repoURL = ""
+		chartName = "oci://" + repository + "/" + cfg.Chart
 	}
 
 	chart := installer.ChartConfig{
-		ReleaseName: cfg.Name, ChartName: chartName, RepoURL: repoURL,
+		ReleaseName: cfg.Name, ChartName: chartName, RepoURL: cfg.RepoURL,
 		Namespace: cfg.Namespace, Version: cfg.TargetRevision, Values: cfg.Values,
 		CreateNamespace: true,
 	}

@@ -22,6 +22,7 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	"helm.sh/helm/v4/pkg/registry"
 	"helm.sh/helm/v4/pkg/release"
+	releasecommon "helm.sh/helm/v4/pkg/release/common"
 	"helm.sh/helm/v4/pkg/storage/driver"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/client-go/discovery"
@@ -44,7 +45,8 @@ const maxReleaseHistory = 10
 type ReleaseInfo struct {
 	Name             string
 	ChartName        string // name from the installed chart metadata
-	InstalledVersion string // chart version currently deployed
+	InstalledVersion string // chart version recorded by Helm
+	Failed           bool
 }
 
 // ChartConfig describes *what* to install/upgrade and *where*.
@@ -336,6 +338,7 @@ func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, e
 			Name:             acc.Name(),
 			ChartName:        chartName,
 			InstalledVersion: version,
+			Failed:           acc.Status() == string(releasecommon.StatusFailed),
 		}, nil
 	}
 
