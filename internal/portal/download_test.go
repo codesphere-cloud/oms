@@ -6,11 +6,15 @@ package portal_test
 import (
 	"context"
 	"crypto/md5"
+	"crypto/tls"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -134,6 +138,26 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 		Expect(download()).To(MatchError(ContainSubstring("OMS_PORTAL_API_KEY not set")))
 	})
 
+	It("retries when the portal refuses connections while it restarts", func() {
+		refused := &url.Error{Op: "Get", URL: "https://oms-portal", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}}
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			Return(fmt.Errorf("GET request to download build failed: %w", refused)).Once()
+		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			RunAndReturn(writeAndFail("contents", nil)).Once()
+		expectVerifiedContents("contents")
+
+		Expect(download()).To(Succeed())
+	})
+
+	It("does not retry when the portal host does not exist", func() {
+		unknownHost := &url.Error{Op: "Get", URL: "https://oms-portal.invalid", Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "oms-portal.invalid", IsNotFound: true}}}
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			Return(fmt.Errorf("GET request to download build failed: %w", unknownHost)).Once()
+
+		Expect(download()).To(MatchError(ContainSubstring("no such host")))
+	})
+
 	It("stops retrying when the wait is interrupted", func() {
 		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
 			Return(io.ErrUnexpectedEOF).Once()
@@ -255,6 +279,27 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 			expectDownloaded()
 		})
 
+		It("does not retry when writing the destination fails", func() {
+			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
+				_, err := w.Write([]byte(complete))
+				Expect(err).NotTo(HaveOccurred())
+			}
+
+			// A file opened read-only fails every write with EBADF, a syscall
+			// error that also implements net.Error, like ENOSPC on a full disk.
+			Expect(os.WriteFile(destination, nil, 0o600)).To(Succeed())
+			readOnly, err := os.Open(destination)
+			Expect(err).NotTo(HaveOccurred())
+
+			fileIO := intutil.NewMockFileIO(GinkgoT())
+			fileIO.EXPECT().OpenAppend(destination).Return(readOnly, nil).Once()
+
+			err = portal.DownloadAndVerifyBuild(ctx, client, fileIO, portal.CodesphereProduct, build, artifact, destination, opts)
+			Expect(err).To(MatchError(syscall.EBADF))
+			Expect(err).To(MatchError(ContainSubstring("failed to write download destination")))
+			Expect(requests).To(HaveLen(1))
+		})
+
 		It("does not retry client errors of the portal", func() {
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				http.Error(w, "package not found", http.StatusNotFound)
@@ -264,6 +309,36 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 			Expect(err).To(MatchError(ContainSubstring("OMS-Portal returned status 404: package not found")))
 			Expect(requests).To(HaveLen(1))
 		})
+	})
+})
+
+var _ = Describe("DownloadAndVerifyBuild with an untrusted portal certificate", func() {
+	It("does not retry the download", func() {
+		requests := 0
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+
+			w.WriteHeader(http.StatusOK)
+		}))
+		DeferCleanup(server.Close)
+		// Silence the server's log line about the rejected handshake.
+		server.Config.ErrorLog = nil
+
+		GinkgoT().Setenv("OMS_PORTAL_API", server.URL)
+		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "test-key")
+
+		ctx := context.Background()
+		client := portal.NewPortalClient(ctx)
+		client.HTTPClient = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+		build := portal.Build{Version: "master", Hash: "a20b4045e7", Artifacts: []portal.Artifact{{Filename: "installer.tar.gz"}}}
+		destination := filepath.Join(GinkgoT().TempDir(), "installer.tar.gz")
+		opts := portal.DownloadOptions{Quiet: true, Sleeper: portal.NewMockSleeper(GinkgoT())}
+
+		err := portal.DownloadAndVerifyBuild(ctx, client, intutil.NewFilesystemWriter(), portal.CodesphereProduct, build, "installer.tar.gz", destination, opts)
+
+		var certErr *tls.CertificateVerificationError
+		Expect(errors.As(err, &certErr)).To(BeTrue(), "expected a certificate error, got %v", err)
+		Expect(requests).To(BeZero())
 	})
 })
 

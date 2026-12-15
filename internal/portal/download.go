@@ -5,6 +5,8 @@ package portal
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"syscall"
 	"time"
 
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -110,9 +113,10 @@ func downloadWithRetry(ctx context.Context, p Portal, out *os.File, product Prod
 	}
 
 	failures := 0
+	dst := destinationWriter{file: out}
 
 	for {
-		err := p.DownloadBuildArtifact(ctx, product, download, out, fileSize, opts.Quiet)
+		err := p.DownloadBuildArtifact(ctx, product, download, dst, fileSize, opts.Quiet)
 		if err == nil || acceptsExistingFile(err, fileSize, download) {
 			return nil
 		}
@@ -151,10 +155,59 @@ func acceptsExistingFile(err error, fileSize int, download Build) bool {
 	return fileSize > 0 && download.Artifacts[0].Md5Sum != "" && errors.Is(err, errDownloadRangeNotSatisfiable)
 }
 
+// destinationWriteError marks a failure to write the download destination,
+// such as a full disk. Retrying cannot fix it, so it is never retried.
+type destinationWriteError struct {
+	err error
+}
+
+func (e *destinationWriteError) Error() string {
+	return fmt.Sprintf("failed to write download destination: %v", e.err)
+}
+
+func (e *destinationWriteError) Unwrap() error {
+	return e.err
+}
+
+// destinationWriter tags write errors of the destination file, so that they
+// are not mistaken for network errors: syscall errors such as ENOSPC or EPIPE
+// implement net.Error, too.
+type destinationWriter struct {
+	file io.Writer
+}
+
+func (w destinationWriter) Write(p []byte) (int, error) {
+	n, err := w.file.Write(p)
+	if err != nil {
+		return n, &destinationWriteError{err: err}
+	}
+
+	return n, nil
+}
+
+// transientNetworkErrors are connection failures caused by a terminated or
+// restarting portal pod, a load balancer without a ready backend or a network hiccup.
+var transientNetworkErrors = []error{
+	io.ErrUnexpectedEOF,
+	io.EOF,
+	syscall.ECONNRESET,
+	syscall.ECONNREFUSED,
+	syscall.ECONNABORTED,
+	syscall.EPIPE,
+	syscall.ETIMEDOUT,
+	syscall.EHOSTUNREACH,
+	syscall.ENETUNREACH,
+}
+
 // isRetryableDownloadError reports whether err is a transient failure, such as
 // a connection cut by a restarting portal pod or a 5xx response from the portal or its gateway.
+// Local write errors, certificate errors, unknown hosts and other permanent failures are not retried.
 func isRetryableDownloadError(ctx context.Context, err error) bool {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+
+	if isPermanentDownloadError(err) {
 		return false
 	}
 
@@ -163,10 +216,43 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 		return statusErr.StatusCode >= http.StatusInternalServerError
 	}
 
-	// net.Error also matches syscall errors such as ECONNRESET and EPIPE.
-	var netErr net.Error
+	for _, transient := range transientNetworkErrors {
+		if errors.Is(err, transient) {
+			return true
+		}
+	}
 
-	return errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &netErr)
+	// *url.Error implements net.Error for every failed request, so only
+	// timeouts and failed socket operations are treated as transient.
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+
+	var opErr *net.OpError
+
+	return errors.As(err, &opErr)
+}
+
+// isPermanentDownloadError reports whether err cannot be fixed by retrying:
+// writing the destination failed, the portal's certificate was rejected or
+// its host name does not exist.
+func isPermanentDownloadError(err error) bool {
+	var (
+		writeErr       *destinationWriteError
+		certVerifyErr  *tls.CertificateVerificationError
+		unknownAuthErr x509.UnknownAuthorityError
+		hostnameErr    x509.HostnameError
+		certInvalidErr x509.CertificateInvalidError
+		dnsErr         *net.DNSError
+	)
+
+	return errors.As(err, &writeErr) ||
+		errors.As(err, &certVerifyErr) ||
+		errors.As(err, &unknownAuthErr) ||
+		errors.As(err, &hostnameErr) ||
+		errors.As(err, &certInvalidErr) ||
+		(errors.As(err, &dnsErr) && dnsErr.IsNotFound)
 }
 
 // downloadRetryDelay returns the exponential backoff before the given retry.
