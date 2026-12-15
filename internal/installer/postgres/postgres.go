@@ -12,6 +12,7 @@ import (
 	"time"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -36,7 +37,8 @@ const (
 	cnpgDatabaseStorageSize = "10Gi"
 	cnpgReadyTimeout        = 15 * time.Minute
 	cnpgReadyPollInterval   = 5 * time.Second
-	cnpgSecretPasswordKey   = "password"
+	cnpgSecretPasswordKey   = corev1.BasicAuthPasswordKey
+	vaultSuperuserSecret    = ClusterName + "-oms-superuser"
 )
 
 // Database manages the masterdata cluster provisioned by CloudNativePG.
@@ -44,6 +46,8 @@ type Database struct {
 	Context    context.Context
 	KubeClient client.Client
 	Config     files.K8sManagedPostgresConfig
+
+	superuserSecretName string
 }
 
 // DeployDatabase creates or updates the PostgreSQL cluster and waits for readiness.
@@ -52,7 +56,7 @@ func (b *Database) DeployDatabase() error {
 		return err
 	}
 
-	return b.waitForDatabaseReady()
+	return b.WaitForReady()
 }
 
 func (b *Database) reconcileDatabase() error {
@@ -88,8 +92,17 @@ func (b *Database) applyDatabase(ctx context.Context) error {
 		// installations must not request an implicit major-version upgrade.
 		if postgresCluster.ResourceVersion == "" {
 			postgresCluster.Spec.ImageName = masterdataImage
+
+			if b.Config.Version != "" {
+				postgresCluster.Spec.ImageName = fmt.Sprintf("%s/cloudnative-pg/postgresql:%s-system-trixie", installer.CodesphereRegistryURL, b.Config.Version)
+			}
+
 			postgresCluster.Spec.ImagePullPolicy = corev1.PullAlways
 			postgresCluster.Spec.ImagePullSecrets = []cnpgv1.LocalObjectReference{{Name: files.RegistryPullSecretName}}
+		}
+
+		if b.superuserSecretName != "" {
+			postgresCluster.Spec.SuperuserSecret = &cnpgv1.LocalObjectReference{Name: b.superuserSecretName}
 		}
 
 		return configureDatabase(&postgresCluster.Spec, b.Config)
@@ -112,6 +125,10 @@ func configureDatabase(spec *cnpgv1.ClusterSpec, cfg files.K8sManagedPostgresCon
 	}
 
 	if cfg.PodAntiAffinityType != "" {
+		if cfg.PodAntiAffinityType != "preferred" && cfg.PodAntiAffinityType != "required" {
+			return fmt.Errorf("invalid PostgreSQL podAntiAffinityType %q", cfg.PodAntiAffinityType)
+		}
+
 		spec.Affinity.EnablePodAntiAffinity = ptr.To(true)
 		spec.Affinity.PodAntiAffinityType = cfg.PodAntiAffinityType
 	}
@@ -160,12 +177,17 @@ func setResourceList(target *corev1.ResourceList, configured map[string]string) 
 	return nil
 }
 
-func (b *Database) waitForDatabaseReady() error {
+// WaitForReady waits for CNPG to report a ready masterdata cluster.
+func (b *Database) WaitForReady() error {
 	key := client.ObjectKey{Name: ClusterName, Namespace: Namespace}
 
 	err := wait.PollUntilContextTimeout(b.Context, cnpgReadyPollInterval, cnpgReadyTimeout, true, func(ctx context.Context) (bool, error) {
 		cluster := &cnpgv1.Cluster{}
 		if err := b.KubeClient.Get(ctx, key, cluster); err != nil {
+			if apimeta.IsNoMatchError(err) {
+				return false, nil
+			}
+
 			return false, client.IgnoreNotFound(err)
 		}
 
@@ -178,7 +200,7 @@ func (b *Database) waitForDatabaseReady() error {
 	return nil
 }
 
-// ReadSuperuserPassword reads the CNPG generated superuser password.
+// ReadSuperuserPassword reads the password from the Secret used by CNPG.
 func (b *Database) ReadSuperuserPassword() (string, error) {
 	clusterKey := client.ObjectKey{
 		Name:      ClusterName,

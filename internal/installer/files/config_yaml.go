@@ -35,6 +35,15 @@ func (v *InstallVault) GetSecret(name string) *SecretEntry {
 	return nil
 }
 
+// Password returns the password field of a vault entry, when present.
+func (v *InstallVault) Password(name string) string {
+	if secret := v.GetSecret(name); secret != nil && secret.Fields != nil {
+		return secret.Fields.Password
+	}
+
+	return ""
+}
+
 // SetSecret adds or updates a secret entry in the vault.
 func (v *InstallVault) SetSecret(entry SecretEntry) {
 	for i, s := range v.Secrets {
@@ -106,6 +115,7 @@ type SecretFields struct {
 
 // RootConfig represents the relevant parts of the configuration file
 type RootConfig struct {
+	Deployment             *DeploymentConfig             `yaml:"deployment,omitempty"`
 	Datacenter             DatacenterConfig              `yaml:"dataCenter"`
 	DataCenters            []DatacenterConfig            `yaml:"dataCenters,omitempty"`
 	DefaultDataCenterID    int                           `yaml:"defaultDataCenterId,omitempty"`
@@ -342,6 +352,7 @@ const (
 
 // K8sManagedPostgresConfig overrides the CNPG cluster defaults.
 type K8sManagedPostgresConfig struct {
+	Version             string            `yaml:"version,omitempty"`
 	Instances           int               `yaml:"instances,omitempty"`
 	StorageSize         string            `yaml:"storageSize,omitempty"`
 	Requests            map[string]string `yaml:"requests,omitempty"`
@@ -364,6 +375,22 @@ type PostgresConfig struct {
 	AltName          string                    `yaml:"altName,omitempty"`
 	Port             int                       `yaml:"port,omitempty"`
 	Database         string                    `yaml:"database,omitempty"`
+}
+
+// ValidateForInClusterDeployment checks the database selection for a Kubernetes-only install.
+func (pg PostgresConfig) ValidateForInClusterDeployment() error {
+	switch pg.Mode {
+	case "", PostgresModeInCluster:
+		return nil
+	case "external":
+		if pg.ServerAddress == "" {
+			return fmt.Errorf("postgres server address is required when mode is 'external'")
+		}
+
+		return nil
+	default:
+		return fmt.Errorf("deployment.mode in-cluster requires postgres.mode in-cluster or external, got %q", pg.Mode)
+	}
 }
 
 // ValidateMigrationMode checks that the migration selection applies to this database.
@@ -634,6 +661,7 @@ type MetalLBBGPConfig struct {
 const WorkspacePVCStorageFlag = "workspace-pvc-storage"
 
 type CodesphereConfig struct {
+	MaintenanceMode            *bool                    `yaml:"maintenanceMode,omitempty"`
 	Domain                     string                   `yaml:"domain"`
 	WorkspaceHostingBaseDomain string                   `yaml:"workspaceHostingBaseDomain"`
 	PublicIP                   string                   `yaml:"publicIp"`

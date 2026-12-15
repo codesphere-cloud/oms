@@ -4,6 +4,7 @@
 package codesphere
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/system"
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/rest"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -61,6 +63,10 @@ func (c *InstallCodesphereDepenciesCmd) Run(ctx context.Context) error {
 }
 
 func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, env env.Env) error {
+	if cfg.InCluster() && installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
+		return fmt.Errorf("deployment.mode in-cluster requires the argocd step")
+	}
+
 	workdir := env.GetOmsWorkdir()
 
 	pm := installer.NewPackage(workdir, opts.Package)
@@ -89,7 +95,7 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		SkipImageBuilding: opts.LocalComponents,
 	}
 
-	_, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to get vault and Kubernetes config: %w", err)
 	}
@@ -122,23 +128,28 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		return fmt.Errorf("failed to ensure Codesphere prerequisites: %w", err)
 	}
 
+	db := &postgres.Database{Context: ctx, KubeClient: kubeClient}
+
+	if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
+		err = stlog.Step("Prepare masterdata PostgreSQL credentials", func() error {
+			return prepareMasterdataVault(opts, cfg, db, installVault)
+		})
+		if err != nil {
+			return fmt.Errorf("prepare masterdata credentials: %w", err)
+		}
+	}
+
 	if !installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
 		err = ci.ExtractAndValidatePackage(pm)
 		if err != nil {
 			return fmt.Errorf("failed to extract and validate package: %w", err)
 		}
 
-		appsConfig := cfg
-		if opts.LocalComponents {
-			// Host-side migration overrides do not belong in pc-apps.
-			appsConfig.Codesphere.Migration = nil
-		}
-
 		err = stlog.Step("Install ArgoCD pre-step", func() error {
-			return installArgoCDAndApps(ctx, opts, appsConfig, pm, kubeClient, stlog)
+			return installArgoCDAndApps(ctx, opts, &cfg, pm, kubeClient, stlog)
 		})
 		if err != nil {
-			return err
+			return fmt.Errorf("install ArgoCD and dependencies: %w", err)
 		}
 	}
 
@@ -146,43 +157,74 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		return fmt.Errorf("failed to install dependencies: %w", err)
 	}
 
-	if shouldProvisionMasterdata(cfg, opts) {
-		err = stlog.Step("Provision masterdata PostgreSQL", func() error {
-			vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
-			if err != nil {
-				return fmt.Errorf("resolve masterdata vault: %w", err)
-			}
+	if !shouldProvisionMasterdata(cfg) {
+		return nil
+	}
 
-			db := postgres.Database{Context: ctx, KubeClient: kubeClient}
-			if cfg.Postgres.K8sManagedConfig != nil {
-				db.Config = *cfg.Postgres.K8sManagedConfig
-			}
-
-			if err := db.DeployDatabase(); err != nil {
-				return fmt.Errorf("deploy CNPG cluster: %w", err)
-			}
-
-			if err := db.SyncPassword(vaultPath, opts.PrivKey, cfg.Secrets.BaseDir); err != nil {
-				return fmt.Errorf("sync masterdata credentials: %w", err)
-			}
-
-			return nil
-		})
-		if err != nil {
-			return fmt.Errorf("provision masterdata: %w", err)
-		}
+	err = stlog.Step("Provision masterdata PostgreSQL", func() error {
+		return provisionMasterdata(opts, cfg, db)
+	})
+	if err != nil {
+		return fmt.Errorf("provision masterdata: %w", err)
 	}
 
 	return nil
 }
 
-func shouldProvisionMasterdata(cfg files.RootConfig, opts *InstallCodesphereOpts) bool {
-	return cfg.Postgres.Mode == files.PostgresModeInCluster && !installer.IsStepSkipped(cfg, opts.SkipSteps, "postgres")
+func shouldProvisionMasterdata(cfg files.RootConfig) bool {
+	return cfg.Postgres.Mode == files.PostgresModeInCluster
+}
+
+func prepareMasterdataVault(opts *InstallCodesphereOpts, cfg files.RootConfig, db *postgres.Database, installVault *files.InstallVault) error {
+	vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
+	if err != nil {
+		return fmt.Errorf("resolve masterdata vault: %w", err)
+	}
+
+	err = db.PrepareVaultPassword(installVault, vaultPath, opts.PrivKey, opts.VaultType)
+	if err != nil {
+		return fmt.Errorf("prepare masterdata Secret and vault: %w", err)
+	}
+
+	return nil
+}
+
+func provisionMasterdata(opts *InstallCodesphereOpts, cfg files.RootConfig, db *postgres.Database) error {
+	if cfg.Postgres.K8sManagedConfig != nil {
+		db.Config = *cfg.Postgres.K8sManagedConfig
+	}
+
+	if cfg.InCluster() {
+		db.Config.Version = cmp.Or(db.Config.Version, files.DefaultInClusterPostgresVersion)
+		db.Config.StorageClass = cfg.Deployment.Storage.PostgresStorageClass
+		db.Config.PodAntiAffinityType = cmp.Or(db.Config.PodAntiAffinityType, "preferred")
+	}
+
+	err := db.DeployDatabase()
+	if err != nil {
+		return fmt.Errorf("deploy CNPG cluster: %w", err)
+	}
+
+	if cfg.InCluster() {
+		return nil
+	}
+
+	vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
+	if err != nil {
+		return fmt.Errorf("resolve masterdata vault: %w", err)
+	}
+
+	err = db.SyncPassword(vaultPath, opts.PrivKey, cfg.Secrets.BaseDir, string(vault.TypeSOPS))
+	if err != nil {
+		return fmt.Errorf("sync masterdata credentials: %w", err)
+	}
+
+	return nil
 }
 
 // installArgoCDAndApps runs ArgoCD install, vault secret sync, and pc-apps install
 // before the main dependency steps.
-func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig, pm installer.PackageManager, kubeClient ctrlclient.Client, stlog *bootstrap.StepLogger) error {
+func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg *files.RootConfig, pm installer.PackageManager, kubeClient ctrlclient.Client, stlog *bootstrap.StepLogger) error {
 	bomConfig, err := bom.Parse(pm.GetDependencyPath(bom.Filename))
 	if err != nil {
 		return fmt.Errorf("failed to parse installer BOM: %w", err)
@@ -212,27 +254,33 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 		registryURL = opts.ArgoCDRegistryURL
 	}
 
-	var install *argocdinstaller.AppInstaller
+	var (
+		install      *argocdinstaller.AppInstaller
+		installVault *files.InstallVault
+		restConfig   *rest.Config
+	)
 
 	if err := stlog.Substep("Load vault data", func() error {
-		installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+		var err error
+
+		installVault, restConfig, err = installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, *cfg)
 		if err != nil {
 			return fmt.Errorf("failed to load vault data and REST config: %w", err)
 		}
 
-		registryPassword := ""
-		if secret := installVault.GetSecret(files.SecretRegistryPassword); secret != nil && secret.Fields != nil {
-			registryPassword = secret.Fields.Password
-		}
-
+		registryPassword := installVault.Password(files.SecretRegistryPassword)
 		if registryPassword == "" {
 			return fmt.Errorf("registry password not found in vault (secret %q)", files.SecretRegistryPassword)
 		}
 		// A mirrored registry has a user of its own, so ArgoCD is given the same credentials the
 		// rest of the installation pulls with instead of the GHCR default.
-		registryUsername := ""
-		if secret := installVault.GetSecret(files.SecretRegistryUsername); secret != nil && secret.Fields != nil {
-			registryUsername = secret.Fields.Password
+		registryUsername := installVault.Password(files.SecretRegistryUsername)
+
+		if cfg.InCluster() && opts.ArgoCDRegistryURL == "" {
+			registryURL, registryUsername, registryPassword, err = installer.PrerequisiteChartRegistry(*cfg, installVault)
+			if err != nil {
+				return fmt.Errorf("resolve prerequisite chart registry for ArgoCD: %w", err)
+			}
 		}
 
 		argoCDInstall, err := argocdinstaller.NewInstaller(argocdinstaller.InstallerConfig{
@@ -257,7 +305,7 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 		}
 
 		install = argocdinstaller.NewAppInstaller(argocdinstaller.AppInstallerConfig{
-			Config:       cfg,
+			Config:       *cfg,
 			HelmClient:   argoCDInstall.Helm,
 			Installer:    argoCDInstall,
 			KubeClient:   kubeClient,
@@ -268,25 +316,55 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 
 		return nil
 	}); err != nil {
-		return err
+		return fmt.Errorf("load vault data for ArgoCD: %w", err)
 	}
 
 	if err := stlog.Substep("Install ArgoCD", func() error {
 		return install.InstallArgoCD(ctx)
 	}); err != nil {
-		return err
+		return fmt.Errorf("install ArgoCD: %w", err)
 	}
 
 	if err := stlog.Substep("Sync vault secret", func() error {
 		return install.SyncVaultSecret(ctx)
 	}); err != nil {
-		return err
+		return fmt.Errorf("sync vault secret: %w", err)
+	}
+
+	if cfg.InCluster() {
+		err = stlog.Substep("Prepare in-cluster storage and CloudNativePG", func() error {
+			return prepareInClusterDependencies(ctx, opts, cfg, bomConfig, kubeClient, restConfig, installVault)
+		})
+		if err != nil {
+			return fmt.Errorf("prepare in-cluster storage and CloudNativePG: %w", err)
+		}
+	}
+
+	appsConfig := *cfg
+	if opts.LocalComponents {
+		appsConfig.Codesphere.Migration = nil
 	}
 
 	if err := stlog.Substep("Install pc-apps", func() error {
-		return install.InstallPCApps(ctx, bomConfig)
+		return install.InstallPCApps(ctx, bomConfig, appsConfig)
 	}); err != nil {
-		return err
+		return fmt.Errorf("install pc-applications: %w", err)
+	}
+
+	if cfg.UsesInClusterRook() {
+		err = stlog.Substep("Wait for in-cluster Rook storage", func() error {
+			storage, waitErr := waitForInClusterStorage(ctx, kubeClient, *cfg.Deployment)
+			if waitErr != nil {
+				return waitErr
+			}
+
+			cfg.Deployment.Storage = storage
+
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("wait for Rook storage after installing pc-applications: %w", err)
+		}
 	}
 
 	if err := stlog.Substep("Wait for Gateway CRDs", func() error {
@@ -298,6 +376,7 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 	return nil
 }
 
+// AddInstallCodesphereDepenciesCmd registers the Codesphere dependencies phase.
 func AddInstallCodesphereDepenciesCmd(codesphere *cobra.Command, opts *InstallCodesphereOpts) {
 	deps := InstallCodesphereDepenciesCmd{
 		cmd: &cobra.Command{

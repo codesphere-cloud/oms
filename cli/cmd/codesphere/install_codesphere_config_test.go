@@ -121,6 +121,129 @@ var _ = Describe("prepareInstallConfig", func() {
 		Entry("object overlay adds a hash to a legacy version", "1.111.0", "{hash: abc123}", "1.111.0", "abc123"),
 		Entry("legacy override replaces the version and clears the prior hash", "{version: 1.111.0, hash: abc123}", "1.112.0", "1.112.0", ""),
 	)
+	It("routes an in-cluster config to local components with a vault-resolved kubeconfig", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		Expect(os.WriteFile(configPath, []byte(`
+deployment:
+  mode: in-cluster
+  storage:
+    provider: existing-csi
+secrets:
+  baseDir: /cluster/secrets
+`), 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		defer cleanup()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(config.InCluster()).To(BeTrue())
+		Expect(opts.LocalComponents).To(BeTrue())
+		Expect(opts.LocalConfigDir).NotTo(BeEmpty())
+		Expect(opts.Vault).To(Equal("/cluster/secrets/prod.vault.yaml"))
+	})
+
+	It("leaves packaged database setup enabled and drops the host migration override", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment:
+  mode: in-cluster
+codesphere:
+  migration:
+    postgres: {host: old-node}
+ceph:
+  hosts:
+    - {ipAddress: 192.0.2.1}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+		Expect(config.Codesphere.Migration).NotTo(BeNil())
+		Expect(configureInClusterConfig(configPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(config.Codesphere.SkipDatabaseSetup).To(BeFalse())
+		Expect(config.Codesphere.Migration).To(BeNil())
+		Expect(config.Ceph.Hosts).To(BeEmpty())
+		Expect(config.Postgres.ServerAddress).To(Equal("masterdata-rw.codesphere.svc.cluster.local"))
+	})
+
+	It("preserves external PostgreSQL settings through the Kubernetes-only installer configuration", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+secrets: {baseDir: /cluster/secrets}
+postgres:
+  mode: external
+  serverAddress: postgres.example.net
+  port: 6432
+  database: customer-masterdata
+  caCertPem: external-ca
+  useSsl: true
+codesphere:
+  migration:
+    postgres: {host: migrations.example.net}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+
+		Expect(configureInClusterConfig(opts.ConfigPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(shouldProvisionMasterdata(config)).To(BeFalse())
+		Expect(config.Postgres.ServerAddress).To(Equal("postgres.example.net"))
+		Expect(config.Codesphere.Migration.Postgres.Host).To(Equal("migrations.example.net"))
+		Expect(readMergedConfig(opts.ConfigPath)["postgres"]).To(Equal(map[string]any{
+			"mode": "external", "serverAddress": "postgres.example.net", "port": 6432,
+			"database": "customer-masterdata", "caCertPem": "external-ca", "useSsl": true,
+		}))
+	})
+
+	It("still provisions the managed database for previously generated GCP configs", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		Expect(os.WriteFile(configPath, []byte(`
+deployment: {mode: in-cluster}
+secrets: {baseDir: /cluster/secrets}
+postgres: {mode: external, serverAddress: masterdata-rw.codesphere.svc.cluster.local}
+`), 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+		Expect(configureInClusterConfig(opts.ConfigPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(shouldProvisionMasterdata(config)).To(BeTrue())
+	})
+
+	It("keeps the CNPG operator selection for Argo CD while disabling the packaged Helm install", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+cluster:
+  pgOperator:
+    enabled: true
+    override:
+      cloudnative-pg: {replicaCount: 2}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+		Expect(configureInClusterConfig(configPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(config.Cluster.PgOperator.Enabled).To(BeTrue())
+		Expect(config.Cluster.PgOperator.ManagedExternally).To(BeFalse())
+
+		packaged := readMergedConfig(configPath)["cluster"].(map[string]any)["pgOperator"]
+		Expect(packaged).To(HaveKeyWithValue("enabled", false))
+		Expect(packaged).To(HaveKeyWithValue("managedExternally", true))
+		Expect(packaged).To(HaveKeyWithValue("override",
+			HaveKeyWithValue("cloudnative-pg", HaveKeyWithValue("replicaCount", 2))))
+	})
+
 	It("merges multiple config files in order and returns a single parsed config path", func() {
 		tmpDir, err := os.MkdirTemp("", "install-config-merge-*")
 
@@ -495,14 +618,15 @@ codesphere:
   customPackageSetting: preserved
 `)
 		Expect(os.WriteFile(path, input, 0600)).To(Succeed())
-		opts, cfg, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{Configs: []string{path}}, installer.NewConfig())
+		opts, cfg, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{path}, SkipSteps: []string{"postgres"},
+		}, installer.NewConfig())
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(cleanup)
+		Expect(opts.SkipSteps).To(ContainElement("postgres"))
 		Expect(cfg.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
 		Expect(cfg.Postgres.K8sManagedConfig.Instances).To(Equal(3))
-		Expect(shouldProvisionMasterdata(cfg, opts)).To(BeTrue())
-		opts.SkipSteps = []string{"postgres"}
-		Expect(shouldProvisionMasterdata(cfg, opts)).To(BeFalse())
+		Expect(shouldProvisionMasterdata(cfg)).To(BeTrue())
 		raw, err := os.ReadFile(opts.ConfigPath)
 		Expect(err).NotTo(HaveOccurred())
 

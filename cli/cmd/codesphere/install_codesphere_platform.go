@@ -63,13 +63,10 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 	// If the codesphere step is skipped we don't want to update the secret that is the source for ESO.
 	// We use ESO with `refreshPolicy: OnChange` which would result in a long lived drift between source and target secret which might be confusing for debugging and could cause problems if we ever switch the refreshPolicy or trigger a manual sync.
 	codesphereSkipped := installer.IsStepSkipped(cfg, opts.SkipSteps, installer.CodesphereStep)
-	if !codesphereSkipped {
-		if err := ensureVaultSecret(ctx, opts, cfg); err != nil {
+	if !codesphereSkipped && !cfg.InCluster() {
+		err := syncPlatformVault(ctx, opts, cfg)
+		if err != nil {
 			return err
-		}
-
-		if err := vault.WriteVaultValuesToConfig(opts.ConfigPath, opts.VaultSecretName, rand.Text()); err != nil {
-			return fmt.Errorf("failed to pass the vault Secret to the chart: %w", err)
 		}
 	}
 
@@ -90,8 +87,15 @@ func installCodespherePlatform(ctx context.Context, opts *InstallCodesphereOpts,
 	)
 
 	managedPostgres := cfg.Postgres.Mode == files.PostgresModeInCluster && !codesphereSkipped
-	if viaArgoCD || managedPostgres {
+	if viaArgoCD || managedPostgres || (cfg.InCluster() && !codesphereSkipped) {
 		kubeClient, err = newKubeClient(opts, cfg)
+		if err != nil {
+			return err
+		}
+	}
+
+	if cfg.InCluster() && !codesphereSkipped {
+		err = prepareInClusterPlatform(ctx, opts, &cfg, kubeClient)
 		if err != nil {
 			return err
 		}
@@ -181,10 +185,9 @@ func newKubeClient(opts *InstallCodesphereOpts, cfg files.RootConfig) (client.Cl
 	return kubeClient, nil
 }
 
-// ensureVaultSecret writes the vault Secret even though the dependencies phase already wrote
-// cs-vault: The platform phase can pass another name (via --vault-secret-name), e.g. for dev
-// preview deployments where we have multiple Codesphere installations on one cluster.
-func ensureVaultSecret(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig) error {
+// syncPlatformVault publishes the vault and tells the charts to refresh their ExternalSecrets.
+// The platform phase can use a separate Secret from the one created by the dependencies phase.
+func syncPlatformVault(ctx context.Context, opts *InstallCodesphereOpts, cfg files.RootConfig) error {
 	installVault, restConfig, err := installer.VaultAndRESTConfig(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
 	if err != nil {
 		return fmt.Errorf("failed to load vault and Kubernetes config: %w", err)
@@ -195,14 +198,35 @@ func ensureVaultSecret(ctx context.Context, opts *InstallCodesphereOpts, cfg fil
 		return fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 
+	if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
+		db := postgres.Database{Context: ctx, KubeClient: kubeClient}
+
+		password, err := db.ReadSuperuserPassword()
+		if err != nil {
+			return fmt.Errorf("read masterdata credentials before platform migrations: %w", err)
+		}
+
+		if installVault.Password(files.SecretPostgresPassword) != password {
+			return fmt.Errorf("vault postgresPassword does not match masterdata; run the dependencies phase before platform migrations")
+		}
+	}
+
 	creator := vault.NewVaultSecretCreator(kubeClient)
-	if err := creator.CreateSecretFromVault(ctx, installVault, vault.VaultSecretNamespace, opts.VaultSecretName); err != nil {
+
+	err = creator.CreateSecretFromVault(ctx, installVault, vault.VaultSecretNamespace, opts.VaultSecretName)
+	if err != nil {
 		return fmt.Errorf("failed to write vault secret %q: %w", opts.VaultSecretName, err)
+	}
+
+	err = vault.WriteVaultValuesToConfig(opts.ConfigPath, opts.VaultSecretName, rand.Text())
+	if err != nil {
+		return fmt.Errorf("pass the vault Secret to the chart: %w", err)
 	}
 
 	return nil
 }
 
+// AddInstallCodespherePlatformCmd registers the Codesphere platform phase.
 func AddInstallCodespherePlatformCmd(codesphere *cobra.Command, opts *InstallCodesphereOpts) {
 	platform := InstallCodespherePlatformCmd{
 		cmd: &cobra.Command{

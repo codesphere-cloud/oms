@@ -194,6 +194,7 @@ func (c *BootstrapLocalCmd) BootstrapLocal() error {
 		return fmt.Errorf("failed to initialize Helm client: %w", err)
 	}
 
+	c.CodesphereEnv.StorageEngineExplicit = c.cmd.Flags().Changed("storage-engine")
 	bs := local.NewLocalBootstrapper(ctx, stlog, kubeClient, restConfig, fw, icg, helmClient, c.CodesphereEnv, c.Opts.Verbose)
 
 	if err := bs.Bootstrap(); err != nil {
