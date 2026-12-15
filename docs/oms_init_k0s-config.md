@@ -69,6 +69,7 @@ $ oms init k0s-config --install-config <path> --airgapped
   -f, --force[=true|false]         Force extracting k0s from the package even if it was extracted before
   -h, --help[=true|false]          help for k0s-config
       --install-config string      Path to Codesphere install-config file
+      --max-pods int32             Maximum pods per worker node (default 110)
       --no-download[=true|false]   Do not upload a k0s binary, the nodes download k0s themselves
   -o, --output string              Output file path for the k0sctl config (default: k0sctl-config-<datacenter>.yaml in the OMS workdir)
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
