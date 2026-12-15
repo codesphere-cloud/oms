@@ -69,6 +69,7 @@ type InitInstallConfigOpts struct {
 
 	CephCsiKubeletDir string
 	CephNodesSubnet   string
+	CephSSHUser       string
 	CephHosts         []files.CephHostConfig
 
 	KubernetesManagedByCodesphere bool
@@ -264,6 +265,7 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	// Ceph
 	c.cmd.Flags().StringVar(&c.Opts.CephCsiKubeletDir, "ceph-csi-kubelet-dir", "", "Directory of kubelet for ceph csi. Required for some cloud providers")
 	c.cmd.Flags().StringVar(&c.Opts.CephNodesSubnet, "ceph-nodes-subnet", "", "CIDR subnet for ceph nodes")
+	c.cmd.Flags().StringVar(&c.Opts.CephSSHUser, "ceph-ssh-user", "", "Account cephadm uses to log in to the Ceph hosts instead of root. Needs passwordless sudo and the cephadm public key in its authorized_keys on every Ceph host")
 
 	// ACME
 	c.cmd.Flags().BoolVar(&c.Opts.ACMEEnabled, "acme-enabled", false, "Enable ACME certificate issuer")
@@ -578,6 +580,10 @@ func (c *InitInstallConfigCmd) updateConfigFromOpts(config *files.RootConfig, va
 
 	if c.Opts.CephNodesSubnet != "" {
 		config.Ceph.NodesSubnet = c.Opts.CephNodesSubnet
+	}
+
+	if c.Opts.CephSSHUser != "" {
+		config.Ceph.SSHUser = c.Opts.CephSSHUser
 	}
 
 	if len(c.Opts.CephHosts) > 0 {

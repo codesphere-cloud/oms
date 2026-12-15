@@ -52,6 +52,7 @@ type UpdateInstallConfigOpts struct {
 	PostgresServer          string
 
 	CephNodesSubnet string
+	CephSSHUser     string
 
 	KubernetesAPIServerHost string
 	KubernetesPodCIDR       string
@@ -144,6 +145,7 @@ func AddUpdateInstallConfigCmd(update *cobra.Command, opts *util.GlobalOptions) 
 
 	// Ceph update flags
 	c.cmd.Flags().StringVar(&c.Opts.CephNodesSubnet, "ceph-nodes-subnet", "", "Ceph nodes subnet")
+	c.cmd.Flags().StringVar(&c.Opts.CephSSHUser, "ceph-ssh-user", "", "Account cephadm uses to log in to the Ceph hosts instead of root")
 
 	// Kubernetes update flags
 	c.cmd.Flags().StringVar(&c.Opts.KubernetesAPIServerHost, "k8s-api-server", "", "Kubernetes API server host")
@@ -317,6 +319,11 @@ func (c *UpdateInstallConfigCmd) applyCephUpdates(config *files.RootConfig) {
 	if c.Opts.CephNodesSubnet != "" && config.Ceph.NodesSubnet != c.Opts.CephNodesSubnet {
 		log.Printf("Updating Ceph nodes subnet: %s -> %s\n", config.Ceph.NodesSubnet, c.Opts.CephNodesSubnet)
 		config.Ceph.NodesSubnet = c.Opts.CephNodesSubnet
+	}
+
+	if c.Opts.CephSSHUser != "" && config.Ceph.SSHUser != c.Opts.CephSSHUser {
+		log.Printf("Updating Ceph SSH user: %q -> %q\n", config.Ceph.SSHUser, c.Opts.CephSSHUser)
+		config.Ceph.SSHUser = c.Opts.CephSSHUser
 	}
 }
 
