@@ -63,6 +63,7 @@ var _ = Describe("Gateway CRD readiness", func() {
 		newKubeClient := func(objects ...client.Object) client.Client {
 			scheme := runtime.NewScheme()
 			Expect(argov1alpha1.AddToScheme(scheme)).To(Succeed())
+
 			return fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
 		}
 
@@ -81,6 +82,7 @@ var _ = Describe("Gateway CRD readiness", func() {
 					},
 				},
 			})
+
 			expectWait(fmt.Errorf("timed out"))
 
 			err := argocd.NewAppInstaller(cfg).WaitForGatewayCRDs(context.Background())
@@ -90,6 +92,7 @@ var _ = Describe("Gateway CRD readiness", func() {
 
 		It("still reports the timeout when the Application cannot be read", func() {
 			cfg.KubeClient = newKubeClient()
+
 			expectWait(fmt.Errorf("timed out"))
 
 			err := argocd.NewAppInstaller(cfg).WaitForGatewayCRDs(context.Background())
