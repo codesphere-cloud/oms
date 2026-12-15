@@ -399,12 +399,16 @@ type SSLConfig struct {
 }
 
 type CephConfig struct {
-	CsiKubeletDir string                `yaml:"csiKubeletDir,omitempty"`
-	CephAdmSSHKey CephSSHKey            `yaml:"cephAdmSshKey"`
-	NodesSubnet   string                `yaml:"nodesSubnet"`
-	Hosts         []CephHost            `yaml:"hosts"`
-	OSDs          []CephOSD             `yaml:"osds"`
-	Volumes       map[string]CephVolume `yaml:"volumes,omitempty"`
+	CsiKubeletDir string     `yaml:"csiKubeletDir,omitempty"`
+	CephAdmSSHKey CephSSHKey `yaml:"cephAdmSshKey"`
+	// SSHUser is the account cephadm uses to log in to the Ceph hosts. Empty means root.
+	// A non-root account needs passwordless sudo and ceph.cephAdmSshKey.publicKey in its
+	// authorized_keys on every Ceph host, for installations where root SSH logins are forbidden.
+	SSHUser     string                `yaml:"sshUser,omitempty"`
+	NodesSubnet string                `yaml:"nodesSubnet"`
+	Hosts       []CephHost            `yaml:"hosts"`
+	OSDs        []CephOSD             `yaml:"osds"`
+	Volumes     map[string]CephVolume `yaml:"volumes,omitempty"`
 }
 
 // CephVolume is a CephFS volume for workspace storage, named by its key in CephConfig.Volumes.
