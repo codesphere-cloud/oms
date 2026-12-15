@@ -137,6 +137,14 @@ Commands that run on the jumpbox download further artifacts:
 | `oms install codesphere` | Nothing from the internet apart from the registry pulls below. The installer Node.js runtime, `sops`, container runtime dependencies and the Argo CD chart come from the installer package. | The installer package |
 | `oms update oms` | A new `oms` release. | `github.com` and `api.github.com` |
 
+Use `--max-pods` (default `110`) with `oms beta bootstrap-gcp single-node`,
+`oms install k0s --single`, `oms install k0s --install-config`, or `oms init k0s-config`
+to set the pod limit per worker, including control planes that run workloads.
+For example, `oms install k0s --single --max-pods 200` sets the limit on a new single-node installation.
+Choose a limit that fits the node's pod network and available resources.
+An existing single-node systemd unit is reused. For `oms install k0s --config`,
+set the limit when generating the k0sctl file.
+
 `oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in `OMS_CACHE_DIR`, or in the user cache directory, `~/.cache/oms` on Linux, when it is unset. Running `oms download k0s --airgapped` first, or copying that directory to the jumpbox and pointing `OMS_CACHE_DIR` at it, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
 
 ##### Nodes

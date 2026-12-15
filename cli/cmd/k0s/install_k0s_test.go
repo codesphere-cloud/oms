@@ -74,6 +74,12 @@ var _ = Describe("InstallK0sCmd", func() {
 			Expect(err.Error()).To(ContainSubstring("install-config"))
 		})
 
+		It("rejects a negative pod limit before installing k0s", func() {
+			c.Opts.Single = true
+			c.Opts.MaxPods = -1
+			Expect(c.RunE(nil, nil)).To(MatchError(ContainSubstring("--max-pods")))
+		})
+
 		It("rejects an install-config in single-node mode", func() {
 			c.Opts.Single = true
 			c.Opts.InstallConfig = "config.yaml"

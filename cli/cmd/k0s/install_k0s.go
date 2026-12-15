@@ -67,6 +67,10 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("--install-config or --config is required unless --single is set")
 	}
 
+	if c.Opts.MaxPods < 1 {
+		return fmt.Errorf("--max-pods must be positive")
+	}
+
 	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
 		return fmt.Errorf("cannot install k0s: %w", err)
 	}
@@ -131,6 +135,7 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.NoDownload, "no-download", false, "Skip downloading k0s binary")
 	k0s.cmd.Flags().BoolVarP(&k0s.Opts.Yes, "yes", "y", false, "Overwrite an existing generated k0sctl config without asking")
 
+	k0s.cmd.Flags().Int32Var(&k0s.Opts.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.Single, "single", false, "Install a single-node controller and worker on this machine")
 
 	k0s.cmd.Flags().StringVar(&k0s.Opts.Vault, "vault", "", "Path to prod.vault.yaml to save the kubeconfig into (optional)")
@@ -140,7 +145,7 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.MarkFlagsOneRequired("install-config", "config", "single")
 	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "config", "single")
 
-	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes"} {
+	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes", "max-pods"} {
 		k0s.cmd.MarkFlagsMutuallyExclusive("config", flag)
 	}
 
@@ -359,7 +364,9 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 		// Ctrl-C it already gets the terminal's SIGINT. A second one from the cancellation could stop
 		// it mid-write and leave an incomplete unit. The step only takes a moment.
 		installCtx := context.WithoutCancel(ctx)
-		if out, err := exec.CommandContext(installCtx, installedPath, "install", "controller", "--single", "--enable-worker", "--no-taints=true").CombinedOutput(); err != nil {
+
+		args := k0sinstaller.WorkerInstallFlags([]string{"install", "controller", "--single", "--enable-worker", "--no-taints=true"}, c.Opts.MaxPods)
+		if out, err := exec.CommandContext(installCtx, installedPath, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("failed to install k0s controller: %w: %s", err, strings.TrimSpace(string(out)))
 		}
 	}

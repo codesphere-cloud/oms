@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -307,7 +308,13 @@ func (b *Bootstrapper) loadSingleVMBaseConfig() (files.RootConfig, error) {
 }
 
 func (b *Bootstrapper) installSingleVMK0s() error {
-	if err := b.Env.Jumpbox.RunSSHCommand("root", "oms install k0s --single"); err != nil {
+	command := "oms install k0s --single"
+	// Older remote OMS binaries already use the kubelet default.
+	if b.Env.MaxPods > 0 && b.Env.MaxPods != k0sinstaller.DefaultMaxPods {
+		command += fmt.Sprintf(" --max-pods=%d", b.Env.MaxPods)
+	}
+
+	if err := b.Env.Jumpbox.RunSSHCommand("root", command); err != nil {
 		return fmt.Errorf("failed to install single-node k0s: %w", err)
 	}
 
