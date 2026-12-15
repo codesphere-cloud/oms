@@ -60,6 +60,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --ansible-inventory string                       Path to Ansible inventory file to import host information from
       --ceph-csi-kubelet-dir string                    Directory of kubelet for ceph csi. Required for some cloud providers
       --ceph-nodes-subnet string                       CIDR subnet for ceph nodes
+      --ceph-ssh-user string                           Account cephadm uses to log in to the Ceph hosts instead of root. Needs passwordless sudo and the cephadm public key in its authorized_keys on every Ceph host
       --codesphere-hash string                         Optional Codesphere build hash to write to operations.codesphere.hash
       --codesphere-version string                      Codesphere version to write to operations.codesphere.version
   -c, --config string                                  Output file path for config.yaml (default "config.yaml")

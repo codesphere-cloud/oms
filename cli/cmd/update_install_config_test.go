@@ -370,6 +370,17 @@ codesphere:
 			config := icg.GetInstallConfig()
 			Expect(config.Ceph.NodesSubnet).To(Equal("10.53.102.0/24"))
 		})
+
+		It("should update the Ceph SSH user", func() {
+			opts.CephSSHUser = "cephadmin"
+
+			icg := newSOPSInstallConfigManager()
+			err := cmd.UpdateInstallConfig(icg)
+			Expect(err).NotTo(HaveOccurred())
+
+			config := icg.GetInstallConfig()
+			Expect(config.Ceph.SSHUser).To(Equal("cephadmin"))
+		})
 	})
 
 	Context("when no changes are made", func() {

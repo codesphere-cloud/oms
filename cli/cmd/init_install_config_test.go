@@ -128,6 +128,15 @@ var _ = Describe("UpdateConfigFromOpts", func() {
 		Expect(config.Postgres.Primary.Hostname).To(Equal("test-server"))
 	})
 
+	It("sets the Ceph SSH user from --ceph-ssh-user", func() {
+		config := &files.RootConfig{}
+		command := &InitInstallConfigCmd{Opts: &InitInstallConfigOpts{CephSSHUser: "cephadmin"}}
+
+		command.updateConfigFromOpts(config, &files.InstallVault{})
+
+		Expect(config.Ceph.SSHUser).To(Equal("cephadmin"))
+	})
+
 	It("uses postgres-server as the server address in external mode", func() {
 		config := &files.RootConfig{Postgres: files.PostgresConfig{Mode: "external"}}
 		command := &InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
