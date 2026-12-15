@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
@@ -313,34 +314,54 @@ var _ = Describe("Registry admission policy", func() {
 		expectRegistryProbe(client, "ghcr.io").NotBefore(policy)
 		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
 	})
-	It("keeps the policy when removing its binding fails", func() {
+	It("continues when the API server is not reachable for the default registry cleanup", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		unreachable := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("i/o timeout")}
+		expectRegistryDelete(client, bindingKind, v1AdmissionAPI, unreachable)
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("keeps the policy and continues when removing its binding fails", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
 		cause := apierrors.NewForbidden(schema.GroupResource{Group: "admissionregistration.k8s.io", Resource: "mutatingadmissionpolicybindings"}, "codesphere-image-registry", errors.New("denied"))
 		expectRegistryDelete(client, bindingKind, v1AdmissionAPI, cause)
-		err := installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))
-		Expect(err).To(MatchError(ContainSubstring("failed to remove image registry policy: failed to delete admissionregistration.k8s.io/v1 MutatingAdmissionPolicyBinding")))
-		Expect(errors.Is(err, cause)).To(BeTrue())
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
 	})
-	It("reports policy removal failures after removing the binding", func() {
+	It("continues when removing the policy fails after removing the binding", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
 		expectV1RegistryDelete(client, bindingKind, nil)
-
-		cause := apierrors.NewServiceUnavailable("API restarting")
-		expectRegistryDelete(client, policyKind, v1AdmissionAPI, cause)
-		err := installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))
-		Expect(err).To(MatchError(ContainSubstring("failed to remove image registry policy: failed to delete admissionregistration.k8s.io/v1 MutatingAdmissionPolicy")))
-		Expect(errors.Is(err, cause)).To(BeTrue())
+		expectRegistryDelete(client, policyKind, v1AdmissionAPI, apierrors.NewServiceUnavailable("API restarting"))
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
 	})
-	It("reports when dry-run admission fails after removing the policy", func() {
+	It("continues when dry-run admission fails after removing the policy", func() {
 		client := installer.NewMockRegistryPolicyClient(GinkgoT())
 		expectV1RegistryDelete(client, bindingKind, nil)
 		expectV1RegistryDelete(client, policyKind, registryResourceNotFound("mutatingadmissionpolicies"))
 
 		cause := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "probe", errors.New("probe forbidden"))
 		client.EXPECT().Create(mock.Anything, mock.Anything, mock.Anything).Return(cause).Once()
-		err := installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))
-		Expect(err).To(MatchError(ContainSubstring("policy removal")))
-		Expect(errors.Is(err, cause)).To(BeTrue())
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("bounds the default registry cleanup with a deadline", func() {
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		client.EXPECT().Delete(mock.Anything, mock.Anything).
+			Run(func(ctx context.Context, _ ctrlclient.Object, _ ...ctrlclient.DeleteOption) {
+				_, hasDeadline := ctx.Deadline()
+				Expect(hasDeadline).To(BeTrue())
+			}).
+			Return(context.DeadlineExceeded).Once()
+		Expect(installer.EnsureRegistryPolicy(context.Background(), client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))).To(Succeed())
+	})
+	It("stops when the installation is cancelled during the default registry cleanup", func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		client := installer.NewMockRegistryPolicyClient(GinkgoT())
+		client.EXPECT().Delete(mock.Anything, mock.Anything).Return(context.Canceled).Once()
+		err := installer.EnsureRegistryPolicy(ctx, client, "ghcr.io", installer.NewMockClusterVersionClient(GinkgoT()))
+		Expect(err).To(MatchError(ContainSubstring("image registry policy cleanup cancelled")))
+		Expect(errors.Is(err, context.Canceled)).To(BeTrue())
+	})
+	It("names the policy and binding in the manual cleanup command", func() {
+		Expect(installer.RegistryPolicyCleanupCommand).To(Equal("kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy codesphere-image-registry"))
 	})
 	It("rewrites only Codesphere container and init container images, preserving tags and digests", func() {
 		policy := installRegistryPolicy("registry.example.com:5000/team//mirror/")
