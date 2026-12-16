@@ -89,7 +89,6 @@ var DefaultInternalFlags = []string{
 
 // DefaultPreviewFlags lists the preview feature flags enabled by default.
 var DefaultPreviewFlags = []string{
-	"openfga-authz",
 	"secret-management",
 	"sub-path-mount",
 	"workspace-ssh",
@@ -537,7 +536,7 @@ func (b *Bootstrapper) createTestUser() error {
 		DBName:       testuser.DefaultDBName,
 		SSLMode:      "require",
 		DatacenterID: primary.ID,
-		SeedAuthz:    primary.InstallConfig.Codesphere.Preview["openfga-authz"],
+		SeedAuthz:    true,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create test user: %w", err)

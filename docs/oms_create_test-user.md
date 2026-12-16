@@ -30,7 +30,7 @@ oms create test-user [flags]
       --postgres-password string   PostgreSQL password (required)
       --postgres-port int          PostgreSQL port (default 5432)
       --postgres-user string       PostgreSQL username (default "postgres")
-      --seed-authz[=true|false]    Queue the OpenFGA membership tuple for the created team (required when the installation enforces openfga-authz)
+      --seed-authz[=true|false]    Queue the OpenFGA membership tuple for the created team (required on Codesphere v1.119.0 and later)
       --ssl-mode string            PostgreSQL SSL mode (default "disable")
 ```
 
