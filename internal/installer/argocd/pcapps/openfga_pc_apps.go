@@ -7,14 +7,10 @@ package pcapps
 import (
 	"log"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 )
-
-// openFgaPresharedKeysSecret is the Secret the openfga chart reads the preshared key from.
-// Its content is synced out of the installation vault by the chart's own ExternalSecret, so
-// oms only has to name it.
-const openFgaPresharedKeysSecret = "openfga-preshared-keys"
 
 // OpenFgaPcAppsValues derives the pc-applications values for OpenFGA. They are the *base* of
 // the pc-apps values: an explicit `pcApps` block in config.yaml and any --pc-apps-values file
@@ -80,7 +76,7 @@ func authnValues(config *files.RootConfig, vault *files.InstallVault) files.Char
 	return files.ChartValues{
 		"method": "preshared",
 		"preshared": files.ChartValues{
-			"keysSecret": openFgaPresharedKeysSecret,
+			"keysSecret": installer.OpenFGAPresharedKeysSecret,
 		},
 	}
 }
