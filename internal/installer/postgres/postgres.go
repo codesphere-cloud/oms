@@ -46,6 +46,7 @@ type Database struct {
 	Context    context.Context
 	KubeClient client.Client
 	Config     files.K8sManagedPostgresConfig
+	ImageName  string
 
 	superuserSecretName string
 }
@@ -96,6 +97,8 @@ func (b *Database) applyDatabase(ctx context.Context) error {
 			if b.Config.Version != "" {
 				postgresCluster.Spec.ImageName = fmt.Sprintf("%s/cloudnative-pg/postgresql:%s-system-trixie", installer.CodesphereRegistryURL, b.Config.Version)
 			}
+
+			postgresCluster.Spec.ImageName = cmp.Or(b.ImageName, postgresCluster.Spec.ImageName)
 
 			postgresCluster.Spec.ImagePullPolicy = corev1.PullAlways
 			postgresCluster.Spec.ImagePullSecrets = []cnpgv1.LocalObjectReference{{Name: files.RegistryPullSecretName}}

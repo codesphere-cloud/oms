@@ -49,6 +49,7 @@ func newBootstrapGcpMultiNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 
 func (c *BootstrapGcpCmd) addMultiNodeBootstrapFlags() {
 	flags := c.cmd.Flags()
+	flags.StringVar(&c.CodesphereEnv.DeploymentMode, "deployment-mode", "", "Deployment mode (classic or in-cluster); in-cluster uses CNPG and Rook-Ceph")
 	flags.StringVar(&c.CodesphereEnv.SecretsDir, "secrets-dir", "/etc/codesphere/secrets", "Directory for secrets (default: /etc/codesphere/secrets)")
 	flags.StringVar(&c.CodesphereEnv.BitbucketAppClientID, "bitbucket-app-client-id", "", "Bitbucket App Client ID (optional)")
 	flags.StringVar(&c.CodesphereEnv.BitbucketAppClientSecret, "bitbucket-app-client-secret", "", "Bitbucket App Client Secret (optional)")

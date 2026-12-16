@@ -609,9 +609,10 @@ workspace class must dynamically provision a `ReadWriteMany` filesystem.
 Use `rwoStorageClass` for PostgreSQL, Prometheus, and workspace OpenSearch.
 Use `postgresStorageClass` or `prometheusStorageClass` to override the class
 for either component individually. Explicit StorageClass names must already
-exist unless the selected engine creates them. PostgreSQL defaults
-to 18.7. Set deployment overrides such as version, instances or storage size
-under `postgres.k8sManagedConfig`.
+exist unless the selected engine creates them. Managed `masterdata` uses the
+package's CNPG PostGIS image, defaulting to the newest packaged PostgreSQL 18
+minor. Set a PostgreSQL major or minor version,
+instances, or storage size under `postgres.k8sManagedConfig`.
 
 To use an external platform PostgreSQL server, set `postgres.mode: external`
 and `postgres.serverAddress`. Supply the external server credentials in the
@@ -626,7 +627,8 @@ For a fresh deployment with an existing config and vault, run
 and approve adding missing generated secrets. Include the cluster kubeconfig
 and registry credentials. CNPG pulls PostgreSQL from `registry.codesphere.com`.
 Provide a Portal API key for that registry as either the primary registry
-password or an additional registry password. For managed `masterdata`, OMS
+password or an additional registry password. GCP bootstrap adds the Portal
+credentials to the vault automatically. For managed `masterdata`, OMS
 prepares the superuser password in the vault before provisioning the database.
 The CNPG Cluster references a Kubernetes Secret with that password. OMS reuses
 an existing database credential on retries.
@@ -669,3 +671,16 @@ deployment:
 
 The same `localPath` applies to `oms beta bootstrap-local --storage-engine local`
 when supplied in its install config.
+
+#### Bootstrap GCP with Rook-Ceph
+
+On a fresh GCP project, use
+`oms beta bootstrap-gcp multi-node --deployment-mode in-cluster` with the
+usual bootstrap flags. This attaches one dedicated OSD disk per k0s node and
+passes the Rook storage configuration to the Codesphere installer. The
+jumpbox runs the same Linux amd64 OMS build. On other platforms, provide
+that binary with `--remote-oms-binary`. This mode supports one data center
+and supports `--airgapped` with the jumpbox registry. Air-gapped installs pull
+the same packaged CNPG PostGIS image from that registry.
+The pinned Rook v1.17.9 operator is outside Rook's documented support range
+on the default k0s Kubernetes 1.36.

@@ -130,19 +130,19 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 
 	db := &postgres.Database{Context: ctx, KubeClient: kubeClient}
 
-	if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
-		err = stlog.Step("Prepare masterdata PostgreSQL credentials", func() error {
-			return prepareMasterdataVault(opts, cfg, db, installVault)
-		})
-		if err != nil {
-			return fmt.Errorf("prepare masterdata credentials: %w", err)
-		}
-	}
-
 	if !installer.IsStepSkipped(cfg, opts.SkipSteps, installer.ArgoCDStep) {
 		err = ci.ExtractAndValidatePackage(pm)
 		if err != nil {
 			return fmt.Errorf("failed to extract and validate package: %w", err)
+		}
+
+		if cfg.InCluster() && shouldProvisionMasterdata(cfg) {
+			err = stlog.Step("Prepare masterdata PostgreSQL", func() error {
+				return prepareMasterdata(opts, cfg, db, installVault, pm)
+			})
+			if err != nil {
+				return fmt.Errorf("prepare masterdata: %w", err)
+			}
 		}
 
 		err = stlog.Step("Install ArgoCD pre-step", func() error {
@@ -175,7 +175,17 @@ func shouldProvisionMasterdata(cfg files.RootConfig) bool {
 	return cfg.Postgres.Mode == files.PostgresModeInCluster
 }
 
-func prepareMasterdataVault(opts *InstallCodesphereOpts, cfg files.RootConfig, db *postgres.Database, installVault *files.InstallVault) error {
+func prepareMasterdata(opts *InstallCodesphereOpts, cfg files.RootConfig, db *postgres.Database, installVault *files.InstallVault, pm installer.PackageManager) error {
+	version := ""
+	if pg := cfg.Postgres.K8sManagedConfig; pg != nil {
+		version = pg.Version
+	}
+
+	err := db.PreparePackagedImage(pm, cfg.Registry, version)
+	if err != nil {
+		return fmt.Errorf("resolve packaged masterdata image: %w", err)
+	}
+
 	vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
 	if err != nil {
 		return fmt.Errorf("resolve masterdata vault: %w", err)
@@ -195,7 +205,6 @@ func provisionMasterdata(opts *InstallCodesphereOpts, cfg files.RootConfig, db *
 	}
 
 	if cfg.InCluster() {
-		db.Config.Version = cmp.Or(db.Config.Version, files.DefaultInClusterPostgresVersion)
 		db.Config.StorageClass = cfg.Deployment.Storage.PostgresStorageClass
 		db.Config.PodAntiAffinityType = cmp.Or(db.Config.PodAntiAffinityType, "preferred")
 	}
