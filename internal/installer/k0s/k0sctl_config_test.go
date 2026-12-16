@@ -14,6 +14,35 @@ import (
 
 var _ = Describe("K0sctlConfig", func() {
 	Describe("GenerateK0sctlConfig", func() {
+		It("persists kubernetes.maxPods in the default k0s worker profile", func() {
+			config := files.NewRootConfig()
+			Expect(config.Unmarshal([]byte("kubernetes:\n  managedByCodesphere: true\n  maxPods: 200\n"))).To(Succeed())
+			persisted, err := config.Clone()
+			Expect(err).NotTo(HaveOccurred())
+
+			result, err := k0s.GenerateK0sctlConfig(persisted, k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Spec.K0s.Config.Spec.WorkerProfiles).To(Equal([]k0s.WorkerProfile{{
+				Name:   "default",
+				Values: k0s.KubeletConfig{MaxPods: 200},
+			}}))
+		})
+
+		It("omits worker profiles when the pod limit is unset", func() {
+			result, err := k0s.GenerateK0sctlConfig(newTestConfig("dc", true), k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			data, err := result.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).NotTo(ContainSubstring("workerProfiles"))
+		})
+
+		It("rejects an explicit zero pod limit", func() {
+			config := newTestConfig("dc", true)
+			config.Kubernetes.MaxPods = new(int32(0))
+			_, err := k0s.GenerateK0sctlConfig(config, k0s.K0sctlOptions{})
+			Expect(err).To(MatchError(ContainSubstring("kubernetes.maxPods must be positive")))
+		})
+
 		Context("with valid install-config", func() {
 			It("should generate k0sctl config with control plane nodes", func() {
 				installConfig := newTestConfig("test-dc", true, "10.0.1.10", "10.0.1.11", "10.0.1.12")

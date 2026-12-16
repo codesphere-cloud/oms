@@ -160,6 +160,7 @@ type CodesphereEnvironment struct {
 	// Kubernetes and Ceph clusters.
 	MultiDC     bool   `json:"multi_dc"`
 	SingleVM    bool   `json:"single_vm,omitempty"`
+	MaxPods     int32  `json:"-"`
 	MachineType string `json:"machine_type,omitempty"`
 	// HostOS is the operating system the VMs boot. Existing VMs keep the one they were created with.
 	HostOS HostOS `json:"host_os,omitempty"`

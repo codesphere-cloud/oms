@@ -277,7 +277,16 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.ensureSingleVMPackage()).To(Succeed())
 	})
 
-	It("installs single-node k0s", func() {
+	It("forwards a custom pod limit to the remote installer", func() {
+		b.Env.MaxPods = 200
+
+		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single --max-pods=200").Return(nil).Once()
+		Expect(b.installSingleVMK0s()).To(Succeed())
+	})
+
+	It("installs single-node k0s with the default pod limit", func() {
+		b.Env.MaxPods = 110
+
 		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single").Return(nil).Once()
 		Expect(b.installSingleVMK0s()).To(Succeed())
 	})

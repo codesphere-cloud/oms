@@ -234,6 +234,15 @@ var _ = Describe("Single-node GCP bootstrap options", func() {
 		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(50)))
 	})
 
+	It("defaults to 110 pods per node", func() {
+		Expect(command.CodesphereEnv.MaxPods).To(Equal(int32(110)))
+	})
+
+	It("rejects zero pod capacity before provisioning", func() {
+		Expect(command.cmd.Flags().Set("max-pods", "0")).To(Succeed())
+		Expect(command.validateSingleVMOptions()).To(MatchError(ContainSubstring("--max-pods")))
+	})
+
 	It("preserves an explicit larger single-VM disk size", func() {
 		Expect(command.cmd.Flags().Set("root-disk-size", "100")).To(Succeed())
 		Expect(command.prepareBootstrapOptions()).To(Succeed())

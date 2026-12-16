@@ -426,6 +426,18 @@ var _ = Describe("Installconfig & Secrets", func() {
 			csEnv.PublicGatewayIP = "2.2.2.2"
 		})
 		Describe("Valid UpdateInstallConfig", func() {
+			It("preserves the configured pod limit when replacing the Kubernetes hosts", func() {
+				csEnv.InstallConfig.Kubernetes.MaxPods = new(int32(200))
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+				Expect(bs.Env.InstallConfig.Kubernetes.MaxPods).To(HaveValue(Equal(int32(200))))
+			})
+
 			It("updates config and writes files", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"
 				csEnv.InstallVersion = "1.111.0"
@@ -1329,7 +1341,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					rw := bs.Env.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite
 					Expect(rw).NotTo(BeNil())
 					Expect(rw.Enabled).To(BeTrue())
-					Expect(rw.Url).To(Equal("https://prometheus.example.com/api/v1/write"))
+					Expect(rw.URL).To(Equal("https://prometheus.example.com/api/v1/write"))
 					Expect(rw.ClusterName).To(Equal(csEnv.DatacenterName))
 					Expect(rw.Username).To(Equal("prom-user"))
 					Expect(vault.GetSecret("promRemoteWritePassword").Fields.Password).To(Equal("prom-password"))
