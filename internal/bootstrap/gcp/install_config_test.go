@@ -426,8 +426,9 @@ var _ = Describe("Installconfig & Secrets", func() {
 			csEnv.PublicGatewayIP = "2.2.2.2"
 		})
 		Describe("Valid UpdateInstallConfig", func() {
-			It("preserves the configured pod limit when replacing the Kubernetes hosts", func() {
+			It("preserves pod capacity settings when replacing the Kubernetes hosts", func() {
 				csEnv.InstallConfig.Kubernetes.MaxPods = new(int32(200))
+				csEnv.InstallConfig.Kubernetes.NodeCIDRMaskSize = new(23)
 
 				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
@@ -436,6 +437,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 
 				Expect(bs.UpdateInstallConfig()).To(Succeed())
 				Expect(bs.Env.InstallConfig.Kubernetes.MaxPods).To(HaveValue(Equal(int32(200))))
+				Expect(bs.Env.InstallConfig.Kubernetes.NodeCIDRMaskSize).To(HaveValue(Equal(23)))
 			})
 
 			It("updates config and writes files", func() {

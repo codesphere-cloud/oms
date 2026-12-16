@@ -50,6 +50,7 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 	}
 	c.addSharedBootstrapFlags()
 	c.cmd.Flags().Int32Var(&c.CodesphereEnv.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
+	c.cmd.Flags().IntVar(&c.CodesphereEnv.NodeCIDRMaskSize, "node-cidr-mask-size", k0sinstaller.DefaultNodeCIDRMaskSize, "IPv4 pod subnet prefix length per node")
 	c.cmd.Flags().StringVar(&c.StorageEngine, "storage-engine", local.StorageEngineRookCeph, "Storage engine (rook-ceph or local)")
 
 	return c
@@ -58,6 +59,10 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 func (c *BootstrapGcpCmd) validateSingleVMOptions() error {
 	if c.CodesphereEnv.MaxPods < 1 {
 		return fmt.Errorf("--max-pods must be positive")
+	}
+
+	if err := k0sinstaller.ValidateSingleNodeMask(c.CodesphereEnv.NodeCIDRMaskSize); err != nil {
+		return fmt.Errorf("invalid --node-cidr-mask-size: %w", err)
 	}
 
 	if err := validateLocalStorageEngine(c.StorageEngine); err != nil {
