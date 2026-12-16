@@ -31,22 +31,33 @@ func ResolveVaultPath(vaultPath string, config files.RootConfig) (string, error)
 	return filepath.Join(config.Secrets.BaseDir, "prod.vault.yaml"), nil
 }
 
-// VaultAndRESTConfig loads the selected vault implementation and builds
-// a Kubernetes REST config from its kubeconfig secret.
-func VaultAndRESTConfig(vaultPath, privKey, vaultType string, cfg files.RootConfig) (*files.InstallVault, *rest.Config, error) {
+// LoadInstallVault loads the selected vault implementation from vaultPath, or from
+// prod.vault.yaml below config.yaml's secrets.baseDir when vaultPath is empty.
+func LoadInstallVault(vaultPath, privKey, vaultType string, cfg files.RootConfig) (*files.InstallVault, error) {
 	resolvedPath, err := ResolveVaultPath(vaultPath, cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	store, err := vault.NewFromString(vaultType, vault.Options{Path: resolvedPath, AgeKey: privKey})
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to initialize vault backend: %w", err)
+		return nil, fmt.Errorf("failed to initialize vault backend: %w", err)
 	}
 
 	data, err := store.Load()
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load vault %s: %w", resolvedPath, err)
+		return nil, fmt.Errorf("failed to load vault %s: %w", resolvedPath, err)
+	}
+
+	return data, nil
+}
+
+// VaultAndRESTConfig loads the selected vault implementation and builds
+// a Kubernetes REST config from its kubeconfig secret.
+func VaultAndRESTConfig(vaultPath, privKey, vaultType string, cfg files.RootConfig) (*files.InstallVault, *rest.Config, error) {
+	data, err := LoadInstallVault(vaultPath, privKey, vaultType, cfg)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	kubeConfigContent, err := kubeConfigContentFromVault(data)
