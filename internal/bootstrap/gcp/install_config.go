@@ -1041,7 +1041,7 @@ func (b *Bootstrapper) applyPrometheusRemoteWriteConfig(dc *datacenter.DataCente
 	}
 
 	dc.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite.Enabled = true
-	dc.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite.Url = b.Env.PrometheusRemoteWriteURL
+	dc.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite.URL = b.Env.PrometheusRemoteWriteURL
 	dc.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite.ClusterName = dc.Name
 	dc.InstallConfig.Cluster.Monitoring.Prometheus.RemoteWrite.Username = b.Env.PrometheusRemoteWriteUser
 	dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: "promRemoteWritePassword", Fields: &files.SecretFields{Password: b.Env.PrometheusRemoteWritePassword}})
