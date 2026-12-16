@@ -8,16 +8,16 @@ import (
 	"errors"
 	"time"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("Single-node k0s readiness", func() {
-	var readiness *installer.MockK0sReadinessClient
+	var readiness *k0sinstaller.MockReadinessClient
 
 	BeforeEach(func() {
-		readiness = installer.NewMockK0sReadinessClient(GinkgoT())
+		readiness = k0sinstaller.NewMockReadinessClient(GinkgoT())
 	})
 
 	It("accepts a controller connected to the API", func() {

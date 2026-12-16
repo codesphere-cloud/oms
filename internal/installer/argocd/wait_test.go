@@ -88,6 +88,23 @@ var _ = Describe("WaitForAppFreshlySyncedAndHealthy", func() {
 		Expect(wait(app)).To(MatchError(ContainSubstring(`timed out waiting for ArgoCD Application "pr-1-codesphere"`)))
 	})
 
+	It("waits for the current source in a pc-applications child", func() {
+		app := application(
+			source(`{"trigger":"b"}`),
+			source(`{"trigger":"a"}`),
+			health.HealthStatusHealthy,
+			argov1alpha1.SyncStatusCodeSynced,
+		)
+		app.Spec.Sources = argov1alpha1.ApplicationSources{*app.Spec.Source}
+		app.Spec.Source = nil
+		app.Status.Sync.ComparedTo = argov1alpha1.ComparedTo{Sources: argov1alpha1.ApplicationSources{source(`{"trigger":"a"}`)}}
+
+		Expect(wait(app)).To(MatchError(ContainSubstring("current source deployed: false")))
+
+		app.Status.Sync.ComparedTo.Sources = app.Spec.Sources
+		Expect(wait(app)).To(Succeed())
+	})
+
 	It("synced to the current source but degraded -> keeps waiting", func() {
 		app := application(
 			source(`{}`),
@@ -135,6 +152,25 @@ var _ = Describe("WaitForAppFreshlySyncedAndHealthy", func() {
 		}
 		app.Status.ReconciledAt = &afterSync
 
+		Expect(wait(app)).To(Succeed())
+	})
+
+	It("accepts drift only after the current source list synced", func() {
+		current := argov1alpha1.ApplicationSources{source(`{"trigger":"b"}`)}
+		previous := argov1alpha1.ApplicationSources{source(`{"trigger":"a"}`)}
+		app := application(current[0], current[0], health.HealthStatusHealthy, argov1alpha1.SyncStatusCodeOutOfSync)
+		app.Spec = argov1alpha1.ApplicationSpec{Sources: current}
+		app.Status.Sync.ComparedTo = argov1alpha1.ComparedTo{Sources: current}
+		app.Status.OperationState = &argov1alpha1.OperationState{
+			Phase:      synccommon.OperationSucceeded,
+			SyncResult: &argov1alpha1.SyncOperationResult{Sources: previous},
+			FinishedAt: &syncFinishedAt,
+		}
+		app.Status.ReconciledAt = &afterSync
+
+		Expect(wait(app)).To(MatchError(ContainSubstring("current source deployed: false")))
+
+		app.Status.OperationState.SyncResult.Sources = current
 		Expect(wait(app)).To(Succeed())
 	})
 

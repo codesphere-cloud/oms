@@ -12,6 +12,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -29,7 +30,7 @@ type InitK0sConfigCmd struct {
 // InitK0sConfigOpts are the options of the init k0s-config command.
 type InitK0sConfigOpts struct {
 	*util.GlobalOptions
-	installer.K0sctlConfigOpts
+	k0sinstaller.K0sctlConfigOpts
 	// Output is the path the generated k0sctl config is written to.
 	Output string
 	// Yes overwrites an existing k0sctl config without asking.
@@ -41,7 +42,7 @@ func (c *InitK0sConfigCmd) RunE(_ *cobra.Command, _ []string) error {
 	ctx := c.cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	pm := installer.NewPackage(c.Env.GetOmsWorkdir(), c.Opts.Package)
-	k0s := installer.NewK0s(ctx, hw, c.Env, c.FileWriter)
+	k0s := k0sinstaller.NewK0s(ctx, hw, c.Env, c.FileWriter)
 	c.Prompter = prompt.NewPrompter(ctx, true)
 
 	return c.InitK0sConfig(pm, k0s)
@@ -55,7 +56,9 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 			Short: "Generate a k0sctl config for installing k0s",
 			Long: packageio.Long(`Generate a k0sctl configuration without installing k0s. Nothing is
 			downloaded: the k0s binary is taken from the package or the OMS cache, see
-			'oms download k0s'.
+			'oms download k0s'. The config can be generated on any platform, installing k0s with
+			it is only supported on Linux amd64. The OMS cache is OMS_CACHE_DIR, or the oms
+			directory in the user cache directory (~/.cache/oms on Linux) when it is unset.
 
 			The cluster is defined by a Codesphere install-config, an Ansible inventory and flags,
 			with increasing precedence: install-config < Ansible inventory < flags. Each source
@@ -77,6 +80,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--install-config <path> --yes", Desc: "Regenerate the k0sctl config, overwriting an existing one without asking"},
 				{Cmd: "--install-config <path> --airgapped", Desc: "Generate an airgap k0sctl config using the airgap bundle from the OMS cache"},
 				{Cmd: "--install-config <path> --airgapped --path <bundle>", Desc: "Generate an airgap k0sctl config using the given airgap bundle"},
+				{Cmd: "--install-config <path> --airgapped", Desc: "With OMS_CACHE_DIR=<dir>, generate an airgap k0sctl config using k0s and the airgap bundle from <dir>"},
 			}),
 		},
 		Opts:       InitK0sConfigOpts{GlobalOptions: opts},
@@ -91,7 +95,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	flags.StringVar(&k0sConfig.Opts.DatacenterName, "datacenter-name", "", "Name of the data center, overriding the one of the install-config (required without --install-config)")
 	flags.StringVar(&k0sConfig.Opts.APIServerHost, "api-server-host", "", "External host name or address of the Kubernetes API server, overriding the one of the install-config")
 	flags.StringVarP(&k0sConfig.Opts.Output, "output", "o", "", "Output file path for the k0sctl config (default: k0sctl-config-<datacenter>.yaml in the OMS workdir)")
-	flags.StringVarP(&k0sConfig.Opts.Version, "version", "v", installer.DefaultK0sVersion, "Version of k0s to install")
+	flags.StringVarP(&k0sConfig.Opts.Version, "version", "v", k0sinstaller.DefaultK0sVersion, "Version of k0s to install")
 	flags.StringVarP(&k0sConfig.Opts.Package, "package", "p", "", "Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from")
 	flags.StringVar(&k0sConfig.Opts.SSHKeyPath, "ssh-key-path", "", "SSH private key path for remote installation")
 	flags.BoolVarP(&k0sConfig.Opts.Force, "force", "f", false, "Force extracting k0s from the package even if it was extracted before")
@@ -109,7 +113,7 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 
 // InitK0sConfig generates the k0sctl config from the command options. It only uses local
 // files and fails if the k0s binary or the airgap bundle have not been downloaded yet.
-func (c *InitK0sConfigCmd) InitK0sConfig(pm installer.PackageManager, k0s installer.K0sManager) error {
+func (c *InitK0sConfigCmd) InitK0sConfig(pm installer.PackageManager, k0s k0sinstaller.Manager) error {
 	if c.Opts.AirgapBundlePath != "" && !c.Opts.Airgap {
 		return fmt.Errorf("--path requires --airgapped")
 	}
@@ -122,7 +126,7 @@ func (c *InitK0sConfigCmd) InitK0sConfig(pm installer.PackageManager, k0s instal
 		return fmt.Errorf("failed to create oms workdir: %w", err)
 	}
 
-	generator := installer.K0sctlConfigGenerator{
+	generator := k0sinstaller.K0sctlConfigGenerator{
 		Opts:       c.Opts.K0sctlConfigOpts,
 		Verbose:    c.Opts.Verbose,
 		Env:        c.Env,

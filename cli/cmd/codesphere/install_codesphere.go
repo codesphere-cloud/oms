@@ -19,6 +19,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -111,13 +112,13 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 		return installCodespherePlatform(ctx, effectiveOpts, cfg, c.Env)
 	}
 
-	if infraInstaller.HasExecutableSteps(cfg) {
+	if !cfg.InCluster() && infraInstaller.HasExecutableSteps(cfg) {
 		if err := installCodesphereInfra(ctx, effectiveOpts, c.Env); err != nil {
 			return err
 		}
 	}
 
-	if dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
+	if shouldProvisionMasterdata(cfg) || dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
 		if err := installCodesphereDepencies(ctx, laterOpts, cfg, c.Env); err != nil {
 			return err
 		}
@@ -360,10 +361,36 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("failed to parse merged config.yaml: %w", err)
 	}
 
+	if err := postgres.PrepareConfig(mergedPath, merged, &cfg); err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("prepare PostgreSQL configuration: %w", err)
+	}
+
 	effectiveOpts := *opts
 	effectiveOpts.ConfigPath = mergedPath
 
 	effectiveOpts.Configs = append([]string(nil), configFiles...)
+
+	err = cfg.Deployment.Validate()
+	if err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("validate deployment config: %w", err)
+	}
+
+	if cfg.InCluster() {
+		vaultPath, err := installer.ResolveVaultPath(effectiveOpts.Vault, cfg)
+		if err != nil {
+			cleanup()
+			return nil, files.RootConfig{}, func() {}, fmt.Errorf("resolve in-cluster vault path: %w", err)
+		}
+
+		effectiveOpts.Vault = vaultPath
+
+		effectiveOpts.LocalComponents = true
+		if effectiveOpts.LocalConfigDir == "" {
+			effectiveOpts.LocalConfigDir = filepath.Join(mergedDir, "components")
+		}
+	}
 
 	return &effectiveOpts, cfg, cleanup, nil
 }

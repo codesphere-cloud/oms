@@ -5,6 +5,11 @@ package bootstrap
 
 import "github.com/codesphere-cloud/oms/internal/installer/files"
 
+// FluxMinInstallVersion is the first release the bootstrap enables Flux for. It must not go below
+// v1.114.0: older pc-applications charts don't define flux2, so enabling it there would create an
+// ArgoCD Application without a chart.
+const FluxMinInstallVersion = "v1.118.0"
+
 // DefaultCodesphereDeployConfig returns a fresh copy of the default Codesphere
 // deployConfig used by the bootstrap flows.
 func DefaultCodesphereDeployConfig() files.DeployConfig {

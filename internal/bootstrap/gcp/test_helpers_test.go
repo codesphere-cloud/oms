@@ -94,12 +94,12 @@ func makeStoppedInstance(internalIP, externalIP string) *computepb.Instance {
 // mockGetInstanceNotFoundThenRunning sets up a GetInstance mock where the first call per VM
 // returns a 404 "not found" error and subsequent calls return the given running instance.
 // Uses .Times(numVMs * 2) to expect exactly 2 calls per VM (initial check + poll after create).
-func mockGetInstanceNotFoundThenRunning(gc *gcp.MockGCPClientManager, projectID, zone string, runningResp *computepb.Instance, numVMs int) {
+func mockGetInstanceNotFoundThenRunning(gc *gcp.MockClientManager, projectID, zone string, runningResp *computepb.Instance, numVMs int) {
 	instanceCalls := make(map[string]int)
 
 	var mu sync.Mutex
 
-	gc.EXPECT().GetInstance(projectID, zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+	gc.EXPECT().GetInstance(projectID, zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 		mu.Lock()
 		defer mu.Unlock()
 
@@ -112,22 +112,22 @@ func mockGetInstanceNotFoundThenRunning(gc *gcp.MockGCPClientManager, projectID,
 	}).Times(numVMs * 2)
 }
 
-// newTestBootstrapper creates a GCPBootstrapper with the given environment and GCP client mock.
+// newTestBootstrapper creates a Bootstrapper with the given environment and GCP client mock.
 // All other dependencies use fresh mocks.
-func newTestBootstrapper(csEnv *gcp.CodesphereEnvironment, gc gcp.GCPClientManager) *gcp.GCPBootstrapper {
+func newTestBootstrapper(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager) *gcp.Bootstrapper {
 	return newTestBootstrapperWithFileIO(csEnv, gc, util.NewMockFileIO(GinkgoT()))
 }
 
-// newTestBootstrapperWithFileIO creates a GCPBootstrapper with a specific FileIO mock,
+// newTestBootstrapperWithFileIO creates a Bootstrapper with a specific FileIO mock,
 // allowing tests to set expectations on file operations.
-func newTestBootstrapperWithFileIO(csEnv *gcp.CodesphereEnvironment, gc gcp.GCPClientManager, fw util.FileIO) *gcp.GCPBootstrapper {
-	return newTestBootstrapperAll(csEnv, gc, fw, github.NewMockGitHubClient(GinkgoT()))
+func newTestBootstrapperWithFileIO(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager, fw util.FileIO) *gcp.Bootstrapper {
+	return newTestBootstrapperAll(csEnv, gc, fw, github.NewMockClient(GinkgoT()))
 }
 
-// newTestBootstrapperAll creates a GCPBootstrapper with explicit FileIO and GitHubClient mocks,
+// newTestBootstrapperAll creates a Bootstrapper with explicit FileIO and GitHubClient mocks,
 // allowing tests to set expectations on both file operations and GitHub API calls.
-func newTestBootstrapperAll(csEnv *gcp.CodesphereEnvironment, gc gcp.GCPClientManager, fw util.FileIO, ghClient github.GitHubClient) *gcp.GCPBootstrapper {
-	bs, err := gcp.NewGCPBootstrapper(
+func newTestBootstrapperAll(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManager, fw util.FileIO, ghClient github.Client) *gcp.Bootstrapper {
+	bs, err := gcp.NewBootstrapper(
 		context.Background(),
 		env.NewEnv(),
 		bootstrap.NewStepLogger(false),

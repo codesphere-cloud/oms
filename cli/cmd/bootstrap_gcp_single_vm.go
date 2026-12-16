@@ -12,6 +12,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/bootstrap/gcp"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/local"
 	"github.com/codesphere-cloud/oms/internal/env"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/spf13/cobra"
 )
 
@@ -48,12 +49,17 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 		return c.RunE(command, args)
 	}
 	c.addSharedBootstrapFlags()
+	c.cmd.Flags().Int32Var(&c.CodesphereEnv.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
 	c.cmd.Flags().StringVar(&c.StorageEngine, "storage-engine", local.StorageEngineRookCeph, "Storage engine (rook-ceph or local)")
 
 	return c
 }
 
 func (c *BootstrapGcpCmd) validateSingleVMOptions() error {
+	if c.CodesphereEnv.MaxPods < 1 {
+		return fmt.Errorf("--max-pods must be positive")
+	}
+
 	if err := validateLocalStorageEngine(c.StorageEngine); err != nil {
 		return err
 	}
@@ -69,7 +75,7 @@ func (c *BootstrapGcpCmd) validateSingleVMOptions() error {
 	return nil
 }
 
-func (c *BootstrapGcpCmd) bootstrapSingleVM(bs *gcp.GCPBootstrapper) error {
+func (c *BootstrapGcpCmd) bootstrapSingleVM(bs *gcp.Bootstrapper) error {
 	if err := bs.BootstrapSingleVM(c.CodesphereEnv.RegistryUser, c.StorageEngine, c.StepTimer); err != nil {
 		return fmt.Errorf("failed to bootstrap single VM: %w", err)
 	}

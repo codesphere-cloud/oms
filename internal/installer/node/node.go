@@ -302,11 +302,11 @@ func (n *Node) EnsureOmsDependencies() error {
 	}{
 		{
 			command: "sops",
-			install: `dir=$(mktemp -d) && curl -fsSL https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.amd64 -o "$dir/sops" && install -m 0755 "$dir/sops" /usr/local/bin/sops && rm -rf "$dir"`,
+			install: `dir=$(mktemp -d) && curl -fsSL https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 -o "$dir/sops" && install -m 0755 "$dir/sops" /usr/local/bin/sops && rm -rf "$dir"`,
 		},
 		{
 			command: "age-keygen",
-			install: `dir=$(mktemp -d) && curl -fsSL 'https://dl.filippo.io/age/latest?for=linux/amd64' -o "$dir/age.tar.gz" && tar -xzf "$dir/age.tar.gz" -C "$dir" && install -m 0755 "$dir"/age/age* /usr/local/bin/ && rm -rf "$dir"`,
+			install: `dir=$(mktemp -d) && curl -fsSL 'https://dl.filippo.io/age/v1.3.2?for=linux/amd64' -o "$dir/age.tar.gz" && tar -xzf "$dir/age.tar.gz" -C "$dir" && install -m 0755 "$dir"/age/age* /usr/local/bin/ && rm -rf "$dir"`,
 		},
 	}
 

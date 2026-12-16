@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 	inttesting "github.com/codesphere-cloud/oms/internal/util/testing"
@@ -151,7 +152,7 @@ var _ = Describe("Interactive profile usage", func() {
 			mockIcg.EXPECT().CollectInteractively(context.Background()).Return(nil)
 			mockIcg.EXPECT().GetInstallConfig().Return(config)
 			mockIcg.EXPECT().ValidateInstallConfig().Return([]string{"configuration validation failed"})
-			mockIcg.EXPECT().GenerateSecrets().Return(nil)
+			mockIcg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			mockIcg.EXPECT().WriteInstallConfig("config.yaml", false).Return(nil)
 			mockIcg.EXPECT().WriteVault("vault.yaml", false).Return(nil)
 
@@ -467,7 +468,7 @@ var _ = Describe("init install-config package selection", func() {
 		}
 
 		manager.EXPECT().ValidateInstallConfig().Return(nil)
-		manager.EXPECT().GenerateSecrets().Return(nil)
+		manager.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 		manager.EXPECT().WriteInstallConfig("config.yaml", false).Run(func(_ string, _ bool) {
 			Expect(cfg.Operations.Codesphere).To(Equal(expected))
 			Expect(cfg.Operations.Skip).To(Equal([]string{"ceph"}))
@@ -485,6 +486,29 @@ var _ = Describe("init install-config package selection", func() {
 		Entry("interactive pinned build", true, "abc123", false),
 		Entry("interactive answers override flag defaults", true, "abc123", true),
 	)
+	It("rejects an unsupported SSH key type before generating files", func() {
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{SSHKeyType: "dsa"}}
+		Expect(command.InitInstallConfig(context.Background(), installer.NewMockInstallConfigManager(GinkgoT()))).
+			To(MatchError(ContainSubstring(`invalid --ssh-key-type: unsupported SSH key type "dsa"`)))
+	})
+	It("generates secrets with the requested SSH key type", func() {
+		manager := installer.NewMockInstallConfigManager(GinkgoT())
+		cfg := &files.RootConfig{}
+
+		manager.EXPECT().ApplyProfile("dev").Return(nil)
+		manager.EXPECT().CollectInteractively(context.Background()).Return(nil)
+		manager.EXPECT().GetInstallConfig().Return(cfg)
+		manager.EXPECT().ValidateInstallConfig().Return(nil)
+		manager.EXPECT().GenerateSecrets(secrets.SSHKeyTypeRSA).Return(nil)
+		manager.EXPECT().WriteInstallConfig("config.yaml", false).Return(nil)
+		manager.EXPECT().WriteVault("vault.yaml", false).Return(nil)
+
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
+			GlobalOptions: &util.GlobalOptions{}, Profile: "dev", Interactive: true,
+			ConfigFile: "config.yaml", VaultFile: "vault.yaml", SSHKeyType: "rsa",
+		}}
+		Expect(command.InitInstallConfig(context.Background(), manager)).To(Succeed())
+	})
 	It("rejects a hash without a version before generating files", func() {
 		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{CodesphereHash: "abc123"}}
 		Expect(command.InitInstallConfig(context.Background(), installer.NewMockInstallConfigManager(GinkgoT()))).To(MatchError("--codesphere-hash requires --codesphere-version"))
@@ -504,6 +528,69 @@ var _ = Describe("init install-config package selection", func() {
 
 		parent.SetArgs([]string{"install-config", "-c", "config.yaml", "--vault", "vault.yaml", "--codesphere-version", "1.111.0", "--codesphere-hash", "abc123"})
 		Expect(parent.Execute()).To(Succeed())
+	})
+})
+
+var _ = Describe("init install-config deployment options", func() {
+	It("generates storage settings and external PostgreSQL with explicit in-cluster mode", func() {
+		configPath, vaultPath := newTempConfigVaultPair()
+		parent := &cobra.Command{Use: "init"}
+		AddInitInstallConfigCmd(parent, &util.GlobalOptions{})
+		parent.SetArgs([]string{
+			"install-config", "--interactive=false", "--profile=dev", "--vault-type=plain",
+			"--config", configPath, "--vault", vaultPath, "--public-ip=203.0.113.20",
+			"--deployment-mode=in-cluster", "--storage-engine=local", "--storage-local-path=/mnt/codesphere",
+			"--workspace-storage-class=workspace-rwx", "--rwo-storage-class=general-rwo",
+			"--postgres-storage-class=database-rwo", "--prometheus-storage-class=metrics-rwo",
+			"--storage-kubelet-dir=/var/lib/k0s/kubelet",
+			"--postgres-mode=external", "--postgres-server=postgres.example.net",
+			"--k8s-pod-cidr=10.244.0.0/16", "--k8s-service-cidr=10.96.0.0/12",
+		})
+
+		Expect(parent.Execute()).To(Succeed())
+
+		manager := newPlainInstallConfigManager()
+		Expect(manager.LoadInstallConfigFromFile(configPath)).To(Succeed())
+		config := manager.GetInstallConfig()
+		Expect(config.Deployment).To(Equal(&files.DeploymentConfig{
+			Mode: files.DeploymentInCluster,
+			Storage: files.DeploymentStorageConfig{
+				Engine: files.StorageLocal, LocalPath: "/mnt/codesphere", KubeletDir: "/var/lib/k0s/kubelet",
+				WorkspaceStorageClass: "workspace-rwx", RWOStorageClass: "general-rwo",
+				PostgresStorageClass: "database-rwo", PrometheusStorageClass: "metrics-rwo",
+			},
+		}))
+		Expect(config.Ceph.Hosts).To(BeEmpty())
+		Expect(config.Postgres.Mode).To(Equal("external"))
+		Expect(config.Postgres.ServerAddress).To(Equal("postgres.example.net"))
+		Expect(config.Postgres.Primary).To(BeNil())
+		Expect(config.Kubernetes.ManagedByCodesphere).To(BeFalse())
+	})
+
+	It("rejects storage flags without an explicit deployment mode before writing files", func() {
+		configPath, vaultPath := newTempConfigVaultPair()
+		parent := &cobra.Command{Use: "init"}
+		AddInitInstallConfigCmd(parent, &util.GlobalOptions{})
+		parent.SetArgs([]string{
+			"install-config", "--interactive=false", "--vault-type=plain",
+			"--config", configPath, "--vault", vaultPath, "--storage-engine=local",
+		})
+
+		Expect(parent.Execute()).To(MatchError("deployment storage options require --deployment-mode in-cluster"))
+		Expect(configPath).NotTo(BeAnExistingFile())
+		Expect(vaultPath).NotTo(BeAnExistingFile())
+	})
+
+	It("rejects an in-cluster Rook config without an OSD filter before generating files", func() {
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
+			GlobalOptions: &util.GlobalOptions{}, Profile: "dev",
+			Deployment: files.DeploymentConfig{
+				Mode: files.DeploymentInCluster, Storage: files.DeploymentStorageConfig{Engine: files.StorageRookCeph},
+			},
+		}}
+
+		Expect(command.InitInstallConfig(context.Background(), newPlainInstallConfigManager())).
+			To(MatchError(ContainSubstring("deployment.storage.rookDevicePathFilter is required for rook-ceph")))
 	})
 })
 

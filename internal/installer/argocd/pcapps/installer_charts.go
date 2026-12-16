@@ -3,34 +3,54 @@
 
 package pcapps
 
-import (
-	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/files"
-)
+import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendS3     = "ms-backend-s3"
-	Rgw             = "rgw"
-	RgwLoadBalancer = "rgw-load-balancer"
+	MsBackendS3      = "ms-backend-s3"
+	PostgresOperator = "postgres-operator"
+	Rgw              = "rgw"
+	RgwLoadBalancer  = "rgw-load-balancer"
 )
 
-// InstallerChartsPcAppsValues returns the pc-applications values of the charts the PC installer
-// installs: `enabled: false` for a chart the config does not ask for or whose step skipSteps or
-// operations.skip skips, otherwise the chart's values with `enabled` left to the pc-applications default.
-func InstallerChartsPcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
-	msBackendsRuns := !installer.IsStepSkipped(*config, skipSteps, installer.MsBackendsStep)
-	setUpClusterRuns := !installer.IsStepSkipped(*config, skipSteps, installer.SetUpClusterStep)
-
+// InstallerChartsPcAppsValues derives chart values from the install config.
+// Charts requested by the config use the pc-applications enablement default.
+func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	applications := files.ChartValues{}
-	setApplication(applications, MsBackendS3, msBackendsRuns && msBackendS3Installed(config), msBackendS3Values(config))
-	setApplication(applications, Rgw, setUpClusterRuns && rgwInstalled(config), rgwValues(config))
-	setApplication(applications, RgwLoadBalancer, setUpClusterRuns && rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
+	setApplication(applications, MsBackendS3, msBackendS3Installed(config), msBackendS3Values(config))
+	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
+	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
+
+	if config.InCluster() || config.Postgres.Mode == files.PostgresModeInCluster {
+		applications[PostgresOperator] = postgresOperatorApplication(config.Cluster.PgOperator, config.InCluster())
+	}
 
 	return files.ChartValues{"applications": applications}
 }
 
-// setApplication sets the entry of a chart: `enabled: false` when the run does not install it,
+// Kubernetes-only installs opt into the chart. Other installs follow the package's default.
+func postgresOperatorApplication(operator *files.PgOperatorConfig, inCluster bool) files.ChartValues {
+	application := files.ChartValues{"valuesObject": files.ChartValues{}}
+	if operator != nil && len(operator.Override) > 0 {
+		application["valuesObject"] = operator.Override
+	}
+
+	if operator != nil && !operator.Enabled {
+		application["enabled"] = false
+
+		return application
+	}
+
+	if inCluster {
+		application["enabled"] = true
+		// Adopt the Application created by earlier in-cluster installations.
+		application["applicationName"] = PostgresOperator
+	}
+
+	return application
+}
+
+// setApplication sets the entry of a chart: `enabled: false` when the config does not request it,
 // otherwise its values, and no entry when it has none.
 func setApplication(applications files.ChartValues, name string, installed bool, values files.ChartValues) {
 	switch {

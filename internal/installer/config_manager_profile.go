@@ -65,7 +65,7 @@ func (g *InstallConfig) applyCommonProperties() {
 		g.Config.Postgres.Mode = "install"
 	}
 
-	if g.Config.Postgres.Primary == nil {
+	if g.Config.Postgres.Primary == nil && g.Config.Postgres.Mode != files.PostgresModeInCluster {
 		g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{
 			IP:       "127.0.0.1",
 			Hostname: "localhost",
@@ -129,6 +129,7 @@ func (g *InstallConfig) applyCommonProperties() {
 	if g.Config.Codesphere.PublicIP == "" {
 		g.Config.Codesphere.PublicIP = "127.0.0.1"
 	}
+
 	if g.Config.Codesphere.CustomDomains.CNameBaseDomain == "" {
 		g.Config.Codesphere.CustomDomains.CNameBaseDomain = "custom.local"
 	}

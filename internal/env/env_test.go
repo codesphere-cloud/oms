@@ -4,6 +4,8 @@
 package env_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/env"
@@ -41,6 +43,33 @@ var _ = Describe("Environment", func() {
 
 			_, err := e.GetOmsPortalApiKey()
 			Expect(err).To(MatchError(env.ErrLegacyAPIKey))
+		})
+	})
+
+	Describe("GetOmsCacheDir", func() {
+		var e *env.Environment
+
+		BeforeEach(func() {
+			e = env.NewEnv()
+		})
+
+		It("returns OMS_CACHE_DIR when it is set", func() {
+			GinkgoT().Setenv("OMS_CACHE_DIR", "/opt/oms-airgap")
+
+			cacheDir, err := e.GetOmsCacheDir()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cacheDir).To(Equal("/opt/oms-airgap"))
+		})
+
+		It("returns the oms directory in the user cache directory when OMS_CACHE_DIR is unset", func() {
+			GinkgoT().Setenv("OMS_CACHE_DIR", "")
+
+			userCacheDir, err := os.UserCacheDir()
+			Expect(err).NotTo(HaveOccurred())
+
+			cacheDir, err := e.GetOmsCacheDir()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cacheDir).To(Equal(filepath.Join(userCacheDir, "oms")))
 		})
 	})
 

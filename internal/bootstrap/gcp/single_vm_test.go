@@ -19,19 +19,19 @@ import (
 
 var _ = Describe("Single VM provisioning", func() {
 	var (
-		b      *gcp.GCPBootstrapper
-		client *gcp.MockGCPClientManager
+		b      *gcp.Bootstrapper
+		client *gcp.MockClientManager
 		fw     *util.MockFileIO
 		ready  *computepb.Instance
 	)
 
 	BeforeEach(func() {
-		client = gcp.NewMockGCPClientManager(GinkgoT())
+		client = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 
 		var err error
 
-		b, err = gcp.NewGCPBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
+		b, err = gcp.NewBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
 			&gcp.CodesphereEnvironment{ProjectID: "project", Zone: "zone", SSHPublicKeyPath: "/keys/id_rsa.pub"},
 			nil, client, fw, nil, nil, nil, nil)
 		Expect(err).NotTo(HaveOccurred())

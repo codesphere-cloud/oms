@@ -12,19 +12,61 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+var _ = Describe("ParseSSHKeyType", func() {
+	It("defaults an empty value to ECDSA", func() {
+		Expect(ParseSSHKeyType("")).To(Equal(SSHKeyTypeECDSA))
+	})
+
+	It("accepts ecdsa regardless of case and surrounding whitespace", func() {
+		Expect(ParseSSHKeyType(" ECDSA ")).To(Equal(SSHKeyTypeECDSA))
+	})
+
+	It("accepts rsa", func() {
+		Expect(ParseSSHKeyType("rsa")).To(Equal(SSHKeyTypeRSA))
+	})
+
+	It("rejects an unsupported key type", func() {
+		_, err := ParseSSHKeyType("ed25519")
+		Expect(err).To(MatchError(ContainSubstring(`unsupported SSH key type "ed25519"`)))
+	})
+})
+
 var _ = Describe("GenerateSSHKeyPair", func() {
-	It("generates a valid SSH key pair", func() {
-		privKey, pubKey, err := GenerateSSHKeyPair()
+	It("generates an ECDSA P-384 key pair in the OpenSSH format", func() {
+		privKey, pubKey, err := GenerateSSHKeyPair(SSHKeyTypeECDSA)
 		Expect(err).NotTo(HaveOccurred())
 
-		Expect(privKey).To(HavePrefix("-----BEGIN RSA PRIVATE KEY-----"))
+		Expect(privKey).To(HavePrefix("-----BEGIN OPENSSH PRIVATE KEY-----"))
 
-		_, _, _, _, err = ssh.ParseAuthorizedKey([]byte(pubKey))
+		signer, err := ssh.ParsePrivateKey([]byte(privKey))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(signer.PublicKey().Type()).To(Equal(ssh.KeyAlgoECDSA384))
+
+		parsedPubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pubKey))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsedPubKey.Marshal()).To(Equal(signer.PublicKey().Marshal()))
+	})
+
+	It("generates an RSA-4096 key pair in the PKCS#1 format", func() {
+		privKey, pubKey, err := GenerateSSHKeyPair(SSHKeyTypeRSA)
 		Expect(err).NotTo(HaveOccurred())
 
 		block, _ := pem.Decode([]byte(privKey))
 		Expect(block).NotTo(BeNil())
 		Expect(block.Type).To(Equal("RSA PRIVATE KEY"))
+
+		rsaKey, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(rsaKey.N.BitLen()).To(Equal(4096))
+
+		parsedPubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(pubKey))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(parsedPubKey.Type()).To(Equal(ssh.KeyAlgoRSA))
+	})
+
+	It("rejects an unsupported key type", func() {
+		_, _, err := GenerateSSHKeyPair("ed25519")
+		Expect(err).To(MatchError(ContainSubstring(`unsupported SSH key type "ed25519"`)))
 	})
 })
 

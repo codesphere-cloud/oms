@@ -4,35 +4,25 @@
 package local
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	rookcephv1 "github.com/rook/rook/pkg/apis/ceph.rook.io/v1"
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
-	rookRepoURL             = "https://charts.rook.io/release"
-	rookReleaseName         = "rook-ceph"
 	rookNamespace           = "rook-ceph"
 	rookClusterName         = "rook-ceph"
-	rookVersion             = "v1.19.6"
 	rookCephImage           = "quay.io/ceph/ceph:v19.2.4"
 	rookCephDataDirHostPath = "/var/lib/rook"
-	rookReadyTimeout        = 30 * time.Minute
-	rookReadyPollInterval   = 5 * time.Second
 
 	cephBlockPoolName             = "codesphere-rbd"
 	cephStorageClassName          = "codesphere-rbd"
@@ -142,10 +132,13 @@ func (b *LocalBootstrapper) InstallRookHelmChart() error {
 		return fmt.Errorf("failed to build Helm values: %w", err)
 	}
 
-	return b.installPrerequisiteChart(prerequisiteChartConfig{
-		Name: rookReleaseName, Chart: "rook-ceph", RepoURL: rookRepoURL,
-		TargetRevision: rookVersion, Namespace: rookNamespace, Values: helmValues,
-	})
+	// The separate legacy bootstrap-local path keeps its existing operator release.
+	chart := installer.ChartConfig{
+		ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: "https://charts.rook.io/release",
+		Namespace: rookNamespace, Version: "v1.19.6", Values: helmValues, CreateNamespace: true,
+	}
+
+	return b.installPrerequisiteChart(chart, "", "")
 }
 
 func (b *LocalBootstrapper) DeployTestCephCluster() error {
@@ -245,77 +238,12 @@ func (b *LocalBootstrapper) cephDeviceSelection() rookcephv1.Selection {
 }
 
 func (b *LocalBootstrapper) WaitForTestCephClusterReady() error {
-	ctx, cancel := context.WithTimeout(b.ctx, rookReadyTimeout)
-	defer cancel()
-
-	clusterKey := client.ObjectKey{
-		Name:      rookClusterName,
-		Namespace: rookNamespace,
+	err := installer.WaitForRookCluster(b.ctx, b.kubeClient)
+	if err != nil {
+		return fmt.Errorf("wait for local Ceph storage: %w", err)
 	}
 
-	steps := int(rookReadyTimeout / rookReadyPollInterval)
-	if steps < 1 {
-		steps = 1
-	}
-
-	backoff := wait.Backoff{
-		Duration: rookReadyPollInterval,
-		Factor:   1.0,
-		Jitter:   0.1,
-		Steps:    steps,
-	}
-
-	lastPhase := ""
-	lastState := ""
-	lastMessage := ""
-
-	err := retry.OnError(backoff, isRetryableWaitError, func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
-		cluster := &rookcephv1.CephCluster{}
-
-		err := b.kubeClient.Get(ctx, clusterKey, cluster)
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return &retryableWaitError{err: fmt.Errorf("ceph cluster %q not found yet", rookClusterName)}
-			}
-
-			return err
-		}
-
-		lastPhase = string(cluster.Status.Phase)
-		lastState = string(cluster.Status.State)
-		lastMessage = cluster.Status.Message
-
-		if isRookCephClusterReady(cluster) {
-			return nil
-		}
-
-		return &retryableWaitError{err: fmt.Errorf(
-			"ceph cluster is not ready yet (phase=%q, state=%q, message=%q)",
-			lastPhase,
-			lastState,
-			lastMessage,
-		)}
-	})
-	if err == nil {
-		return nil
-	}
-
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || isRetryableWaitError(err) {
-		return fmt.Errorf(
-			"timed out waiting for Ceph cluster %q to become ready (phase=%q, state=%q, message=%q, error=%v)",
-			rookClusterName,
-			lastPhase,
-			lastState,
-			lastMessage,
-			err,
-		)
-	}
-
-	return fmt.Errorf("failed to fetch Ceph cluster %q: %w", rookClusterName, err)
+	return nil
 }
 
 func (b *LocalBootstrapper) DeployCephBlockPoolAndStorageClass() error {
@@ -412,18 +340,4 @@ func hasDefaultStorageClass(storageClasses []storagev1.StorageClass, excludeName
 	}
 
 	return false
-}
-
-func isRookCephClusterReady(cluster *rookcephv1.CephCluster) bool {
-	if cluster == nil {
-		return false
-	}
-
-	for _, condition := range cluster.Status.Conditions {
-		if condition.Type == rookcephv1.ConditionReady && condition.Status == corev1.ConditionTrue {
-			return true
-		}
-	}
-
-	return cluster.Status.Phase == rookcephv1.ConditionReady
 }

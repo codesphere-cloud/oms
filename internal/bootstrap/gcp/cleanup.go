@@ -26,7 +26,7 @@ type CleanupOpts struct {
 
 // CleanupDeps holds the injectable dependencies for the cleanup operation.
 type CleanupDeps struct {
-	GCPClient     GCPClientManager
+	GCPClient     ClientManager
 	FileIO        util.FileIO
 	StepLogger    *bootstrap.StepLogger
 	ConfirmReader io.Reader
@@ -228,12 +228,21 @@ func (e *CleanupExecutor) RemoveDNSIAMBinding() error {
 		return nil
 	}
 
-	return e.Deps.GCPClient.RemoveIAMRoleBinding(e.DNSProjectID, "cloud-controller", e.ProjectID, []string{"roles/dns.admin"})
+	err := e.Deps.GCPClient.RemoveIAMRoleBinding(e.DNSProjectID, "cloud-controller", e.ProjectID, []string{"roles/dns.admin"})
+	if err != nil {
+		return fmt.Errorf("failed to remove DNS IAM binding from project %s: %w", e.DNSProjectID, err)
+	}
+
+	return nil
 }
 
 // DeleteProject deletes the GCP project.
 func (e *CleanupExecutor) DeleteProject() error {
-	return e.Deps.GCPClient.DeleteProject(e.ProjectID)
+	if err := e.Deps.GCPClient.DeleteProject(e.ProjectID); err != nil {
+		return fmt.Errorf("failed to delete project %s: %w", e.ProjectID, err)
+	}
+
+	return nil
 }
 
 // RemoveLocalInfraFile removes the local infra file if it matches the deleted project.

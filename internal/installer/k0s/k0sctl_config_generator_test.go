@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
 import (
 	"errors"
@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
@@ -35,19 +36,19 @@ k8s-workers:
 	var (
 		mockFileWriter *util.MockFileIO
 		mockPM         *installer.MockPackageManager
-		mockK0s        *installer.MockK0sManager
-		generator      installer.K0sctlConfigGenerator
-		written        installer.K0sctlConfig
+		mockK0s        *k0s.MockManager
+		generator      k0s.K0sctlConfigGenerator
+		written        k0s.K0sctlConfig
 	)
 
 	BeforeEach(func() {
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 		mockPM = installer.NewMockPackageManager(GinkgoT())
-		mockK0s = installer.NewMockK0sManager(GinkgoT())
-		written = installer.K0sctlConfig{}
+		mockK0s = k0s.NewMockManager(GinkgoT())
+		written = k0s.K0sctlConfig{}
 
-		generator = installer.K0sctlConfigGenerator{
-			Opts: installer.K0sctlConfigOpts{
+		generator = k0s.K0sctlConfigGenerator{
+			Opts: k0s.K0sctlConfigOpts{
 				Version:        "v1.30.0+k0s.0",
 				NoDownload:     true,
 				DatacenterName: "dc1",

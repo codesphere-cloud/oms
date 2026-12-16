@@ -60,6 +60,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --ansible-inventory string                       Path to Ansible inventory file to import host information from
       --ceph-csi-kubelet-dir string                    Directory of kubelet for ceph csi. Required for some cloud providers
       --ceph-nodes-subnet string                       CIDR subnet for ceph nodes
+      --ceph-ssh-user string                           Account cephadm uses to log in to the Ceph hosts instead of root. Needs passwordless sudo and the cephadm public key in its authorized_keys on every Ceph host
       --codesphere-hash string                         Optional Codesphere build hash to write to operations.codesphere.hash
       --codesphere-version string                      Codesphere version to write to operations.codesphere.version
   -c, --config string                                  Output file path for config.yaml (default "config.yaml")
@@ -68,6 +69,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --dc-country-code string                         Datacenter country code
       --dc-id int                                      Datacenter ID
       --dc-name string                                 Datacenter name
+      --deployment-mode string                         Deployment mode (classic or in-cluster). Defaults to classic. Storage flags require explicit in-cluster mode
       --dns-servers strings                            DNS servers (comma-separated)
       --domain string                                  Main Codesphere domain
       --generate-keys[=true|false]                     Generate SSH keys and certificates (default true)
@@ -88,22 +90,31 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --openfga-backups-retention string               Retention policy (e.g. 7d, empty for chart default)
       --openfga-backups-schedule string                Backup schedule (6-field cron, empty for chart default)
       --openfga-backups-secret-access-key string       S3 secret access key for OpenFGA backups
-      --postgres-mode string                           PostgreSQL setup mode (install/external)
+      --postgres-mode string                           PostgreSQL setup mode (install, external, or in-cluster). Defaults to managed PostgreSQL for in-cluster deployments
       --postgres-primary-ip string                     Primary PostgreSQL server IP
       --postgres-server string                         PostgreSQL server: primary hostname in install mode, connection address in external mode
+      --postgres-storage-class string                  Optional PostgreSQL override for the shared RWO StorageClass
       --profile string                                 Use a predefined configuration profile (dev, production, minimal)
+      --prometheus-storage-class string                Optional Prometheus override for the shared RWO StorageClass
       --public-ip string                               Public IP that custom domains' A records point to (public gateway IP)
       --registry-server string                         Server for container registry
+      --rook-device-path-filter string                 Regular expression matching the dedicated Rook OSD device paths
+      --rwo-storage-class string                       Default RWO StorageClass for PostgreSQL, Prometheus, and workspace OpenSearch
       --secrets-dir string                             Secrets base directory (default "/root/secrets")
+      --ssh-key-type string                            Type of the generated SSH keys (ecdsa for ECDSA P-384, rsa for RSA-4096) (default "ecdsa")
       --ssh-proxy-load-balancer-ip string              Fixed IP of the SSH workspace proxy load balancer (only for service type LoadBalancer)
       --ssh-proxy-node-port int                        Node port of the SSH workspace proxy service (only for service type NodePort) (default 30022)
       --ssh-proxy-service-annotations stringToString   Annotations of the SSH workspace proxy service, e.g. to pin a cloud or MetalLB load balancer IP (key=value, comma-separated) (default [])
       --ssh-proxy-service-type string                  Kubernetes service type of the SSH workspace proxy (ClusterIP, NodePort, LoadBalancer) (default "LoadBalancer")
+      --storage-engine string                          In-cluster storage engine (existing-csi, local, or rook-ceph)
+      --storage-kubelet-dir string                     Non-default kubelet root directory for local NFS or Rook CSI
+      --storage-local-path string                      Absolute directory to export with local NFS
       --validate[=true|false]                          Validate existing config files instead of creating new ones
       --vault string                                   Output file path for prod.vault.yaml (default "prod.vault.yaml")
       --vault-type string                              Vault storage type (sops or plain) (default "sops")
       --with-comments[=true|false]                     Add helpful comments to the generated YAML files
       --workspace-hosting-base-domain string           Workspace hosting base domain
+      --workspace-storage-class string                 StorageClass for workspace RWX volumes
 ```
 
 ### Options inherited from parent commands

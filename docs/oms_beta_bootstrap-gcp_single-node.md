@@ -19,7 +19,7 @@ oms beta bootstrap-gcp single-node [flags]
 ```
       --base-domain string                   Base domain for Codesphere (required)
       --billing-account string               GCP Billing Account ID (required)
-      --codesphere-registry string           Codesphere registry server written to the "codesphere" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY (default "registry.codesphere.com")
+      --codesphere-registry string           Codesphere registry used for single-node prerequisite charts and written to the "codesphere" entry of additionalRegistries in the install config; override only for development. Its password is read from OMS_PORTAL_API_KEY (default "registry.codesphere.com")
       --codesphere-via-argocd[=true|false]   Deploy Codesphere through the cs-applications ArgoCD app of apps instead of Helm. Passes --codesphere-via-argocd to the Codesphere installation (default: false)
       --config stringArray                   Local config.yaml file; repeat to merge in order before VM settings
       --dns-project-id string                GCP Project ID for Cloud DNS (optional)
@@ -32,6 +32,7 @@ oms beta bootstrap-gcp single-node [flags]
       --install-local string                 Install Codesphere from local package (default: none)
       --install-version string               Codesphere version to install (default: none)
       --machine-type string                  GCP machine type override for all VMs (default: role-specific sizes; e2-standard-8 for a single VM)
+      --max-pods int32                       Maximum pods per worker node (default 110)
       --os string                            Operating system of all VMs (options: rhel-9, ubuntu). rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Existing VMs keep their OS (default "ubuntu")
       --priv-key string                      Age private key for --vault (or use the age key environment variable)
       --project-name string                  Unique GCP Project Name (required)

@@ -61,7 +61,13 @@ func (e *Environment) GetOmsWorkdir() string {
 	return workdir
 }
 
+// GetOmsCacheDir returns OMS_CACHE_DIR, or the oms directory in the user cache directory
+// when it is unset.
 func (e *Environment) GetOmsCacheDir() (string, error) {
+	if cacheDir := os.Getenv("OMS_CACHE_DIR"); cacheDir != "" {
+		return cacheDir, nil
+	}
+
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return "", err

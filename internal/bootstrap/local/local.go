@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -33,10 +34,10 @@ const (
 	codesphereSystemNamespace = "codesphere-system"
 	codesphereNamespace       = "codesphere"
 	// StorageEngineRookCeph uses Rook Ceph for local bootstrap storage.
-	StorageEngineRookCeph = "rook-ceph"
+	StorageEngineRookCeph = files.StorageRookCeph
 	// StorageEngineLocal uses PVC-backed local storage.
-	StorageEngineLocal    = "local"
-	localStorageClassName = "local-rwx"
+	StorageEngineLocal    = files.StorageLocal
+	localStorageClassName = files.LocalStorageClass
 )
 
 type retryableWaitError struct {
@@ -110,6 +111,8 @@ type CodesphereEnvironment struct {
 	ServiceCIDR          string              `json:"service_cidr"`
 	CephDeviceFilter     string              `json:"-"`
 	CephDevicePathFilter string              `json:"-"`
+
+	StorageEngineExplicit bool `json:"-"`
 }
 
 // NewLocalBootstrapper creates a bootstrapper for a local Codesphere cluster.
@@ -222,23 +225,6 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 		if err != nil {
 			return fmt.Errorf("failed to install Rook and deploy test Ceph cluster: %w", err)
 		}
-	}
-
-	err = b.stlog.Step("Install CloudNativePG and PostgreSQL", func() error {
-		err := b.stlog.Substep("Install CloudNativePG operator", b.InstallCloudNativePGHelmChart)
-		if err != nil {
-			return err
-		}
-
-		err = b.stlog.Substep("Deploy PostgreSQL database", b.DeployPostgresDatabase)
-		if err != nil {
-			return err
-		}
-
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("failed to install CloudNativePG and deploy PostgreSQL database: %w", err)
 	}
 
 	err = b.stlog.Step("Update install config", b.UpdateInstallConfig)
@@ -538,6 +524,14 @@ func (b *LocalBootstrapper) EnsureInstallConfig() error {
 	}
 
 	b.Env.InstallConfig = b.icg.GetInstallConfig()
+	if b.Env.InstallConfig.Deployment != nil && !b.Env.StorageEngineExplicit {
+		b.Env.StorageEngine = b.Env.InstallConfig.Deployment.Storage.StorageEngine(b.Env.StorageEngine)
+	}
+
+	if b.Env.StorageEngine != "" && b.Env.StorageEngine != StorageEngineLocal && b.Env.StorageEngine != StorageEngineRookCeph {
+		return fmt.Errorf("unsupported local bootstrap storage engine %q", b.Env.StorageEngine)
+	}
+
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" && b.Env.InstallConfig.Operations != nil {
 		b.Env.InstallVersion = b.Env.InstallConfig.Operations.Codesphere.Version
 		if b.Env.InstallHash == "" {
@@ -652,19 +646,8 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 	return nil
 }
 
-// setLocalClusterComponents keeps the PC installer away from the components bootstrap-local
-// brings itself: the Rook cluster and the CNPG operator from InstallCloudNativePGHelmChart.
-func setLocalClusterComponents(config *files.RootConfig) {
-	config.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{
-		Enabled: false,
-	}
-	config.Cluster.PgOperator = &files.PgOperatorConfig{
-		Enabled:           false,
-		ManagedExternally: true,
-	}
-}
-
-func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
+// UpdateInstallConfig writes the config and vault needed by the dependency installer.
+func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	b.Env.InstallConfig.Secrets.BaseDir = filepath.Join(b.Env.InstallDir, "secrets")
 	if err := os.MkdirAll(b.Env.InstallConfig.Secrets.BaseDir, 0700); err != nil {
 		return fmt.Errorf("failed to create secrets base directory: %w", err)
@@ -674,30 +657,17 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 		return fmt.Errorf("failed to ensure GitHub access is configured: %w", err)
 	}
 
-	b.Env.InstallConfig.Postgres.Mode = "external"
-	b.Env.InstallConfig.Postgres.Database = cnpgDatabaseName
+	pg := &b.Env.InstallConfig.Postgres
+	pg.Mode = files.PostgresModeInCluster
 
-	b.Env.InstallConfig.Postgres.CACertPem, err = b.ReadPostgresCA()
-	if err != nil {
-		return fmt.Errorf("failed to read PostgreSQL CA: %w", err)
+	pg.Primary, pg.Replica = nil, nil
+	if pg.K8sManagedConfig == nil {
+		pg.K8sManagedConfig = &files.K8sManagedPostgresConfig{}
 	}
 
-	b.Env.InstallConfig.Postgres.ServerAddress = "masterdata-rw.codesphere.svc.cluster.local"
-	b.Env.InstallConfig.Postgres.Port = 5432
-	b.Env.InstallConfig.Postgres.Primary = nil
-	b.Env.InstallConfig.Postgres.Replica = nil
-
-	pgPassword, err := b.ReadPostgresSuperuserPassword()
-	if err != nil {
-		return fmt.Errorf("failed to read PostgreSQL superuser password: %w", err)
+	if pg.K8sManagedConfig.StorageClass == "" {
+		pg.K8sManagedConfig.StorageClass = b.storageClassName()
 	}
-
-	b.Env.Vault.SetSecret(files.SecretEntry{
-		Name: "postgresPassword",
-		Fields: &files.SecretFields{
-			Password: pgPassword,
-		},
-	})
 
 	// Store the active kubeconfig in the vault so that install-components.js
 	// can retrieve it via SecretManagerSops when deploying Helm charts.
@@ -714,8 +684,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 		},
 	})
 
-	setLocalClusterComponents(b.Env.InstallConfig)
-
+	b.Env.InstallConfig.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{Enabled: false}
 	b.Env.InstallConfig.Cluster.RgwLoadBalancer = &files.RgwLoadBalancerConfig{
 		Enabled: new(b.Env.StorageEngine != StorageEngineLocal),
 	}
@@ -783,12 +752,17 @@ func (b *LocalBootstrapper) UpdateInstallConfig() (err error) {
 	b.Env.InstallConfig.Codesphere.Preview = util.StringSliceToBoolMap(b.Env.PreviewFlags)
 	b.Env.InstallConfig.Codesphere.Features = util.StringSliceToBoolMap(b.Env.FeatureFlags)
 	configureVirtualMachineApps(b.Env.InstallConfig)
+	configureHelmIntegrationApps(b.Env.InstallConfig, b.Env.InstallVersion, b.Env.InstallLocal)
 	disablePcAppsRookCeph(b.Env.InstallConfig)
 
-	if err := b.icg.GenerateSecrets(); err != nil {
+	if err := b.icg.GenerateSecrets(secrets.DefaultSSHKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
 	}
 
+	return b.writeInstallInputs()
+}
+
+func (b *LocalBootstrapper) writeInstallInputs() error {
 	if err := b.icg.WriteInstallConfig(b.Env.InstallConfigPath, true); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
@@ -824,6 +798,25 @@ func configureVirtualMachineApps(config *files.RootConfig) {
 			"kubevirt-cr":       map[string]any{"enabled": true},
 			"cdi-operator":      map[string]any{"enabled": true},
 			"cdi-cr":            map[string]any{"enabled": true},
+		},
+	})
+}
+
+// configureHelmIntegrationApps enables Flux, which installs the Helm releases of the
+// vcluster-helm-integration flag. A locally built package (installLocal) is taken to be recent
+// enough; a released version must ship a pc-applications chart that defines flux2.
+func configureHelmIntegrationApps(config *files.RootConfig, installVersion, installLocal string) {
+	if !config.Codesphere.IsEnabled("vcluster-helm-integration") {
+		return
+	}
+
+	if installLocal == "" && !util.InstallVersionAtLeast(installVersion, bootstrap.FluxMinInstallVersion) {
+		return
+	}
+
+	config.PcApps = util.DeepMergeMaps(config.PcApps, files.ChartValues{
+		"applications": map[string]any{
+			"flux2": map[string]any{"enabled": true},
 		},
 	})
 }
@@ -873,21 +866,21 @@ func (b *LocalBootstrapper) configureStorageValues() {
 }
 
 func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
-	if b.Env.RegistryPassword == "" {
+	server, username, password, err := b.Env.registrySettings()
+	if err != nil {
+		return err
+	}
+
+	if password == "" {
 		return fmt.Errorf("registry password is not set")
 	}
 
+	chartsRegistry, err := installer.ChartRegistryURL(server)
+	if err != nil {
+		return fmt.Errorf("resolve local chart registry URL: %w", err)
+	}
+
 	registry := b.Env.InstallConfig.EnsureRegistry()
-
-	server, err := b.Env.registryURL()
-	if err != nil {
-		return err
-	}
-
-	chartsRegistry, err := b.Env.chartsRegistryURL()
-	if err != nil {
-		return err
-	}
 
 	registry.Server = server
 
@@ -896,8 +889,8 @@ func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
 	}
 
 	b.Env.InstallConfig.PcApps["chartsRegistry"] = chartsRegistry
-	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryUsername, Fields: &files.SecretFields{Password: b.Env.RegistryUser}})
-	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: b.Env.RegistryPassword}})
+	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryUsername, Fields: &files.SecretFields{Password: username}})
+	b.icg.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: password}})
 
 	registry.ReplaceImagesInBom = false
 	registry.LoadContainerImages = false

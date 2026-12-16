@@ -66,7 +66,7 @@ var _ = Describe("DeriveDataCenterVault", func() {
 
 	BeforeEach(func() {
 		primary = newVault()
-		Expect(secrets.EnsureSecrets(primary, primaryConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(primary, primaryConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 		// Simulate the ceph and kubernetes install steps writing their credentials back.
 		primary.SetSecret(files.SecretEntry{Name: "cephFsId", Fields: &files.SecretFields{Password: "fsid-1"}})
 		primary.SetSecret(files.SecretEntry{Name: "csiRbdNode", Fields: &files.SecretFields{Password: "csi-1"}})
@@ -206,7 +206,7 @@ var _ = Describe("secondary data center secret generation", func() {
 	It("shares the database and auth secrets and regenerates the per-cluster ones", func() {
 		primaryVault := newVault()
 		primaryCfg := primaryConfig()
-		Expect(secrets.EnsureSecrets(primaryVault, primaryCfg)).To(Succeed())
+		Expect(secrets.EnsureSecrets(primaryVault, primaryCfg, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		secondaryVault := secrets.DeriveDataCenterVault(primaryVault)
 		secondaryCfg, err := secrets.DeriveDataCenterConfig(primaryCfg)
@@ -218,7 +218,7 @@ var _ = Describe("secondary data center secret generation", func() {
 			ServerAddress: "10.10.0.5",
 			CACertPem:     primaryCfg.Postgres.CACertPem,
 		}
-		Expect(secrets.EnsureSecrets(secondaryVault, secondaryCfg)).To(Succeed())
+		Expect(secrets.EnsureSecrets(secondaryVault, secondaryCfg, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		By("keeping the shared postgres and auth credentials byte-identical")
 		Expect(secondaryVault.GetSecret(files.SecretPostgresPassword).Fields.Password).

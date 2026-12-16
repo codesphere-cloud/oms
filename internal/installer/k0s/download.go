@@ -1,31 +1,49 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+package k0s
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
+
+// canRunInstallBinaries reports whether binaries built for the installation platform
+// can be executed on a host with the given goos and goarch.
+func canRunInstallBinaries(goos, goarch string) bool {
+	return goos == installer.InstallGoos && goarch == installer.InstallGoarch
+}
 
 // DownloadOptions configures how oms fetches an artifact from a remote release
 // into the OMS cache.
 type DownloadOptions struct {
 	// Force downloads the artifact even when a matching cached copy exists.
 	Force bool
-	// Quiet suppresses progress output.
+	// Quiet suppresses informational output such as cache hits and download sources.
 	Quiet bool
+	// NoProgress suppresses the download progress bar.
+	NoProgress bool
 	// CacheOnly fails instead of downloading when no matching cached copy exists.
 	CacheOnly bool
+}
+
+// DownloadResult describes an artifact that is available locally after a download request.
+type DownloadResult struct {
+	// Path is the local path of the artifact.
+	Path string
+	// Cached is true when an existing local copy was reused instead of being downloaded.
+	Cached bool
 }
 
 // githubReleaseAsset is a single downloadable asset of a GitHub release.
@@ -41,7 +59,7 @@ type githubRelease struct {
 
 // getGitHubRelease fetches the GitHub release at url and decodes it. subject names
 // the release in error messages.
-func getGitHubRelease(h portal.Http, url, subject string) (*githubRelease, error) {
+func getGitHubRelease(h portal.HTTP, url, subject string) (*githubRelease, error) {
 	responseBody, err := h.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch %s: %w", subject, err)
@@ -69,10 +87,18 @@ func ensureCacheDir(fw util.FileIO, environment env.Env) (string, error) {
 }
 
 // reuseCachedBinary reports whether the cached binary at cachePath exists, matches
-// requestedVersion and opts do not force a fresh download.
-func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requestedVersion, name string, opts DownloadOptions) bool {
+// requestedVersion and opts do not force a fresh download. A host that cannot run the
+// binary cannot ask it for its version, so there the version in the cache file name is
+// trusted.
+func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requestedVersion, name string, canRun bool, opts DownloadOptions) bool {
 	if !fw.Exists(cachePath) || opts.Force {
 		return false
+	}
+
+	if !canRun {
+		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", name, requestedVersion, cachePath)
+
+		return true
 	}
 
 	cachedVersion, versionErr := localBinaryVersion(ctx, cachePath)
@@ -91,10 +117,17 @@ func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requested
 	return false
 }
 
+// logDownloadStart announces the download of subject, so the progress bar that follows
+// can be attributed to it. The source URL is only shown unless opts are quiet.
+func logDownloadStart(subject, downloadURL string, opts DownloadOptions) {
+	log.Printf("Downloading %s", subject)
+	io.Verbosef(!opts.Quiet, "Downloading from %s", downloadURL)
+}
+
 // downloadToPath downloads to a uniquely named partial file next to path and moves it
 // into place with perm once complete, so neither an interrupted nor a concurrent
 // download leaves a broken file at path.
-func downloadToPath(fw util.FileIO, http portal.Http, path, downloadURL string, quiet bool, perm os.FileMode) (err error) {
+func downloadToPath(fw util.FileIO, http portal.HTTP, path, downloadURL string, noProgress bool, perm os.FileMode) (err error) {
 	partialPath, err := fw.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.partial")
 	if err != nil {
 		return fmt.Errorf("failed to create partial download for %s: %w", path, err)
@@ -111,7 +144,7 @@ func downloadToPath(fw util.FileIO, http portal.Http, path, downloadURL string, 
 		return fmt.Errorf("failed to open %s: %w", partialPath, err)
 	}
 
-	if err := http.Download(downloadURL, dstFile, quiet); err != nil {
+	if err := http.Download(downloadURL, dstFile, noProgress); err != nil {
 		util.CloseFileIgnoreError(dstFile)
 
 		return fmt.Errorf("failed to download %s: %w", downloadURL, err)

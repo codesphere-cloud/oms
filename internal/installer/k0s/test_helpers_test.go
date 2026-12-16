@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
 import "github.com/codesphere-cloud/oms/internal/installer/files"
 

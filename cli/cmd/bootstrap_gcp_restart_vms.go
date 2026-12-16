@@ -70,11 +70,12 @@ func (c *BootstrapGcpRestartVMsCmd) resolveEnvironment(fw intutil.FileIO) (*gcp.
 	}
 
 	return &gcp.CodesphereEnvironment{
-		ProjectID:   projectID,
-		Zone:        zone,
-		MultiDC:     infraEnv.MultiDC,
-		SingleVM:    infraEnv.SingleVM,
-		DataCenters: infraEnv.DataCenters,
+		ProjectID:      projectID,
+		Zone:           zone,
+		MultiDC:        infraEnv.MultiDC,
+		SingleVM:       infraEnv.SingleVM,
+		DeploymentMode: infraEnv.DeploymentMode,
+		DataCenters:    infraEnv.DataCenters,
 	}, nil
 }
 
@@ -94,9 +95,9 @@ func (c *BootstrapGcpRestartVMsCmd) RunE(_ *cobra.Command, _ []string) error {
 
 	projectID, zone := csEnv.ProjectID, csEnv.Zone
 
-	gcpClient := gcp.NewGCPClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	gcpClient := gcp.NewClient(ctx, stlog, os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
 
-	bs, err := gcp.NewGCPBootstrapper(
+	bs, err := gcp.NewBootstrapper(
 		ctx,
 		nil, stlog, csEnv, nil, gcpClient, fw, nil, nil, intutil.NewTime(), nil,
 	)

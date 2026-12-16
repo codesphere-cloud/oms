@@ -11,9 +11,9 @@ License URL: https://github.com/googleapis/google-cloud-go/blob/artifactregistry
  
 ----------
 Module: cloud.google.com/go/auth
-Version: v0.24.1-0.20261001053825-dbc26066f70a
+Version: v0.24.5
 License: Apache-2.0
-License URL: https://github.com/googleapis/google-cloud-go/blob/dbc26066f70a/auth/LICENSE
+License URL: https://github.com/googleapis/google-cloud-go/blob/auth/v0.24.5/auth/LICENSE
  
 ----------
 Module: cloud.google.com/go/auth/oauth2adapt
@@ -23,9 +23,9 @@ License URL: https://github.com/googleapis/google-cloud-go/blob/auth/oauth2adapt
  
 ----------
 Module: cloud.google.com/go/compute
-Version: v1.75.0
+Version: v1.76.0
 License: Apache-2.0
-License URL: https://github.com/googleapis/google-cloud-go/blob/compute/v1.75.0/compute/LICENSE
+License URL: https://github.com/googleapis/google-cloud-go/blob/compute/v1.76.0/compute/LICENSE
  
 ----------
 Module: cloud.google.com/go/compute/metadata
@@ -41,9 +41,9 @@ License URL: https://github.com/googleapis/google-cloud-go/blob/iam/v1.15.1/iam/
  
 ----------
 Module: cloud.google.com/go/longrunning
-Version: v1.3.0
+Version: v1.5.0
 License: Apache-2.0
-License URL: https://github.com/googleapis/google-cloud-go/blob/longrunning/v1.3.0/longrunning/LICENSE
+License URL: https://github.com/googleapis/google-cloud-go/blob/longrunning/v1.5.0/longrunning/LICENSE
  
 ----------
 Module: cloud.google.com/go/resourcemanager
@@ -299,9 +299,9 @@ License URL: https://github.com/cloudnative-pg/machinery/blob/v0.5.0/LICENSE
  
 ----------
 Module: github.com/codesphere-cloud/cs-go
-Version: v1.70.0
+Version: v1.91.0
 License: Apache-2.0
-License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.70.0/LICENSE
+License URL: https://github.com/codesphere-cloud/cs-go/blob/v1.91.0/LICENSE
    
 ----------
 Module: github.com/codesphere-cloud/oms/internal/tmpl
@@ -485,9 +485,9 @@ License URL: https://github.com/go-git/go-billy/blob/v5.9.2/LICENSE
  
 ----------
 Module: github.com/go-git/go-git/v5
-Version: v5.19.3
+Version: v5.19.4
 License: Apache-2.0
-License URL: https://github.com/go-git/go-git/blob/v5.19.3/LICENSE
+License URL: https://github.com/go-git/go-git/blob/v5.19.4/LICENSE
  
 ----------
 Module: github.com/go-gorp/gorp/v3
@@ -635,9 +635,9 @@ License URL: https://github.com/golang-jwt/jwt/blob/v4.5.2/LICENSE
  
 ----------
 Module: github.com/golang-jwt/jwt/v5
-Version: v5.3.1
+Version: v5.4.0
 License: MIT
-License URL: https://github.com/golang-jwt/jwt/blob/v5.3.1/LICENSE
+License URL: https://github.com/golang-jwt/jwt/blob/v5.4.0/LICENSE
  
 ----------
 Module: github.com/golang/groupcache/lru
@@ -713,15 +713,15 @@ License URL: https://github.com/google/uuid/blob/2d3c2a9cc518/LICENSE
  
 ----------
 Module: github.com/googleapis/enterprise-certificate-proxy/client
-Version: v0.3.25
+Version: v0.3.26
 License: Apache-2.0
-License URL: https://github.com/googleapis/enterprise-certificate-proxy/blob/v0.3.25/LICENSE
+License URL: https://github.com/googleapis/enterprise-certificate-proxy/blob/v0.3.26/LICENSE
  
 ----------
 Module: github.com/googleapis/gax-go/v2
-Version: v2.27.0
+Version: v2.27.1
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/gax-go/blob/v2.27.0/v2/LICENSE
+License URL: https://github.com/googleapis/gax-go/blob/v2.27.1/v2/LICENSE
  
 ----------
 Module: github.com/gorilla/websocket
@@ -839,9 +839,9 @@ License URL: https://github.com/jbenet/go-context/blob/d14ea06fba99/LICENSE
  
 ----------
 Module: github.com/jedib0t/go-pretty/v6
-Version: v6.9.3
+Version: v6.9.6
 License: MIT
-License URL: https://github.com/jedib0t/go-pretty/blob/v6.9.3/LICENSE
+License URL: https://github.com/jedib0t/go-pretty/blob/v6.9.6/LICENSE
  
 ----------
 Module: github.com/jmoiron/sqlx
@@ -959,9 +959,9 @@ License URL: https://github.com/lib/pq/blob/v1.12.3/LICENSE
  
 ----------
 Module: github.com/libopenstorage/secrets
-Version: v0.0.0-20240315053144-3195f6906937
+Version: v0.0.0-20261130153152-fa9df9cac3bf
 License: Apache-2.0
-License URL: https://github.com/rook/secrets/blob/3195f6906937/LICENSE
+License URL: https://github.com/rook/secrets/blob/fa9df9cac3bf/LICENSE
  
 ----------
 Module: github.com/liggitt/tabwriter
@@ -1061,9 +1061,9 @@ License URL: https://github.com/munnerz/goautoneg/blob/a7dc8b61c822/LICENSE
  
 ----------
 Module: github.com/onsi/gomega
-Version: v1.44.0
+Version: v1.45.0
 License: MIT
-License URL: https://github.com/onsi/gomega/blob/v1.44.0/LICENSE
+License URL: https://github.com/onsi/gomega/blob/v1.45.0/LICENSE
  
 ----------
 Module: github.com/opencontainers/go-digest
@@ -1097,9 +1097,9 @@ License URL: https://github.com/peterbourgon/diskv/blob/v2.0.1/LICENSE
  
 ----------
 Module: github.com/pjbgf/sha1cd
-Version: v0.7.0
+Version: v0.8.0
 License: Apache-2.0
-License URL: https://github.com/pjbgf/sha1cd/blob/v0.7.0/LICENSE
+License URL: https://github.com/pjbgf/sha1cd/blob/v0.8.0/LICENSE
  
 ----------
 Module: github.com/pkg/browser
@@ -1115,9 +1115,9 @@ License URL: https://github.com/pkg/errors/blob/v0.9.1/LICENSE
  
 ----------
 Module: github.com/pkg/sftp
-Version: v1.13.12
+Version: v1.13.13
 License: BSD-2-Clause
-License URL: https://github.com/pkg/sftp/blob/v1.13.12/LICENSE
+License URL: https://github.com/pkg/sftp/blob/v1.13.13/LICENSE
  
 ----------
 Module: github.com/pmezard/go-difflib/difflib
@@ -1181,9 +1181,9 @@ License URL: https://github.com/robfig/cron/blob/bc59245fe10e/LICENSE
  
 ----------
 Module: github.com/rook/rook/pkg/apis/ceph.rook.io
-Version: v0.0.0-20261117155431-d2b7705e6526
+Version: v0.0.0-20261127121450-99836e578bd8
 License: Apache-2.0
-License URL: https://github.com/rook/rook/blob/d2b7705e6526/pkg/apis/LICENSE
+License URL: https://github.com/rook/rook/blob/99836e578bd8/pkg/apis/LICENSE
  
 ----------
 Module: github.com/rubenv/sql-migrate
@@ -1217,9 +1217,9 @@ License URL: https://github.com/santhosh-tekuri/jsonschema/blob/v6.0.3/LICENSE
  
 ----------
 Module: github.com/sergi/go-diff/diffmatchpatch
-Version: v1.4.0
+Version: v1.4.5
 License: MIT
-License URL: https://github.com/sergi/go-diff/blob/v1.4.0/LICENSE
+License URL: https://github.com/sergi/go-diff/blob/v1.4.5/LICENSE
  
 ----------
 Module: github.com/shopspring/decimal
@@ -1355,27 +1355,27 @@ License URL: https://github.com/open-telemetry/opentelemetry-go-instrumentation/
  
 ----------
 Module: go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
-Version: v0.69.0
+Version: v0.72.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/google.golang.org/grpc/otelgrpc/v0.69.0/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/google.golang.org/grpc/otelgrpc/v0.72.0/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE
  
 ----------
 Module: go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
-Version: v0.69.0
+Version: v0.72.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/google.golang.org/grpc/otelgrpc/v0.69.0/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/google.golang.org/grpc/otelgrpc/v0.72.0/instrumentation/google.golang.org/grpc/otelgrpc/LICENSE
  
 ----------
 Module: go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
-Version: v0.69.0
+Version: v0.72.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/net/http/otelhttp/v0.69.0/instrumentation/net/http/otelhttp/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/net/http/otelhttp/v0.72.0/instrumentation/net/http/otelhttp/LICENSE
  
 ----------
 Module: go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
-Version: v0.69.0
+Version: v0.72.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/net/http/otelhttp/v0.69.0/instrumentation/net/http/otelhttp/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/instrumentation/net/http/otelhttp/v0.72.0/instrumentation/net/http/otelhttp/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel
@@ -1463,21 +1463,21 @@ License URL: https://github.com/yaml/go-yaml/blob/v3.0.6/LICENSE
  
 ----------
 Module: golang.org/x/crypto
-Version: v0.59.0
+Version: v0.61.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/crypto/+/v0.59.0:LICENSE
+License URL: https://cs.opensource.google/go/x/crypto/+/v0.61.0:LICENSE
  
 ----------
 Module: golang.org/x/mod/semver
-Version: v0.43.0
+Version: v0.44.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/mod/+/v0.43.0:LICENSE
+License URL: https://cs.opensource.google/go/x/mod/+/v0.44.0:LICENSE
  
 ----------
 Module: golang.org/x/net
-Version: v0.62.0
+Version: v0.64.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/net/+/v0.62.0:LICENSE
+License URL: https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE
  
 ----------
 Module: golang.org/x/oauth2
@@ -1493,21 +1493,21 @@ License URL: https://cs.opensource.google/go/x/sync/+/v0.25.0:LICENSE
  
 ----------
 Module: golang.org/x/sys
-Version: v0.50.0
+Version: v0.51.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/sys/+/v0.50.0:LICENSE
+License URL: https://cs.opensource.google/go/x/sys/+/v0.51.0:LICENSE
  
 ----------
 Module: golang.org/x/term
-Version: v0.48.0
+Version: v0.49.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/term/+/v0.48.0:LICENSE
+License URL: https://cs.opensource.google/go/x/term/+/v0.49.0:LICENSE
  
 ----------
 Module: golang.org/x/text
-Version: v0.44.0
+Version: v0.45.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/text/+/v0.44.0:LICENSE
+License URL: https://cs.opensource.google/go/x/text/+/v0.45.0:LICENSE
  
 ----------
 Module: golang.org/x/time/rate
@@ -1523,39 +1523,39 @@ License URL: https://github.com/gomodules/jsonpatch/blob/v2.5.0/v2/LICENSE
  
 ----------
 Module: google.golang.org/api
-Version: v0.316.0
+Version: v0.318.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.316.0/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.318.0/LICENSE
  
 ----------
 Module: google.golang.org/api/internal/third_party/uritemplates
-Version: v0.316.0
+Version: v0.318.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.316.0/internal/third_party/uritemplates/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.318.0/internal/third_party/uritemplates/LICENSE
  
 ----------
 Module: google.golang.org/genproto/googleapis
-Version: v0.0.0-20261012220534-4341edf3f941
+Version: v0.0.0-20261123191846-1e707ab9fbc2
 License: Apache-2.0
-License URL: https://github.com/googleapis/go-genproto/blob/4341edf3f941/LICENSE
+License URL: https://github.com/googleapis/go-genproto/blob/1e707ab9fbc2/LICENSE
  
 ----------
 Module: google.golang.org/genproto/googleapis/api
-Version: v0.0.0-20261012220534-4341edf3f941
+Version: v0.0.0-20261123191846-1e707ab9fbc2
 License: Apache-2.0
-License URL: https://github.com/googleapis/go-genproto/blob/4341edf3f941/googleapis/api/LICENSE
+License URL: https://github.com/googleapis/go-genproto/blob/1e707ab9fbc2/googleapis/api/LICENSE
  
 ----------
 Module: google.golang.org/genproto/googleapis/rpc
-Version: v0.0.0-20261104224025-d1e00e9f33ab
+Version: v0.0.0-20261202194610-22e8acf14972
 License: Apache-2.0
-License URL: https://github.com/googleapis/go-genproto/blob/d1e00e9f33ab/googleapis/rpc/LICENSE
+License URL: https://github.com/googleapis/go-genproto/blob/22e8acf14972/googleapis/rpc/LICENSE
  
 ----------
 Module: google.golang.org/grpc
-Version: v1.85.0
+Version: v1.86.0
 License: Apache-2.0
-License URL: https://github.com/grpc/grpc-go/blob/v1.85.0/LICENSE
+License URL: https://github.com/grpc/grpc-go/blob/v1.86.0/LICENSE
  
 ----------
 Module: google.golang.org/protobuf
@@ -1721,27 +1721,27 @@ License URL: https://github.com/kubernetes/kubernetes/blob/v1.36.4/LICENSE
  
 ----------
 Module: k8s.io/streaming/pkg
-Version: v0.37.3
+Version: v0.37.4
 License: Apache-2.0
-License URL: https://github.com/kubernetes/streaming/blob/v0.37.3/LICENSE
+License URL: https://github.com/kubernetes/streaming/blob/v0.37.4/LICENSE
  
 ----------
 Module: k8s.io/utils
-Version: v0.0.0-20261023123148-ca04ba58ecab
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: Apache-2.0
-License URL: https://github.com/kubernetes/utils/blob/ca04ba58ecab/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/LICENSE
  
 ----------
 Module: k8s.io/utils/internal/third_party/forked/golang
-Version: v0.0.0-20261023123148-ca04ba58ecab
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: BSD-3-Clause
-License URL: https://github.com/kubernetes/utils/blob/ca04ba58ecab/internal/third_party/forked/golang/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/internal/third_party/forked/golang/LICENSE
  
 ----------
 Module: k8s.io/utils/third_party/forked/golang/btree
-Version: v0.0.0-20261023123148-ca04ba58ecab
+Version: v0.0.0-20261209134722-0fdc4ec4e9cd
 License: Apache-2.0
-License URL: https://github.com/kubernetes/utils/blob/ca04ba58ecab/third_party/forked/golang/btree/LICENSE
+License URL: https://github.com/kubernetes/utils/blob/0fdc4ec4e9cd/third_party/forked/golang/btree/LICENSE
  
 ----------
 Module: oras.land/oras-go/v2

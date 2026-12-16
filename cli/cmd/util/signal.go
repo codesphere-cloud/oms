@@ -64,6 +64,7 @@ func NewSignalContext(parent context.Context, source SignalSource, out io.Writer
 	ctx, cancel := context.WithCancel(parent)
 	signals := make(chan os.Signal, 1)
 	stopped := make(chan struct{})
+
 	source.Notify(signals)
 
 	go func() {

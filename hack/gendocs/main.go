@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Command gendocs generates the Markdown command reference for the OMS CLI.
 package main
 
 import (
@@ -33,7 +34,7 @@ func main() {
 	root.DisableAutoGenTag = true
 
 	identity := func(s string) string { return s }
-	emptyStr := func(s string) string { return "" }
+	emptyStr := func(_ string) string { return "" }
 
 	err := doc.GenMarkdownTreeCustom(root, *output, emptyStr, identity)
 	if err != nil {

@@ -36,7 +36,7 @@ func BuildDataCenters(env *CodesphereEnvironment) []*datacenter.DataCenter {
 // ensureDataCenters makes sure the environment has a usable data center layout. It derives the
 // layout on first use and gives every data center an install config manager, so any entry point
 // works whether or not Bootstrap ran first.
-func (b *GCPBootstrapper) ensureDataCenters() error {
+func (b *Bootstrapper) ensureDataCenters() error {
 	if len(b.Env.DataCenters) > 0 {
 		return b.ensureConfigManagers()
 	}
@@ -50,7 +50,7 @@ func (b *GCPBootstrapper) ensureDataCenters() error {
 // ensureConfigManagers gives every data center an install config manager. The primary one reuses
 // the bootstrapper's, so a single-DC bootstrap behaves exactly as it did before multi-DC support.
 // Data centers restored from an infra file arrive without a manager, since it is not serialised.
-func (b *GCPBootstrapper) ensureConfigManagers() error {
+func (b *Bootstrapper) ensureConfigManagers() error {
 	for i, dc := range b.Env.DataCenters {
 		if dc.ConfigManager != nil {
 			continue
@@ -81,7 +81,7 @@ func (b *GCPBootstrapper) ensureConfigManagers() error {
 // and key can differ from the primary's. Recovery replaces the vault with a plaintext copy from
 // the jumpbox, so a stale local vault is not inspected and the --age-key flag is kept for a
 // secondary data center that turns out not to exist on the jumpbox.
-func (b *GCPBootstrapper) dataCenterAgeKey(dc *datacenter.DataCenter) (string, error) {
+func (b *Bootstrapper) dataCenterAgeKey(dc *datacenter.DataCenter) (string, error) {
 	if b.Env.RecoverConfig {
 		return b.Env.AgeKey, nil
 	}
@@ -98,7 +98,7 @@ func (b *GCPBootstrapper) dataCenterAgeKey(dc *datacenter.DataCenter) (string, e
 // data center's state lived in before multi-DC support into the primary data center itself. This
 // is the only place those fields are still read: infra files written by an earlier OMS carry the
 // nodes and IPs there, and cleanup and restart-vms have to keep working with them.
-func (b *GCPBootstrapper) adoptLegacyEnvFields() {
+func (b *Bootstrapper) adoptLegacyEnvFields() {
 	primary := b.Env.DataCenters[0]
 	if len(primary.ControlPlaneNodes) == 0 {
 		primary.ControlPlaneNodes = b.Env.ControlPlaneNodes

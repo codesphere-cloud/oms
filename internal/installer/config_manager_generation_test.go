@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 )
 
 var _ = Describe("Generated install config round-trip", func() {
@@ -28,7 +29,7 @@ var _ = Describe("Generated install config round-trip", func() {
 				"profile %s produced an invalid config: %v", profile, validationWarnings)
 
 			// Secrets generation must succeed (pure Go crypto, no external tools).
-			Expect(manager.GenerateSecrets()).To(Succeed())
+			Expect(manager.GenerateSecrets(secrets.DefaultSSHKeyType)).To(Succeed())
 
 			// Structural invariant: MetalLB lives under cluster, not at the root.
 			config := manager.GetInstallConfig()
