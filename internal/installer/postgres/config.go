@@ -18,6 +18,18 @@ import (
 // an external PostgreSQL connection. All edits target the per-run merged config.
 func PrepareConfig(path string, raw map[string]any, cfg *files.RootConfig) error {
 	pg := &cfg.Postgres
+	if cfg.InCluster() {
+		// Earlier GCP bootstraps wrote the managed database's Service as an external connection.
+		if pg.Mode == "" || (pg.Mode == "external" && pg.ServerAddress == ServiceAddress) {
+			pg.Mode = files.PostgresModeInCluster
+		}
+
+		err := pg.ValidateForInClusterDeployment()
+		if err != nil {
+			return fmt.Errorf("validate in-cluster PostgreSQL config: %w", err)
+		}
+	}
+
 	if err := pg.ValidateMigrationMode(); err != nil {
 		return fmt.Errorf("invalid migration configuration: %w", err)
 	}
@@ -143,9 +155,16 @@ func useExposedEndpoint(mode string, pm packageReader, force, verbose bool) (boo
 	return requiresExposure(mode, manifest)
 }
 
-func requiresExposure(mode string, manifest *bom.Config) (bool, error) {
+// HasDatabaseSetupChart reports whether the package includes the migration Job.
+func HasDatabaseSetupChart(manifest *bom.Config) bool {
 	// The release packages the chart as a directory glob. Other BOMs use an OCI reference.
-	_, hasJob := manifest.Components["database-setup"].Files["chart"]
+	_, exists := manifest.Components["database-setup"].Files["chart"]
+
+	return exists
+}
+
+func requiresExposure(mode string, manifest *bom.Config) (bool, error) {
+	hasJob := HasDatabaseSetupChart(manifest)
 	if !hasJob && mode == files.MigrationModeInCluster {
 		return false, fmt.Errorf("postgres.migrationMode in-cluster requires a package with the database-setup chart")
 	}

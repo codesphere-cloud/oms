@@ -6,6 +6,7 @@ package pcapps
 import (
 	"fmt"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -55,8 +56,8 @@ func registryCredentialsValues(config *files.RootConfig, vault *files.InstallVau
 	}
 
 	credentials := files.ChartValues{"password": password}
-	if config.Registry != nil && config.Registry.Server != "" {
-		credentials["registry"] = config.Registry.Server
+	if server := registryCredentialsServer(config); server != "" {
+		credentials["registry"] = server
 	}
 
 	if username := getSecretPassword(vault, files.SecretRegistryUsername); username != "" {
@@ -64,6 +65,24 @@ func registryCredentialsValues(config *files.RootConfig, vault *files.InstallVau
 	}
 
 	return credentials, nil
+}
+
+func registryCredentialsServer(config *files.RootConfig) string {
+	if config.Registry != nil && config.Registry.Server != "" {
+		return config.Registry.Server
+	}
+
+	if !config.InCluster() {
+		return ""
+	}
+
+	for _, registry := range config.AdditionalRegistries {
+		if registry.Name == files.CodesphereRegistryName {
+			return ""
+		}
+	}
+
+	return installer.CodesphereRegistryURL
 }
 
 // additionalRegistriesValues returns an enabled entry with credentials for every additional

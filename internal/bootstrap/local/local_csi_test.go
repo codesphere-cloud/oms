@@ -33,7 +33,7 @@ var _ = Describe("local CSI storage", func() {
 		).Build()
 		helm := installer.NewMockHelmClient(GinkgoT())
 		helm.EXPECT().LoginRegistry(mock.Anything, "ghcr.io", "user", "password").Return(nil)
-		helm.EXPECT().FindRelease(localCSINamespace, localCSIReleaseName).Return(nil, nil)
+		helm.EXPECT().FindRelease(installer.LocalCSINamespace, "local-csi-provisioner").Return(nil, nil)
 		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
 
@@ -94,7 +94,7 @@ var _ = Describe("local CSI storage", func() {
 
 		It("authenticates to the configured host and pulls the CSI chart from its repository prefix", func() {
 			helm.EXPECT().LoginRegistry(mock.Anything, "mirror.example.com:5443", "portal-user", "portal-key").Return(nil)
-			helm.EXPECT().FindRelease(localCSINamespace, localCSIReleaseName).Return(nil, nil)
+			helm.EXPECT().FindRelease(installer.LocalCSINamespace, "local-csi-provisioner").Return(nil, nil)
 			helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 				return cfg.ChartName == "oci://mirror.example.com:5443/team/codesphere-cloud/charts/local-csi-provisioner" && cfg.RepoURL == ""
 			}), installer.InstallChartOptions{}).Return(nil)
@@ -109,14 +109,14 @@ var _ = Describe("local CSI storage", func() {
 
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
 		b := &LocalBootstrapper{Env: &CodesphereEnvironment{K0s: true}}
-		Expect(b.localCSIChartValues()).To(HaveKeyWithValue("nfsCSI", map[string]interface{}{
+		Expect(installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true).Values).To(HaveKeyWithValue("nfsCSI", map[string]interface{}{
 			"kubeletDir": "/var/lib/k0s/kubelet",
 		}))
 	})
 
 	It("uses the upstream kubelet directory on other Kubernetes distributions", func() {
 		b := &LocalBootstrapper{Env: &CodesphereEnvironment{}}
-		Expect(b.localCSIChartValues()).NotTo(HaveKey("nfsCSI"))
+		Expect(installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true).Values).NotTo(HaveKey("nfsCSI"))
 	})
 
 	It("configures local storage values idempotently", func() {

@@ -34,10 +34,10 @@ const (
 	codesphereSystemNamespace = "codesphere-system"
 	codesphereNamespace       = "codesphere"
 	// StorageEngineRookCeph uses Rook Ceph for local bootstrap storage.
-	StorageEngineRookCeph = "rook-ceph"
+	StorageEngineRookCeph = files.StorageRookCeph
 	// StorageEngineLocal uses PVC-backed local storage.
-	StorageEngineLocal    = "local"
-	localStorageClassName = "local-rwx"
+	StorageEngineLocal    = files.StorageLocal
+	localStorageClassName = files.LocalStorageClass
 )
 
 type retryableWaitError struct {
@@ -111,6 +111,8 @@ type CodesphereEnvironment struct {
 	ServiceCIDR          string              `json:"service_cidr"`
 	CephDeviceFilter     string              `json:"-"`
 	CephDevicePathFilter string              `json:"-"`
+
+	StorageEngineExplicit bool `json:"-"`
 }
 
 // NewLocalBootstrapper creates a bootstrapper for a local Codesphere cluster.
@@ -522,6 +524,14 @@ func (b *LocalBootstrapper) EnsureInstallConfig() error {
 	}
 
 	b.Env.InstallConfig = b.icg.GetInstallConfig()
+	if b.Env.InstallConfig.Deployment != nil && !b.Env.StorageEngineExplicit {
+		b.Env.StorageEngine = b.Env.InstallConfig.Deployment.Storage.StorageEngine(b.Env.StorageEngine)
+	}
+
+	if b.Env.StorageEngine != "" && b.Env.StorageEngine != StorageEngineLocal && b.Env.StorageEngine != StorageEngineRookCeph {
+		return fmt.Errorf("unsupported local bootstrap storage engine %q", b.Env.StorageEngine)
+	}
+
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" && b.Env.InstallConfig.Operations != nil {
 		b.Env.InstallVersion = b.Env.InstallConfig.Operations.Codesphere.Version
 		if b.Env.InstallHash == "" {

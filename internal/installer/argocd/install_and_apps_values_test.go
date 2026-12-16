@@ -26,7 +26,7 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 			Vault:  vaultWithRegistryPassword(),
 		})
 
-		values, err := install.getPcAppsValues(&bom.Config{})
+		values, err := install.getPcAppsValues(GinkgoTB().Context(), &bom.Config{})
 		Expect(err).NotTo(HaveOccurred())
 
 		return values
@@ -61,10 +61,48 @@ var _ = Describe("AppInstaller getPcAppsValues", func() {
 		Expect(application("ms-backend-s3")).To(HaveKey("valuesObject"))
 	})
 
+	It("requires a pc-applications package with the cluster chart for in-cluster Rook", func(ctx SpecContext) {
+		config.Deployment = &files.DeploymentConfig{
+			Mode:    files.DeploymentInCluster,
+			Storage: files.DeploymentStorageConfig{Engine: files.StorageRookCeph},
+		}
+		install := NewAppInstaller(AppInstallerConfig{Config: config, Vault: vaultWithRegistryPassword()})
+
+		_, err := install.getPcAppsValues(ctx, &bom.Config{})
+		Expect(err).To(MatchError(ContainSubstring("with rook-ceph-cluster in pc-applications")))
+	})
+
+	It("leaves in-cluster existing CSI without a Rook cluster Application", func() {
+		config.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+
+		Expect(application("rook-ceph-cluster")).To(BeNil())
+	})
+
 	It("leaves the operator enablement for in-cluster masterdata to the package", func() {
 		config.Postgres.Mode = files.PostgresModeInCluster
 
 		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"valuesObject": files.ChartValues{}}))
+	})
+
+	It("enables the operator under its existing Application name for Kubernetes-only installs", func() {
+		config.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+		config.Cluster.PgOperator = &files.PgOperatorConfig{
+			Enabled:  true,
+			Override: files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}},
+		}
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{
+			"enabled":         true,
+			"applicationName": "postgres-operator",
+			"valuesObject":    files.ChartValues{"cloudnative-pg": files.ChartValues{"replicaCount": 2}},
+		}))
+	})
+
+	It("leaves an existing legacy operator in control for Kubernetes-only installs", func() {
+		config.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+		config.Cluster.PgOperator = &files.PgOperatorConfig{ManagedExternally: true}
+
+		Expect(application("postgres-operator")).To(Equal(files.ChartValues{"enabled": false, "valuesObject": files.ChartValues{}}))
 	})
 
 	It("supplies the configured operator overrides even when cluster setup is skipped", func() {

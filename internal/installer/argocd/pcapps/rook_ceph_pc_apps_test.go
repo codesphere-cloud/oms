@@ -79,6 +79,24 @@ var _ = Describe("RookCephPcAppsValues", func() {
 		Expect(csiValues(values)).To(Equal(files.ChartValues{"kubeletDirPath": "/custom/kubelet"}))
 	})
 
+	It("uses the existing operator chart and its default pull Secret for in-cluster Rook", func() {
+		config := &files.RootConfig{Deployment: &files.DeploymentConfig{
+			Mode:    files.DeploymentInCluster,
+			Storage: files.DeploymentStorageConfig{Engine: files.StorageRookCeph, KubeletDir: "/var/lib/k0s/kubelet"},
+		}}
+
+		values := pcapps.RookCephPcAppsValues(config)
+		app := values["applications"].(files.ChartValues)[pcapps.RookCeph]
+		Expect(app).To(Equal(files.ChartValues{
+			"applicationName": pcapps.RookCeph,
+			"createNamespace": true,
+			"syncWave":        0,
+			"valuesObject": files.ChartValues{pcapps.RookCeph: files.ChartValues{
+				"csi": files.ChartValues{"kubeletDirPath": "/var/lib/k0s/kubelet"},
+			}},
+		}))
+	})
+
 	Context("when the pcApps block also configures rook-ceph", func() {
 		It("lets the pcApps kubeletDirPath win over ceph.csiKubeletDir", func() {
 			inputConfig := &files.RootConfig{
