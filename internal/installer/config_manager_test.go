@@ -33,7 +33,7 @@ func NewMockFileIO() *MockFileIO {
 	}
 }
 
-func (m *MockFileIO) Create(filename string) (*os.File, error) {
+func (m *MockFileIO) Create(_ string) (*os.File, error) {
 	if m.createError != nil {
 		return nil, m.createError
 	}
@@ -41,7 +41,7 @@ func (m *MockFileIO) Create(filename string) (*os.File, error) {
 	return nil, nil
 }
 
-func (m *MockFileIO) CreateAndWrite(filePath string, data []byte, fileType string) error {
+func (m *MockFileIO) CreateAndWrite(filePath string, data []byte, _ string) error {
 	if m.writeError != nil {
 		return m.writeError
 	}
@@ -65,7 +65,7 @@ func (m *MockFileIO) Rename(oldPath, newPath string) error {
 	return nil
 }
 
-func (m *MockFileIO) Open(filename string) (*os.File, error) {
+func (m *MockFileIO) Open(_ string) (*os.File, error) {
 	if m.openError != nil {
 		return nil, m.openError
 	}
@@ -73,7 +73,7 @@ func (m *MockFileIO) Open(filename string) (*os.File, error) {
 	return nil, nil
 }
 
-func (m *MockFileIO) OpenAppend(filename string) (*os.File, error) {
+func (m *MockFileIO) OpenAppend(_ string) (*os.File, error) {
 	return nil, nil
 }
 
@@ -82,19 +82,19 @@ func (m *MockFileIO) Exists(path string) bool {
 	return exists || m.existsResult
 }
 
-func (m *MockFileIO) IsDirectory(path string) (bool, error) {
+func (m *MockFileIO) IsDirectory(_ string) (bool, error) {
 	return m.isDirResult, nil
 }
 
-func (m *MockFileIO) MkdirAll(path string, perm os.FileMode) error {
+func (m *MockFileIO) MkdirAll(_ string, _ os.FileMode) error {
 	return m.mkdirAllError
 }
 
-func (m *MockFileIO) OpenFile(name string, flag int, perm os.FileMode) (*os.File, error) {
+func (m *MockFileIO) OpenFile(_ string, _ int, _ os.FileMode) (*os.File, error) {
 	return nil, nil
 }
 
-func (m *MockFileIO) WriteFile(filename string, data []byte, perm os.FileMode) error {
+func (m *MockFileIO) WriteFile(filename string, data []byte, _ os.FileMode) error {
 	if m.writeError != nil {
 		return m.writeError
 	}
@@ -104,7 +104,7 @@ func (m *MockFileIO) WriteFile(filename string, data []byte, perm os.FileMode) e
 	return nil
 }
 
-func (m *MockFileIO) ReadDir(dirname string) ([]os.DirEntry, error) {
+func (m *MockFileIO) ReadDir(_ string) ([]os.DirEntry, error) {
 	return nil, nil
 }
 
@@ -121,7 +121,7 @@ func (m *MockFileIO) Remove(path string) error {
 	return nil
 }
 
-func (m *MockFileIO) Chmod(name string, mode os.FileMode) error {
+func (m *MockFileIO) Chmod(_ string, _ os.FileMode) error {
 	return nil
 }
 
@@ -510,6 +510,13 @@ var _ = Describe("ConfigManager", func() {
 				}
 				errors := configManager.ValidateInstallConfig()
 				Expect(errors).To(ContainElement(ContainSubstring("invalid Ceph host IP")))
+			})
+
+			It("strict encryption without the in-cluster rgw -> reports that strict requires it", func() {
+				configManager.Config.Ceph.Encryption = files.CephEncryptionStrict
+				configManager.Config.Cluster.Rgw = nil
+				errors := configManager.ValidateInstallConfig()
+				Expect(errors).To(ContainElement(ContainSubstring("requires the standalone rgw")))
 			})
 		})
 

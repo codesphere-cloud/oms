@@ -263,6 +263,38 @@ func (c *RootConfig) ValidateDataCenters() error {
 	return nil
 }
 
+// StandaloneRgwDeployed reports whether the install deploys the standalone rgw in Kubernetes: the
+// config has Ceph hosts and sets cluster.rgw without disabling it. An unset Enabled is enabled.
+func (c RootConfig) StandaloneRgwDeployed() bool {
+	rgw := c.Cluster.Rgw
+
+	return len(c.Ceph.Hosts) > 0 && rgw != nil && (rgw.Enabled == nil || *rgw.Enabled)
+}
+
+// ValidateCephEncryption checks ceph.encryption and the settings a strict install depends on.
+func (c RootConfig) ValidateCephEncryption() error {
+	mode := c.Ceph.Encryption
+	if mode == "" || mode == CephEncryptionNone {
+		return nil
+	}
+
+	if mode != CephEncryptionStrict {
+		return fmt.Errorf("unknown ceph.encryption %q, must be %q or %q", mode, CephEncryptionNone, CephEncryptionStrict)
+	}
+
+	if c.InCluster() {
+		return fmt.Errorf("ceph.encryption %q is not supported with deployment.mode %q", mode, DeploymentInCluster)
+	}
+
+	// Without the standalone rgw, rgw-load-balancer sends S3 to the rgw on the Ceph hosts over
+	// plain HTTP, which strict can't encrypt.
+	if !c.StandaloneRgwDeployed() {
+		return fmt.Errorf("ceph.encryption %q requires the standalone rgw in Kubernetes: set ceph.hosts and cluster.rgw, and leave cluster.rgw.enabled unset or true", mode)
+	}
+
+	return nil
+}
+
 func dataCentersByID(dataCenters []DatacenterConfig) (map[int]DatacenterConfig, error) {
 	byID := make(map[int]DatacenterConfig, len(dataCenters))
 	for _, dc := range dataCenters {
@@ -458,7 +490,22 @@ type CephConfig struct {
 	Hosts       []CephHost            `yaml:"hosts"`
 	OSDs        []CephOSD             `yaml:"osds"`
 	Volumes     map[string]CephVolume `yaml:"volumes,omitempty"`
+	// Encryption is the storage encryption mode. Empty means CephEncryptionNone. The TS installer
+	// reads the same key (toCephConfig in codesphere-monorepo
+	// packages/script-lib/src/ts/private-cloud/ceph.ts).
+	Encryption CephEncryption `yaml:"encryption,omitempty"`
 }
+
+// CephEncryption selects how Ceph storage traffic and data are protected.
+type CephEncryption string
+
+// Supported storage encryption modes.
+const (
+	// CephEncryptionNone keeps the default storage setup.
+	CephEncryptionNone CephEncryption = "none"
+	// CephEncryptionStrict asks for encryption in transit and at rest on every storage path.
+	CephEncryptionStrict CephEncryption = "strict"
+)
 
 // CephVolume is a CephFS volume for workspace storage, named by its key in CephConfig.Volumes.
 type CephVolume struct {
