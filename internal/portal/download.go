@@ -185,6 +185,38 @@ func (w destinationWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// responseBodyError marks a failure to read the portal's response after it
+// started. The request was accepted and certificates were checked, so such a
+// failure means that the connection broke, for example because the portal pod
+// was terminated. Over HTTP/1.1 it shows as unexpected EOF, over HTTP/2 as a
+// stream reset or GOAWAY error, whose types net/http does not export.
+type responseBodyError struct {
+	err error
+}
+
+func (e *responseBodyError) Error() string {
+	return fmt.Sprintf("failed to read download response: %v", e.err)
+}
+
+func (e *responseBodyError) Unwrap() error {
+	return e.err
+}
+
+// responseBodyReader tags read errors of a download response body, so that
+// interrupted transfers are retried regardless of the HTTP protocol version.
+type responseBodyReader struct {
+	body io.Reader
+}
+
+func (r responseBodyReader) Read(p []byte) (int, error) {
+	n, err := r.body.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return n, &responseBodyError{err: err}
+	}
+
+	return n, err //nolint:wrapcheck // io.EOF must reach io.Copy unwrapped.
+}
+
 // transientNetworkErrors are connection failures caused by a terminated or
 // restarting portal pod, a load balancer without a ready backend or a network hiccup.
 var transientNetworkErrors = []error{
@@ -201,7 +233,8 @@ var transientNetworkErrors = []error{
 
 // isRetryableDownloadError reports whether err is a transient failure, such as
 // a connection cut by a restarting portal pod or a 5xx response from the portal or its gateway.
-// Local write errors, certificate errors, unknown hosts and other permanent failures are not retried.
+// Every failure to read a started response is transient. Local write errors,
+// certificate errors, unknown hosts and other permanent failures are not retried.
 func isRetryableDownloadError(ctx context.Context, err error) bool {
 	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
@@ -209,6 +242,11 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 
 	if isPermanentDownloadError(err) {
 		return false
+	}
+
+	var bodyErr *responseBodyError
+	if errors.As(err, &bodyErr) {
+		return true
 	}
 
 	var statusErr *portalStatusError

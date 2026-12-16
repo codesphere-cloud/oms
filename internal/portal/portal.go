@@ -327,11 +327,13 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 		counter = NewWriteCounter(file)
 	}
 
-	if err := skipIgnoredRange(resp, startByte); err != nil {
+	body := responseBodyReader{body: resp.Body}
+
+	if err := skipIgnoredRange(resp.StatusCode, body, startByte); err != nil {
 		return err
 	}
 
-	_, err = io.Copy(counter, resp.Body)
+	_, err = io.Copy(counter, body)
 	if err != nil {
 		return fmt.Errorf("failed to copy response body to file: %w", err)
 	}
@@ -343,14 +345,14 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 
 // skipIgnoredRange discards the bytes before startByte when the portal ignored
 // the Range header and sent the whole artifact, so they are not appended twice.
-func skipIgnoredRange(resp *http.Response, startByte int) error {
-	if startByte <= 0 || resp.StatusCode != http.StatusOK {
+func skipIgnoredRange(statusCode int, body io.Reader, startByte int) error {
+	if startByte <= 0 || statusCode != http.StatusOK {
 		return nil
 	}
 
 	log.Printf("OMS-Portal ignored the range request, skipping the first %d bytes\n", startByte)
 
-	if _, err := io.CopyN(io.Discard, resp.Body, int64(startByte)); err != nil {
+	if _, err := io.CopyN(io.Discard, body, int64(startByte)); err != nil {
 		return fmt.Errorf("failed to skip already downloaded bytes: %w", err)
 	}
 

@@ -312,6 +312,60 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 	})
 })
 
+var _ = Describe("DownloadAndVerifyBuild over HTTP/2", func() {
+	It("resumes after the portal's ingress resets the stream", func() {
+		const complete = "complete package contents"
+
+		var (
+			requests []string
+			protos   []int
+		)
+
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requests = append(requests, r.Header.Get("Range"))
+			protos = append(protos, r.ProtoMajor)
+
+			if len(requests) == 1 {
+				w.Header().Set("Content-Length", strconv.Itoa(len(complete)))
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(complete[:8]))
+				w.(http.Flusher).Flush()
+				// Aborting the handler makes the HTTP/2 server reset the stream
+				// with INTERNAL_ERROR, like an ingress whose upstream pod died.
+				panic(http.ErrAbortHandler)
+			}
+
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte(complete[8:]))
+		}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		DeferCleanup(server.Close)
+
+		GinkgoT().Setenv("OMS_PORTAL_API", server.URL)
+		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "test-key")
+
+		ctx := context.Background()
+		client := portal.NewPortalClient(ctx)
+		client.HTTPClient = server.Client()
+		sum := md5.Sum([]byte(complete))
+		build := portal.Build{Version: "master", Hash: "a20b4045e7", Artifacts: []portal.Artifact{{Filename: "installer.tar.gz", Md5Sum: hex.EncodeToString(sum[:])}}}
+		destination := filepath.Join(GinkgoT().TempDir(), "installer.tar.gz")
+		sleeper := portal.NewMockSleeper(GinkgoT())
+		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
+		opts := portal.DownloadOptions{Quiet: true, Sleeper: sleeper}
+
+		err := portal.DownloadAndVerifyBuild(ctx, client, intutil.NewFilesystemWriter(), portal.CodesphereProduct, build, "installer.tar.gz", destination, opts)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(protos).To(Equal([]int{2, 2}))
+		Expect(requests).To(Equal([]string{"", "bytes=8-"}))
+
+		contents, err := os.ReadFile(destination)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(contents)).To(Equal(complete))
+	})
+})
+
 var _ = Describe("DownloadAndVerifyBuild with an untrusted portal certificate", func() {
 	It("does not retry the download", func() {
 		requests := 0
