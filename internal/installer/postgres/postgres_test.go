@@ -167,6 +167,7 @@ var _ = Describe("masterdata PostgreSQL", func() {
 		Expect(cluster.Spec.Resources.Requests.Cpu().String()).To(Equal("250m"))
 		cluster.Spec.ImageName = "ghcr.io/cloudnative-pg/postgresql:15.14-system-trixie"
 		Expect(kube.Update(db.Context, cluster)).To(Succeed())
+		Expect(db.PreparePackagedImage(nil, nil, "18.7")).To(Succeed())
 		Expect(db.DeployDatabase()).To(Succeed())
 		Expect(kube.Get(db.Context, client.ObjectKeyFromObject(cluster), cluster)).To(Succeed())
 		Expect(cluster.Spec.ImageName).To(ContainSubstring(":15.14-"))

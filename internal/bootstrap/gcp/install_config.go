@@ -30,15 +30,23 @@ var errRemoteConfigMissing = errors.New("no install config found on the jumpbox"
 // EnsureInstallConfig prepares the primary data center's install config. Secondary data centers
 // are handled separately in Bootstrap, after the primary's secrets exist.
 func (b *Bootstrapper) EnsureInstallConfig() error {
-	if err := b.ensureDataCenters(); err != nil {
+	err := b.ensureDataCenters()
+	if err != nil {
 		return err
 	}
 
-	if err := b.ensureInstallConfig(b.primaryDC()); err != nil {
+	err = b.ensureInstallConfig(b.primaryDC())
+	if err != nil {
 		return err
 	}
 
 	cfg := b.primaryDC().InstallConfig
+
+	err = b.configureDeploymentMode(cfg)
+	if err != nil {
+		return err
+	}
+
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" && cfg != nil && cfg.Operations != nil && cfg.Operations.Codesphere.Version != "" {
 		b.Env.InstallVersion = cfg.Operations.Codesphere.Version
 		if b.Env.InstallHash == "" {
@@ -293,40 +301,8 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	previousPrimaryIP, previousPrimaryHostname := b.applyPostgresConfig(dc)
 	b.applyDataCenterTopology(dc)
 
-	dc.InstallConfig.Ceph.CsiKubeletDir = "/var/lib/k0s/kubelet"
-	// All data centers share the project's subnet; their Ceph clusters stay separate because
-	// each has its own hosts, monitors and FSID.
-	dc.InstallConfig.Ceph.NodesSubnet = vpcSubnetCIDR
-	dc.InstallConfig.Ceph.Hosts = []files.CephHost{
-		{
-			Hostname:  dc.CephNodes[0].GetName(),
-			IsMaster:  true,
-			IPAddress: dc.CephNodes[0].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[1].GetName(),
-			IPAddress: dc.CephNodes[1].GetInternalIP(),
-		},
-		{
-			Hostname:  dc.CephNodes[2].GetName(),
-			IPAddress: dc.CephNodes[2].GetInternalIP(),
-		},
-	}
-	dc.InstallConfig.Ceph.OSDs = []files.CephOSD{
-		{
-			SpecID: "default",
-			Placement: files.CephPlacement{
-				HostPattern: "*",
-			},
-			DataDevices: files.CephDataDevices{
-				Size:  "50G:",
-				Limit: 1,
-			},
-			DBDevices: files.CephDBDevices{
-				Size:  "10G:50G",
-				Limit: 1,
-			},
-		},
+	if !dc.InstallConfig.InCluster() {
+		configureExternalCeph(dc)
 	}
 
 	dc.InstallConfig.Kubernetes = files.KubernetesConfig{
@@ -771,6 +747,44 @@ func (b *Bootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCente
 	}
 }
 
+func configureExternalCeph(dc *datacenter.DataCenter) {
+	dc.InstallConfig.Ceph.CsiKubeletDir = "/var/lib/k0s/kubelet"
+	// All data centers share the project's subnet; their Ceph clusters stay separate because
+	// each has its own hosts, monitors and FSID.
+	dc.InstallConfig.Ceph.NodesSubnet = vpcSubnetCIDR
+	dc.InstallConfig.Ceph.Hosts = []files.CephHost{
+		{
+			Hostname:  dc.CephNodes[0].GetName(),
+			IsMaster:  true,
+			IPAddress: dc.CephNodes[0].GetInternalIP(),
+		},
+		{
+			Hostname:  dc.CephNodes[1].GetName(),
+			IPAddress: dc.CephNodes[1].GetInternalIP(),
+		},
+		{
+			Hostname:  dc.CephNodes[2].GetName(),
+			IPAddress: dc.CephNodes[2].GetInternalIP(),
+		},
+	}
+	dc.InstallConfig.Ceph.OSDs = []files.CephOSD{
+		{
+			SpecID: "default",
+			Placement: files.CephPlacement{
+				HostPattern: "*",
+			},
+			DataDevices: files.CephDataDevices{
+				Size:  "50G:",
+				Limit: 1,
+			},
+			DBDevices: files.CephDBDevices{
+				Size:  "10G:50G",
+				Limit: 1,
+			},
+		},
+	}
+}
+
 // applyPostgresConfig points the data center at its PostgreSQL server. The primary data center
 // installs the server on its own node; every other data center connects to that same server as
 // an external one and skips the postgres install step.
@@ -778,6 +792,10 @@ func (b *Bootstrapper) dropAvailableDataCentersOverride(dc *datacenter.DataCente
 // Returns the primary IP and hostname the config held before, so regeneratePostgresCerts can
 // tell whether the server's identity changed.
 func (b *Bootstrapper) applyPostgresConfig(dc *datacenter.DataCenter) (previousIP, previousHostname string) {
+	if dc.InstallConfig.InCluster() {
+		return "", ""
+	}
+
 	if dc.ExternalPostgres {
 		dc.InstallConfig.Postgres = files.PostgresConfig{
 			Mode: "external",

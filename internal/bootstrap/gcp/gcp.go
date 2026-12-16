@@ -132,7 +132,11 @@ func (b *Bootstrapper) secondaryDCs() []*datacenter.DataCenter {
 // allNodes returns every node of the project: the jumpbox, the shared postgres node and all
 // data centers' Ceph and k0s nodes.
 func (b *Bootstrapper) allNodes() []*node.Node {
-	nodes := []*node.Node{b.Env.Jumpbox, b.Env.PostgreSQLNode}
+	nodes := []*node.Node{b.Env.Jumpbox}
+	if b.Env.PostgreSQLNode != nil {
+		nodes = append(nodes, b.Env.PostgreSQLNode)
+	}
+
 	return append(nodes, b.clusterNodes()...)
 }
 
@@ -156,6 +160,7 @@ type CodesphereEnvironment struct {
 	DNSProjectID   string     `json:"dns_project_id"`
 	Jumpbox        *node.Node `json:"jumpbox"`
 	PostgreSQLNode *node.Node `json:"postgres_node"`
+	DeploymentMode string     `json:"deployment_mode,omitempty"`
 	// MultiDC bootstraps two data centers that share the PostgreSQL server but run separate
 	// Kubernetes and Ceph clusters.
 	MultiDC     bool   `json:"multi_dc"`
@@ -835,6 +840,12 @@ func (b *Bootstrapper) EnsureFirewallRules() error {
 	network := fmt.Sprintf("projects/%s/global/networks/%s-vpc", b.Env.ProjectID, b.Env.ProjectID)
 
 	rules := baseFirewallRules()
+	if b.Env.DeploymentMode == files.DeploymentInCluster {
+		rules = slices.DeleteFunc(rules, func(rule *computepb.Firewall) bool {
+			return rule.GetName() == "allow-ingress-postgres"
+		})
+	}
+
 	if b.Env.SingleVM {
 		for _, rule := range rules {
 			if rule.GetName() == "allow-ingress-web" {
@@ -1161,7 +1172,10 @@ func (b *Bootstrapper) EnsureHostsConfigured() error {
 		return fmt.Errorf("failed to get the host OS settings: %w", err)
 	}
 
-	allNodes := append([]*node.Node{b.Env.PostgreSQLNode}, b.clusterNodes()...)
+	allNodes := b.clusterNodes()
+	if b.Env.PostgreSQLNode != nil {
+		allNodes = append([]*node.Node{b.Env.PostgreSQLNode}, allNodes...)
+	}
 
 	for _, node := range allNodes {
 		if err := b.ensureNodePackageProxy(node, hostOSSettings); err != nil {
@@ -1471,7 +1485,13 @@ func (b *Bootstrapper) generateRegistryTrustArg() string {
 		return ""
 	}
 
-	return " --argo-registry-ca " + jumpboxRegistryCertFile
+	arg := " --argo-registry-ca " + jumpboxRegistryCertFile
+	if b.Env.DeploymentMode == files.DeploymentInCluster {
+		// The parent Application reads this registry from Argo CD's repository Secret.
+		arg += " --argo-registry-url " + b.Env.ContainerRegistryURL + installer.ChartsRepositoryPath
+	}
+
+	return arg
 }
 
 func (b *Bootstrapper) generateSkipStepsArg() string {

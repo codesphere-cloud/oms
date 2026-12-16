@@ -20,7 +20,7 @@ const (
 	LocalStorageClass               = "local-rwx"
 	RookWorkspaceClass              = "codesphere"
 	RookPostgresClass               = "codesphere-rbd"
-	DefaultInClusterPostgresVersion = "18.7"
+	DefaultInClusterPostgresVersion = "18"
 )
 
 // DeploymentConfig selects how Codesphere resources are provisioned.
