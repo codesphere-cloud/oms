@@ -466,6 +466,7 @@ type KubernetesConfig struct {
 	APIServerHost       string    `yaml:"apiServerHost,omitempty"`
 	ControlPlanes       []K8sNode `yaml:"controlPlanes,omitempty"`
 	Workers             []K8sNode `yaml:"workers,omitempty"`
+	MaxPods             *int32    `yaml:"maxPods,omitempty"`
 	PodCIDR             string    `yaml:"podCidr,omitempty"`
 	ServiceCIDR         string    `yaml:"serviceCidr,omitempty"`
 

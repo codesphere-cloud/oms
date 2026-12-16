@@ -141,8 +141,18 @@ For new single-node installations, `oms beta bootstrap-gcp single-node` and
 `oms install k0s --single` accept `--max-pods` (default `110`). For example,
 `oms install k0s --single --max-pods 200` sets the limit in the k0s systemd unit.
 Rerunning the installer reuses an existing unit. Choose a limit that fits the
-node's pod network and available resources. For k0sctl installations, configure
-the pod limit in the k0s configuration.
+node's pod network and available resources.
+
+For managed k0sctl installations, set the optional `kubernetes.maxPods` field
+in the OMS install config. Both `oms init k0s-config --install-config` and
+`oms install k0s --install-config` write this positive integer into the default
+k0s worker profile. Omit it to keep the kubelet default of 110.
+
+```yaml
+kubernetes:
+  managedByCodesphere: true
+  maxPods: 200
+```
 
 `oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in `OMS_CACHE_DIR`, or in the user cache directory, `~/.cache/oms` on Linux, when it is unset. Running `oms download k0s --airgapped` first, or copying that directory to the jumpbox and pointing `OMS_CACHE_DIR` at it, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
 
