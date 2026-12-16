@@ -39,10 +39,6 @@ type InitK0sConfigOpts struct {
 
 // RunE generates the k0sctl config with the real package, k0s and filesystem implementations.
 func (c *InitK0sConfigCmd) RunE(_ *cobra.Command, _ []string) error {
-	if c.Opts.MaxPods < 1 {
-		return fmt.Errorf("--max-pods must be positive")
-	}
-
 	ctx := c.cmd.Context()
 	hw := portal.NewHTTPWrapper(ctx)
 	pm := installer.NewPackage(c.Env.GetOmsWorkdir(), c.Opts.Package)
@@ -92,7 +88,6 @@ func AddInitK0sConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 		FileWriter: intutil.NewFilesystemWriter(),
 	}
 	flags := k0sConfig.cmd.Flags()
-	flags.Int32Var(&k0sConfig.Opts.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
 	flags.StringVar(&k0sConfig.Opts.InstallConfig, "install-config", "", "Path to Codesphere install-config file")
 	flags.StringVar(&k0sConfig.Opts.AnsibleInventory, "ansible-inventory", "", "Path to Ansible inventory file whose k8s-cp and k8s-workers hosts replace the ones of the install-config")
 	flags.StringSliceVar(&k0sConfig.Opts.ControlPlanes, "control-plane", nil, "IP addresses of the Kubernetes control plane nodes, replacing the ones of the install-config and the Ansible inventory")

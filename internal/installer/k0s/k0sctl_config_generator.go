@@ -22,7 +22,6 @@ const defaultK0sPath = "kubernetes/files/k0s"
 // K0sctlConfigOpts are the options from which oms generates a k0sctl config out of a
 // Codesphere install-config, an Ansible inventory and host flags.
 type K0sctlConfigOpts struct {
-	MaxPods       int32
 	Version       string
 	Package       string
 	InstallConfig string
@@ -99,7 +98,6 @@ func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s Manage
 	}
 
 	k0sctlOptions := K0sctlOptions{
-		MaxPods:          g.Opts.MaxPods,
 		K0sVersion:       k0sVersion,
 		SSHKeyPath:       sshKeyPath,
 		K0sBinaryPath:    k0sBinaryPath,

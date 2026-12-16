@@ -93,19 +93,6 @@ var _ = Describe("K0sctlConfig", func() {
 				Expect(k0sctlConfig.Spec.Hosts[1].Role).To(Equal("worker"))
 			})
 
-			It("sets the pod limit only on hosts running a kubelet", func() {
-				config := newTestConfig("test-dc", true, "10.0.1.10", "10.0.1.11")
-				config.Kubernetes.Workers = []files.K8sNode{{IPAddress: "10.0.1.11"}, {IPAddress: "10.0.2.10"}}
-				result, err := k0s.GenerateK0sctlConfig(config, k0s.K0sctlOptions{MaxPods: 200})
-				Expect(err).NotTo(HaveOccurred())
-
-				hosts := result.Spec.Hosts
-				Expect(hosts).To(HaveLen(3))
-				Expect(hosts[0].InstallFlags).To(BeEmpty())
-				Expect(hosts[1].InstallFlags).To(Equal([]string{"--enable-worker", "--no-taints=true", "--kubelet-extra-args=--max-pods=200"}))
-				Expect(hosts[2].InstallFlags).To(Equal([]string{"--kubelet-extra-args=--max-pods=200"}))
-			})
-
 			It("should enable UploadBinary when k0sBinaryPath is provided", func() {
 				installConfig := newTestConfig("test-dc", true, "10.0.1.10")
 

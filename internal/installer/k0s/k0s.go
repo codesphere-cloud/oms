@@ -29,15 +29,6 @@ const (
 	k0sBinaryName     = "k0s"
 )
 
-// WorkerInstallFlags keeps the original k0s service arguments for default installations.
-func WorkerInstallFlags(flags []string, maxPods int32) []string {
-	if maxPods > 0 && maxPods != DefaultMaxPods {
-		return append(flags, fmt.Sprintf("--kubelet-extra-args=--max-pods=%d", maxPods))
-	}
-
-	return flags
-}
-
 // Manager resolves k0s versions and downloads the k0s binary and airgap bundle.
 //
 //mockery:generate: true

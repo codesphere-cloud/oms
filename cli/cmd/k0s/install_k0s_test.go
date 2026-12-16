@@ -156,6 +156,21 @@ var _ = Describe("InstallK0sCmd", func() {
 			Entry("--install-config", "--install-config", "config.yaml"),
 		)
 
+		It("accepts a custom pod limit with --single", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--single", "--max-pods", "200"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(Succeed())
+		})
+
+		It("rejects an explicit default pod limit with --install-config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--install-config", "config.yaml", "--max-pods", "110"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("max-pods")))
+		})
+
+		It("rejects a pod limit with an existing k0sctl config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--config", "k0sctl.yaml", "--max-pods", "200"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("max-pods")))
+		})
+
 		It("rejects --yes with --config", func() {
 			Expect(installK0sCmd.ParseFlags([]string{"--config", "k0sctl.yaml", "--yes"})).To(Succeed())
 			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("yes")))

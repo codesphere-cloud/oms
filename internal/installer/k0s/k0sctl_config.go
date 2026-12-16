@@ -55,7 +55,6 @@ type K0sctlFile struct {
 // K0sctlOptions configures the k0sctl cluster configuration that oms generates from
 // an install-config.
 type K0sctlOptions struct {
-	MaxPods int32
 	// K0sVersion is the version of k0s that k0sctl installs on the nodes.
 	K0sVersion string
 	// SSHKeyPath is the private key k0sctl uses to connect to the nodes.
@@ -108,10 +107,6 @@ func (k *K0sctlSpec) addUniqueK0sctlHost(node files.K8sNode, role string, instal
 		if host.PrivateAddress == node.IPAddress {
 			return
 		}
-	}
-
-	if runsWorker {
-		installFlags = WorkerInstallFlags(installFlags, options.MaxPods)
 	}
 
 	host := K0sctlHost{
