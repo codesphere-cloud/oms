@@ -149,12 +149,12 @@ func subAppNames(ctx context.Context, kubeClient client.Client, parentAppName st
 }
 
 // currentSourceDeployed reports whether Argo CD has deployed the Application's current source.
-// Spec.Source is what OMS writes: the chart, its version and all values, for an app of apps also its
-// children's versions and values.
+// The Application source or source list includes the chart, its version, and its values.
 func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
-	// Argo CD writes Status.Sync.ComparedTo.Source on every comparison with the
-	// cluster (and sets it to Spec.Source). Once they match we know the sync status describes the current source.
-	freshlyCompared, err := sameSource(app.Spec.Source, &app.Status.Sync.ComparedTo.Source)
+	// ComparedTo records the sources from the comparison with the cluster.
+	compared := app.Status.Sync.ComparedTo
+
+	freshlyCompared, err := sameApplicationSources(app.Spec, &compared.Source, compared.Sources)
 	if err != nil {
 		return false, err
 	}
@@ -177,7 +177,9 @@ func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
 		return false, nil
 	}
 
-	freshlySynced, err := sameSource(app.Spec.Source, &operation.SyncResult.Source)
+	result := operation.SyncResult
+
+	freshlySynced, err := sameApplicationSources(app.Spec, &result.Source, result.Sources)
 	if err != nil {
 		return false, err
 	}
@@ -192,6 +194,25 @@ func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
 	reconciledAt, finishedAt := app.Status.ReconciledAt, operation.FinishedAt
 
 	return reconciledAt != nil && finishedAt != nil && reconciledAt.After(finishedAt.Time), nil
+}
+
+func sameApplicationSources(spec argov1alpha1.ApplicationSpec, source *argov1alpha1.ApplicationSource, sources argov1alpha1.ApplicationSources) (bool, error) {
+	if !spec.HasMultipleSources() {
+		return sameSource(spec.Source, source)
+	}
+
+	if len(spec.Sources) != len(sources) {
+		return false, nil
+	}
+
+	for i := range spec.Sources {
+		same, err := sameSource(&spec.Sources[i], &sources[i])
+		if err != nil || !same {
+			return false, err
+		}
+	}
+
+	return true, nil
 }
 
 // sameSource compares two sources the way Argo CD may record them in the status. Argo CD writes the
