@@ -531,6 +531,69 @@ var _ = Describe("init install-config package selection", func() {
 	})
 })
 
+var _ = Describe("init install-config deployment options", func() {
+	It("generates storage settings and external PostgreSQL with explicit in-cluster mode", func() {
+		configPath, vaultPath := newTempConfigVaultPair()
+		parent := &cobra.Command{Use: "init"}
+		AddInitInstallConfigCmd(parent, &util.GlobalOptions{})
+		parent.SetArgs([]string{
+			"install-config", "--interactive=false", "--profile=dev", "--vault-type=plain",
+			"--config", configPath, "--vault", vaultPath, "--public-ip=203.0.113.20",
+			"--deployment-mode=in-cluster", "--storage-engine=local", "--storage-local-path=/mnt/codesphere",
+			"--workspace-storage-class=workspace-rwx", "--rwo-storage-class=general-rwo",
+			"--postgres-storage-class=database-rwo", "--prometheus-storage-class=metrics-rwo",
+			"--storage-kubelet-dir=/var/lib/k0s/kubelet",
+			"--postgres-mode=external", "--postgres-server=postgres.example.net",
+			"--k8s-pod-cidr=10.244.0.0/16", "--k8s-service-cidr=10.96.0.0/12",
+		})
+
+		Expect(parent.Execute()).To(Succeed())
+
+		manager := newPlainInstallConfigManager()
+		Expect(manager.LoadInstallConfigFromFile(configPath)).To(Succeed())
+		config := manager.GetInstallConfig()
+		Expect(config.Deployment).To(Equal(&files.DeploymentConfig{
+			Mode: files.DeploymentInCluster,
+			Storage: files.DeploymentStorageConfig{
+				Engine: files.StorageLocal, LocalPath: "/mnt/codesphere", KubeletDir: "/var/lib/k0s/kubelet",
+				WorkspaceStorageClass: "workspace-rwx", RWOStorageClass: "general-rwo",
+				PostgresStorageClass: "database-rwo", PrometheusStorageClass: "metrics-rwo",
+			},
+		}))
+		Expect(config.Ceph.Hosts).To(BeEmpty())
+		Expect(config.Postgres.Mode).To(Equal("external"))
+		Expect(config.Postgres.ServerAddress).To(Equal("postgres.example.net"))
+		Expect(config.Postgres.Primary).To(BeNil())
+		Expect(config.Kubernetes.ManagedByCodesphere).To(BeFalse())
+	})
+
+	It("rejects storage flags without an explicit deployment mode before writing files", func() {
+		configPath, vaultPath := newTempConfigVaultPair()
+		parent := &cobra.Command{Use: "init"}
+		AddInitInstallConfigCmd(parent, &util.GlobalOptions{})
+		parent.SetArgs([]string{
+			"install-config", "--interactive=false", "--vault-type=plain",
+			"--config", configPath, "--vault", vaultPath, "--storage-engine=local",
+		})
+
+		Expect(parent.Execute()).To(MatchError("deployment storage options require --deployment-mode in-cluster"))
+		Expect(configPath).NotTo(BeAnExistingFile())
+		Expect(vaultPath).NotTo(BeAnExistingFile())
+	})
+
+	It("rejects an in-cluster Rook config without an OSD filter before generating files", func() {
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
+			GlobalOptions: &util.GlobalOptions{}, Profile: "dev",
+			Deployment: files.DeploymentConfig{
+				Mode: files.DeploymentInCluster, Storage: files.DeploymentStorageConfig{Engine: files.StorageRookCeph},
+			},
+		}}
+
+		Expect(command.InitInstallConfig(context.Background(), newPlainInstallConfigManager())).
+			To(MatchError(ContainSubstring("deployment.storage.rookDevicePathFilter is required for rook-ceph")))
+	})
+})
+
 // commandWithContext returns a command carrying a background context, as cobra provides one to RunE.
 func commandWithContext() *cobra.Command {
 	command := &cobra.Command{}

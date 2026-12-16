@@ -586,7 +586,21 @@ upstream installer's downgrade protection.
 
 ## Installing on an existing Kubernetes cluster
 
-Set `deployment.mode: in-cluster` to install through the Kubernetes API. Run
+The `oms init install-config` wizard and CLI default to `classic`. Choose
+`in-cluster` in the wizard or pass `--deployment-mode in-cluster` on the CLI.
+Storage flags require an explicit `--deployment-mode in-cluster`. Use
+`--storage-engine` to override the `existing-csi` default.
+For example, select existing CSI storage with `--storage-engine existing-csi`,
+`--workspace-storage-class customer-rwx`, and `--rwo-storage-class customer-rwo`.
+Supply the existing cluster's CIDRs with `--k8s-pod-cidr` and `--k8s-service-cidr`
+when generating the config non-interactively.
+
+PostgreSQL and Prometheus both inherit `--rwo-storage-class`. Set
+`--postgres-storage-class` or `--prometheus-storage-class` when a component
+needs a different class. The generator defaults to managed PostgreSQL in
+in-cluster mode.
+
+A handwritten configuration can set `deployment.mode: in-cluster` directly. To install, run
 `oms install codesphere -c config.yaml --vault prod.vault.yaml -k age_key.txt`
 with the cluster's kubeconfig in the vault. The installer package must
 include the CloudNativePG and database setup Job charts. The dependencies
@@ -615,8 +629,10 @@ minor. Set a PostgreSQL major or minor version,
 instances, or storage size under `postgres.k8sManagedConfig`.
 
 To use an external platform PostgreSQL server, set `postgres.mode: external`
-and `postgres.serverAddress`. Supply the external server credentials in the
-vault and any TLS settings in the config. The Kubernetes migration Job must be able to reach that server.
+and `postgres.serverAddress`, or choose `external` in the wizard. In
+non-interactive mode, use `--postgres-mode external --postgres-server HOST`.
+Supply the external server credentials in the vault and any TLS settings in
+the config. The Kubernetes migration Job must be able to reach that server.
 OMS leaves the external database connection intact and skips provisioning and
 waiting for the CNPG `masterdata` cluster. OpenFGA and managed PostgreSQL
 services can still use the in-cluster CNPG operator.
