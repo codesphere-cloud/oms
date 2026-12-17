@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
@@ -217,6 +218,58 @@ postgres: {mode: external, serverAddress: masterdata-rw.codesphere.svc.cluster.l
 		DeferCleanup(cleanup)
 		Expect(configureInClusterConfig(opts.ConfigPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
 		Expect(shouldProvisionMasterdata(config)).To(BeTrue())
+	})
+
+	It("defaults the managed Postgres backend to the resolved PostgreSQL StorageClass", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+postgres: {mode: external}
+pcApps:
+  applications:
+    ms-backend-postgres:
+      valuesObject:
+        documentdb: {enabled: true}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{PostgresStorageClass: "customer-postgres"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+			HaveKeyWithValue(pcapps.MsBackendPostgres, Equal(map[string]any{
+				"valuesObject": map[string]any{
+					"storageClass": "customer-postgres",
+					"documentdb":   map[string]any{"enabled": true},
+				},
+			}))))
+	})
+
+	It("preserves explicit managed Postgres data and WAL StorageClasses", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+pcApps:
+  applications:
+    ms-backend-postgres:
+      valuesObject:
+        storageClass: custom-data
+        walStorage: {storageClass: custom-wal}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{PostgresStorageClass: "customer-postgres"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+			HaveKeyWithValue(pcapps.MsBackendPostgres, HaveKeyWithValue("valuesObject", Equal(map[string]any{
+				"storageClass": "custom-data",
+				"walStorage":   map[string]any{"storageClass": "custom-wal"},
+			})))))
 	})
 
 	It("keeps the CNPG operator selection for Argo CD while disabling the packaged Helm install", func() {

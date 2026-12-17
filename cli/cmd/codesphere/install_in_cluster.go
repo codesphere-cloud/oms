@@ -233,6 +233,18 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 		}
 	}
 
+	// Merge the managed Postgres default before the user's pc-applications settings.
+	var defaults map[string]any
+	if storage.PostgresStorageClass != "" {
+		defaults = map[string]any{
+			"pcApps": map[string]any{"applications": map[string]any{
+				pcapps.MsBackendPostgres: map[string]any{
+					"valuesObject": map[string]any{"storageClass": storage.PostgresStorageClass},
+				},
+			}},
+		}
+	}
+
 	data, err := util.EditYAMLMapping(path, func(raw map[string]any) map[string]any {
 		delete(raw, "ceph")
 
@@ -241,7 +253,7 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 			delete(codesphere, "migration")
 		}
 
-		return util.DeepMergeMaps(raw, overlay)
+		return util.DeepMergeMaps(util.DeepMergeMaps(defaults, raw), overlay)
 	})
 	if err != nil {
 		return fmt.Errorf("update in-cluster configuration: %w", err)

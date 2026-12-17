@@ -7,10 +7,11 @@ import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendS3      = "ms-backend-s3"
-	PostgresOperator = "postgres-operator"
-	Rgw              = "rgw"
-	RgwLoadBalancer  = "rgw-load-balancer"
+	MsBackendPostgres = "ms-backend-postgres"
+	MsBackendS3       = "ms-backend-s3"
+	PostgresOperator  = "postgres-operator"
+	Rgw               = "rgw"
+	RgwLoadBalancer   = "rgw-load-balancer"
 )
 
 // InstallerChartsPcAppsValues derives chart values from the install config.
