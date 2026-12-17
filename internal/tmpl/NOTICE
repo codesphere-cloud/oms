@@ -11,9 +11,9 @@ License URL: https://github.com/googleapis/google-cloud-go/blob/artifactregistry
  
 ----------
 Module: cloud.google.com/go/auth
-Version: v0.24.5
+Version: v0.24.7
 License: Apache-2.0
-License URL: https://github.com/googleapis/google-cloud-go/blob/auth/v0.24.5/auth/LICENSE
+License URL: https://github.com/googleapis/google-cloud-go/blob/auth/v0.24.7/auth/LICENSE
  
 ----------
 Module: cloud.google.com/go/auth/oauth2adapt
@@ -1349,9 +1349,9 @@ License URL: https://gitlab.com/gitlab-org/api/client-go/-/blob/v1.46.0/LICENSE
  
 ----------
 Module: go.opentelemetry.io/auto/sdk
-Version: v1.2.1
+Version: v1.2.2
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.1/sdk/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.2/sdk/LICENSE
  
 ----------
 Module: go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
@@ -1379,51 +1379,51 @@ License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/ins
  
 ----------
 Module: go.opentelemetry.io/otel
-Version: v1.47.0
+Version: v1.48.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/v1.47.0/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/v1.48.0/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel
-Version: v1.47.0
+Version: v1.48.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/v1.47.0/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/v1.48.0/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/log
-Version: v1.47.0
+Version: v1.48.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.47.0/log/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.48.0/log/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/log
-Version: v1.47.0
+Version: v1.48.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.47.0/log/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/log/v1.48.0/log/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/metric
-Version: v1.47.0
+Version: v1.48.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.47.0/metric/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.48.0/metric/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/metric
-Version: v1.47.0
+Version: v1.48.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.47.0/metric/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.48.0/metric/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/trace
-Version: v1.47.0
+Version: v1.48.0
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.47.0/trace/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.48.0/trace/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/trace
-Version: v1.47.0
+Version: v1.48.0
 License: BSD-3-Clause
-License URL: https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.47.0/trace/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.48.0/trace/LICENSE
  
 ----------
 Module: go.opentelemetry.io/proto/otlp
@@ -1475,9 +1475,9 @@ License URL: https://cs.opensource.google/go/x/mod/+/v0.44.0:LICENSE
  
 ----------
 Module: golang.org/x/net
-Version: v0.64.0
+Version: v0.65.0
 License: BSD-3-Clause
-License URL: https://cs.opensource.google/go/x/net/+/v0.64.0:LICENSE
+License URL: https://cs.opensource.google/go/x/net/+/v0.65.0:LICENSE
  
 ----------
 Module: golang.org/x/oauth2
@@ -1523,15 +1523,15 @@ License URL: https://github.com/gomodules/jsonpatch/blob/v2.5.0/v2/LICENSE
  
 ----------
 Module: google.golang.org/api
-Version: v0.318.0
+Version: v0.319.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.318.0/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.319.0/LICENSE
  
 ----------
 Module: google.golang.org/api/internal/third_party/uritemplates
-Version: v0.318.0
+Version: v0.319.0
 License: BSD-3-Clause
-License URL: https://github.com/googleapis/google-api-go-client/blob/v0.318.0/internal/third_party/uritemplates/LICENSE
+License URL: https://github.com/googleapis/google-api-go-client/blob/v0.319.0/internal/third_party/uritemplates/LICENSE
  
 ----------
 Module: google.golang.org/genproto/googleapis
@@ -1547,9 +1547,9 @@ License URL: https://github.com/googleapis/go-genproto/blob/1e707ab9fbc2/googlea
  
 ----------
 Module: google.golang.org/genproto/googleapis/rpc
-Version: v0.0.0-20261202194610-22e8acf14972
+Version: v0.0.0-20261208174415-ec42e8b014cb
 License: Apache-2.0
-License URL: https://github.com/googleapis/go-genproto/blob/22e8acf14972/googleapis/rpc/LICENSE
+License URL: https://github.com/googleapis/go-genproto/blob/ec42e8b014cb/googleapis/rpc/LICENSE
  
 ----------
 Module: google.golang.org/grpc
