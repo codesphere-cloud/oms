@@ -20,9 +20,9 @@ type HTTP interface {
 	Download(url string, file io.Writer, quiet bool) error
 }
 
-// HTTPWrapper is the production HTTP implementation based on an HttpClient.
+// HTTPWrapper is the production HTTP implementation based on an HTTPClient.
 type HTTPWrapper struct {
-	HTTPClient HttpClient
+	HTTPClient HTTPClient
 	// ctx is the command context. Requests are cancelled with it.
 	ctx context.Context
 }

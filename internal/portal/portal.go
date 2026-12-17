@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +24,54 @@ import (
 
 var errDownloadRangeNotSatisfiable = errors.New("download range not satisfiable")
 
+// rangeNotSatisfiableError is a 416 response to a resumed download. CompleteLength
+// is the artifact size from the Content-Range header, or -1 if the portal did not send it.
+type rangeNotSatisfiableError struct {
+	CompleteLength int
+}
+
+func (e *rangeNotSatisfiableError) Error() string {
+	return fmt.Sprintf("HTTP %d: %v", http.StatusRequestedRangeNotSatisfiable, errDownloadRangeNotSatisfiable)
+}
+
+func (e *rangeNotSatisfiableError) Unwrap() error {
+	return errDownloadRangeNotSatisfiable
+}
+
+// completeLength returns the artifact size of a 416 response's Content-Range
+// header ("bytes */<size>"), or -1 if the header is missing or malformed.
+func completeLength(contentRange string) int {
+	size, ok := strings.CutPrefix(contentRange, "bytes */")
+	if !ok {
+		return -1
+	}
+
+	n, err := strconv.Atoi(size)
+	if err != nil || n < 0 {
+		return -1
+	}
+
+	return n
+}
+
+// portalStatusError is a non-2xx response of the OMS-Portal. It keeps the status
+// code so callers can tell transient server failures from client errors.
+type portalStatusError struct {
+	StatusCode int
+	Body       string
+}
+
+func (e *portalStatusError) Error() string {
+	if e.Body == "" {
+		return fmt.Sprintf("OMS-Portal returned status %d with an empty response body", e.StatusCode)
+	}
+
+	return fmt.Sprintf("OMS-Portal returned status %d: %s", e.StatusCode, e.Body)
+}
+
+// Portal is the client API of the OMS-Portal, which lists, downloads and verifies
+// packages and manages API keys.
+//
 //mockery:generate: true
 type Portal interface {
 	ListBuilds(product Product, sort string) (availablePackages Builds, err error)
@@ -35,29 +84,32 @@ type Portal interface {
 	ListAPIKeys() ([]ApiKey, error)
 }
 
-type PortalClient struct {
+// Client is the production Portal implementation talking to the OMS-Portal API.
+type Client struct {
 	Env        env.Env
-	HttpClient HttpClient
+	HTTPClient HTTPClient
 	// ctx is the command context. Portal requests are cancelled with it.
 	ctx context.Context
 }
 
+// HTTPClient sends HTTP requests.
+//
 //mockery:generate: true
-type HttpClient interface {
+type HTTPClient interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
 // NewPortalClient returns a portal client whose requests are cancelled with ctx.
-func NewPortalClient(ctx context.Context) *PortalClient {
-	return &PortalClient{
+func NewPortalClient(ctx context.Context) *Client {
+	return &Client{
 		Env:        env.NewEnv(),
-		HttpClient: http.DefaultClient,
+		HTTPClient: http.DefaultClient,
 		ctx:        ctx,
 	}
 }
 
 // context returns the client's context, or a background context for a client built without one.
-func (c *PortalClient) context() context.Context {
+func (c *Client) context() context.Context {
 	if c.ctx == nil {
 		return context.Background()
 	}
@@ -65,20 +117,23 @@ func (c *PortalClient) context() context.Context {
 	return c.ctx
 }
 
+// Product is a product whose packages the OMS-Portal provides.
 type Product string
 
+// Products provided by the OMS-Portal.
 const (
 	CodesphereProduct Product = "codesphere"
 	OmsProduct        Product = "oms"
 )
 
+// Sort orders of the OMS-Portal package list.
 const (
 	SortSemver = "semver"
 	SortDate   = "date"
 )
 
-// AuthorizedHttpRequest sends a HTTP request with the necessary authorization headers.
-func (c *PortalClient) AuthorizedHttpRequest(req *http.Request) (resp *http.Response, err error) {
+// AuthorizedHTTPRequest sends a HTTP request with the necessary authorization headers.
+func (c *Client) AuthorizedHTTPRequest(req *http.Request) (resp *http.Response, err error) {
 	apiKey, err := c.Env.GetOmsPortalApiKey()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get API Key: %w", err)
@@ -86,7 +141,7 @@ func (c *PortalClient) AuthorizedHttpRequest(req *http.Request) (resp *http.Resp
 
 	req.Header.Set("X-API-Key", apiKey)
 
-	resp, err = c.HttpClient.Do(req)
+	resp, err = c.HTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
@@ -105,9 +160,9 @@ func (c *PortalClient) AuthorizedHttpRequest(req *http.Request) (resp *http.Resp
 
 // isOKResponseStatus checks the status code in the response
 // if status is not a 2xx response it returns an error and logs some info for the user depending on the required steps
-func (c *PortalClient) isOKResponseStatus(resp *http.Response) error {
+func (c *Client) isOKResponseStatus(resp *http.Response) error {
 	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
-		return fmt.Errorf("HTTP %d: %w", resp.StatusCode, errDownloadRangeNotSatisfiable)
+		return &rangeNotSatisfiableError{CompleteLength: completeLength(resp.Header.Get("Content-Range"))}
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -132,18 +187,14 @@ func (c *PortalClient) isOKResponseStatus(resp *http.Response) error {
 			log.Println("Please check if the OMS-Portal URL is correct and instance is healthy and reachable at:", c.Env.GetOmsPortalApi())
 		}
 
-		if respBody == "" {
-			return fmt.Errorf("OMS-Portal returned status %d with an empty response body", resp.StatusCode)
-		}
-
-		return fmt.Errorf("OMS-Portal returned status %d: %s", resp.StatusCode, respBody)
+		return &portalStatusError{StatusCode: resp.StatusCode, Body: respBody}
 	}
 
 	return nil
 }
 
-// HttpRequest sends an unauthorized HTTP request to the portal API with the specified method, path, and body.
-func (c *PortalClient) HttpRequest(method string, path string, body []byte) (*http.Response, error) {
+// HTTPRequest sends an unauthorized HTTP request to the portal API with the specified method, path, and body.
+func (c *Client) HTTPRequest(method string, path string, body []byte) (*http.Response, error) {
 	requestBody := bytes.NewBuffer(body)
 
 	url, err := url.JoinPath(c.Env.GetOmsPortalApi(), path)
@@ -161,7 +212,7 @@ func (c *PortalClient) HttpRequest(method string, path string, body []byte) (*ht
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	resp, err := c.AuthorizedHttpRequest(req)
+	resp, err := c.AuthorizedHTTPRequest(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed during authorized HTTP request: %w", err)
 	}
@@ -170,8 +221,8 @@ func (c *PortalClient) HttpRequest(method string, path string, body []byte) (*ht
 }
 
 // GetBody sends a GET request to the specified path and returns the response body and status code.
-func (c *PortalClient) GetBody(path string) ([]byte, int, error) {
-	resp, err := c.HttpRequest(http.MethodGet, path, []byte{})
+func (c *Client) GetBody(path string) ([]byte, int, error) {
+	resp, err := c.HTTPRequest(http.MethodGet, path, []byte{})
 	if err != nil || resp == nil {
 		return nil, 0, fmt.Errorf("GET failed: %w", err)
 	}
@@ -188,13 +239,13 @@ func (c *PortalClient) GetBody(path string) ([]byte, int, error) {
 // ListBuilds retrieves the list of available builds for the specified product.
 // The sort parameter controls server-side ordering: "semver" (by semantic version)
 // or "date" (by build date).
-func (c *PortalClient) ListBuilds(product Product, sort string) (Builds, error) {
-	requestUrl, err := url.JoinPath(c.Env.GetOmsPortalApi(), fmt.Sprintf("/packages/%s", product))
+func (c *Client) ListBuilds(product Product, sort string) (Builds, error) {
+	requestURL, err := url.JoinPath(c.Env.GetOmsPortalApi(), fmt.Sprintf("/packages/%s", product))
 	if err != nil {
 		return Builds{}, fmt.Errorf("failed to generate URL: %w", err)
 	}
 
-	u, parseErr := url.Parse(requestUrl)
+	u, parseErr := url.Parse(requestURL)
 	if parseErr != nil {
 		return Builds{}, fmt.Errorf("failed to parse URL: %w", parseErr)
 	}
@@ -202,14 +253,14 @@ func (c *PortalClient) ListBuilds(product Product, sort string) (Builds, error) 
 	q := u.Query()
 	q.Set("sort", sort)
 	u.RawQuery = q.Encode()
-	requestUrl = u.String()
+	requestURL = u.String()
 
-	req, err := http.NewRequestWithContext(c.context(), http.MethodGet, requestUrl, nil)
+	req, err := http.NewRequestWithContext(c.context(), http.MethodGet, requestURL, nil)
 	if err != nil {
 		return Builds{}, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	resp, err := c.AuthorizedHttpRequest(req)
+	resp, err := c.AuthorizedHTTPRequest(req)
 	if err != nil {
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
@@ -233,7 +284,7 @@ func (c *PortalClient) ListBuilds(product Product, sort string) (Builds, error) 
 }
 
 // GetBuild retrieves a specific build for the given product, version, and hash.
-func (c *PortalClient) GetBuild(product Product, version string, hash string) (Build, error) {
+func (c *Client) GetBuild(product Product, version string, hash string) (Build, error) {
 	packages, err := c.ListBuilds(product, SortDate)
 	if err != nil {
 		return Build{}, fmt.Errorf("failed to list %s packages: %w", product, err)
@@ -267,7 +318,7 @@ func (c *PortalClient) GetBuild(product Product, version string, hash string) (B
 }
 
 // DownloadBuildArtifact downloads the build artifact for the specified product and build.
-func (c *PortalClient) DownloadBuildArtifact(ctx context.Context, product Product, build Build, file io.Writer, startByte int, quiet bool) error {
+func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, build Build, file io.Writer, startByte int, quiet bool) error {
 	reqBody, err := json.Marshal(build)
 	if err != nil {
 		return fmt.Errorf("failed to generate request body: %w", err)
@@ -280,7 +331,9 @@ func (c *PortalClient) DownloadBuildArtifact(ctx context.Context, product Produc
 
 	bodyReader := bytes.NewBuffer(reqBody)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, bodyReader)
+	trace := &connectionTrace{}
+
+	req, err := http.NewRequestWithContext(trace.withTrace(ctx), http.MethodGet, url, bodyReader)
 	if err != nil {
 		return fmt.Errorf("failed to create GET request to download build: %w", err)
 	}
@@ -293,9 +346,9 @@ func (c *PortalClient) DownloadBuildArtifact(ctx context.Context, product Produc
 	// Download the file from startByte to allow resuming
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.AuthorizedHttpRequest(req)
+	resp, err := c.AuthorizedHTTPRequest(req)
 	if err != nil {
-		return fmt.Errorf("GET request to download build failed: %w", err)
+		return fmt.Errorf("GET request to download build failed: %w", trace.tag(err))
 	}
 
 	defer func() { _ = resp.Body.Close() }()
@@ -307,7 +360,13 @@ func (c *PortalClient) DownloadBuildArtifact(ctx context.Context, product Produc
 		counter = NewWriteCounter(file)
 	}
 
-	_, err = io.Copy(counter, resp.Body)
+	body := responseBodyReader{body: resp.Body}
+
+	if err := skipIgnoredRange(resp.StatusCode, body, startByte); err != nil {
+		return err
+	}
+
+	_, err = io.Copy(counter, body)
 	if err != nil {
 		return fmt.Errorf("failed to copy response body to file: %w", err)
 	}
@@ -317,7 +376,35 @@ func (c *PortalClient) DownloadBuildArtifact(ctx context.Context, product Produc
 	return nil
 }
 
-func (c *PortalClient) VerifyBuildArtifactDownload(file io.Reader, download Build) error {
+// errLocalFileLargerThanArtifact means that a resumed download's local file is
+// larger than the artifact, for example a stale partial file of another build.
+var errLocalFileLargerThanArtifact = errors.New("local file is larger than the artifact, delete it to download the package again")
+
+// skipIgnoredRange discards the bytes before startByte when the portal ignored
+// the Range header and sent the whole artifact, so they are not appended twice.
+func skipIgnoredRange(statusCode int, body io.Reader, startByte int) error {
+	if startByte <= 0 || statusCode != http.StatusOK {
+		return nil
+	}
+
+	log.Printf("OMS-Portal ignored the range request, skipping the first %d bytes\n", startByte)
+
+	skipped, err := io.CopyN(io.Discard, body, int64(startByte))
+	if errors.Is(err, io.EOF) {
+		// io.EOF is not wrapped: the portal sent the whole artifact, so retrying cannot help.
+		return fmt.Errorf("%w: the OMS-Portal sent %d bytes, but the local file already has %d bytes", errLocalFileLargerThanArtifact, skipped, startByte)
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to skip already downloaded bytes: %w", err)
+	}
+
+	return nil
+}
+
+// VerifyBuildArtifactDownload compares the MD5 checksum of file with the checksum
+// the portal reported for the artifact of download. Builds without a checksum are not verified.
+func (c *Client) VerifyBuildArtifactDownload(file io.Reader, download Build) error {
 	// skip if oms-portal does not provide MD5Sum (older builds)
 	if download.Artifacts[0].Md5Sum == "" {
 		return nil
@@ -344,7 +431,7 @@ func (c *PortalClient) VerifyBuildArtifactDownload(file io.Reader, download Buil
 }
 
 // RegisterAPIKey registers a new API key with the specified parameters.
-func (c *PortalClient) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error) {
+func (c *Client) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error) {
 	req := struct {
 		Owner        string    `json:"owner"`
 		Organization string    `json:"organization"`
@@ -362,7 +449,7 @@ func (c *PortalClient) RegisterAPIKey(owner string, organization string, role st
 		return nil, fmt.Errorf("failed to generate request body: %w", err)
 	}
 
-	resp, err := c.HttpRequest(http.MethodPost, "/key/register", reqBody)
+	resp, err := c.HTTPRequest(http.MethodPost, "/key/register", reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("POST request to register API key failed: %w", err)
 	}
@@ -384,11 +471,11 @@ func (c *PortalClient) RegisterAPIKey(owner string, organization string, role st
 }
 
 // RevokeAPIKey revokes the API key with the specified key ID.
-func (c *PortalClient) RevokeAPIKey(keyId string) error {
+func (c *Client) RevokeAPIKey(keyID string) error {
 	req := struct {
 		KeyID string `json:"keyId"`
 	}{
-		KeyID: keyId,
+		KeyID: keyID,
 	}
 
 	reqBody, err := json.Marshal(req)
@@ -396,7 +483,7 @@ func (c *PortalClient) RevokeAPIKey(keyId string) error {
 		return fmt.Errorf("failed to generate request body: %w", err)
 	}
 
-	resp, err := c.HttpRequest(http.MethodPost, "/key/revoke", reqBody)
+	resp, err := c.HTTPRequest(http.MethodPost, "/key/revoke", reqBody)
 	if err != nil {
 		return fmt.Errorf("POST request to revoke API key failed: %w", err)
 	}
@@ -408,7 +495,7 @@ func (c *PortalClient) RevokeAPIKey(keyId string) error {
 }
 
 // UpdateAPIKey updates the expiration date of the specified API key.
-func (c *PortalClient) UpdateAPIKey(key string, expiresAt time.Time) error {
+func (c *Client) UpdateAPIKey(key string, expiresAt time.Time) error {
 	req := struct {
 		Key       string    `json:"keyId"`
 		ExpiresAt time.Time `json:"expiresAt"`
@@ -422,7 +509,7 @@ func (c *PortalClient) UpdateAPIKey(key string, expiresAt time.Time) error {
 		return fmt.Errorf("failed to generate request body: %w", err)
 	}
 
-	resp, err := c.HttpRequest(http.MethodPost, "/key/update", reqBody)
+	resp, err := c.HTTPRequest(http.MethodPost, "/key/update", reqBody)
 	if err != nil {
 		return fmt.Errorf("POST request to update API key failed: %w", err)
 	}
@@ -434,7 +521,7 @@ func (c *PortalClient) UpdateAPIKey(key string, expiresAt time.Time) error {
 }
 
 // ListAPIKeys retrieves the list of API keys.
-func (c *PortalClient) ListAPIKeys() ([]ApiKey, error) {
+func (c *Client) ListAPIKeys() ([]ApiKey, error) {
 	res, _, err := c.GetBody("/keys")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list api keys: %w", err)
@@ -450,7 +537,7 @@ func (c *PortalClient) ListAPIKeys() ([]ApiKey, error) {
 
 // GetHealth checks the response of the OMS-Portal health endpoint
 // returns an error if portal is unhealthy
-func (c *PortalClient) GetHealth() error {
+func (c *Client) GetHealth() error {
 	url, err := url.JoinPath(c.Env.GetOmsPortalApi(), "health")
 	if err != nil {
 		return fmt.Errorf("failed to get generate health URL: %w", err)
@@ -461,7 +548,7 @@ func (c *PortalClient) GetHealth() error {
 		return fmt.Errorf("failed to create healthcheck request: %w", err)
 	}
 
-	resp, err := c.HttpClient.Do(req)
+	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to send health request: %w", err)
 	}

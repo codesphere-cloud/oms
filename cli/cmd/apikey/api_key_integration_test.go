@@ -39,7 +39,7 @@ var _ = Describe("API Key Integration Tests", func() {
 
 		portalClient = portal.NewPortalClient(context.Background())
 		// test env wrapper
-		portalClient.(*portal.PortalClient).Env = NewTestEnv(apiKey, os.Getenv("OMS_PORTAL_API"), "")
+		portalClient.(*portal.Client).Env = NewTestEnv(apiKey, os.Getenv("OMS_PORTAL_API"), "")
 
 		// test data
 		testOwner = fmt.Sprintf("integration-test-%d@test.com", time.Now().Unix())
