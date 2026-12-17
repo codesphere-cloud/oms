@@ -83,7 +83,7 @@ func expectRegistryAPIUnavailable(client *installer.MockRegistryPolicyClient, ki
 }
 
 func registryResourceNotFound(resource string) error {
-	return apierrors.NewNotFound(schema.GroupResource{Group: "admissionregistration.k8s.io", Resource: resource}, "codesphere-image-registry")
+	return apierrors.NewNotFound(schema.GroupResource{Group: "admissionregistration.k8s.io", Resource: resource}, "codesphere-image-registry") //nolint:wrapcheck // Builds the fake NotFound error the mocked client returns.
 }
 
 func registryAPIUnavailable(kind, apiVersion string) error {
