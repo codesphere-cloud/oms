@@ -47,6 +47,11 @@ func (b *Bootstrapper) EnsureInstallConfig() error {
 		return err
 	}
 
+	err = b.validateAirgappedHostOSes()
+	if err != nil {
+		return err
+	}
+
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" && cfg != nil && cfg.Operations != nil && cfg.Operations.Codesphere.Version != "" {
 		b.Env.InstallVersion = cfg.Operations.Codesphere.Version
 		if b.Env.InstallHash == "" {

@@ -323,6 +323,10 @@ func (n *Node) EnsureOmsDependencies() error {
 	return nil
 }
 
+// restartSSHDaemonCommand restarts the SSH daemon under its unit name: ssh.service on Ubuntu, where
+// 24.04 no longer provides the sshd.service alias, and sshd.service on RHEL.
+const restartSSHDaemonCommand = "sudo systemctl restart ssh.service 2>/dev/null || sudo systemctl restart sshd.service"
+
 // HasAcceptEnvConfigured checks if AcceptEnv is configured
 func (n *Node) HasAcceptEnvConfigured() bool {
 	checkCommand := "sudo grep -qxF 'AcceptEnv OMS_PORTAL_API_KEY OMS_PORTAL_API OMS_REGISTRY_PASSWORD' /etc/ssh/sshd_config >/dev/null 2>&1"
@@ -340,7 +344,7 @@ func (n *Node) HasAcceptEnvConfigured() bool {
 func (n *Node) ConfigureAcceptEnv() error {
 	cmds := []string{
 		"sudo sh -c \"grep -qxF 'AcceptEnv OMS_PORTAL_API_KEY OMS_PORTAL_API OMS_REGISTRY_PASSWORD' /etc/ssh/sshd_config || printf '\\nAcceptEnv OMS_PORTAL_API_KEY OMS_PORTAL_API OMS_REGISTRY_PASSWORD\\n' >> /etc/ssh/sshd_config\"",
-		"sudo systemctl restart sshd",
+		restartSSHDaemonCommand,
 	}
 	for _, cmd := range cmds {
 		err := n.RunSSHCommand("ubuntu", cmd)
@@ -381,7 +385,7 @@ func (n *Node) EnableRootLogin() error {
 	cmds := []string{
 		"sudo sed -i 's/^#\\?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config",
 		"sudo sed -i 's/no-port-forwarding.*$//g' /root/.ssh/authorized_keys",
-		"sudo systemctl restart sshd",
+		restartSSHDaemonCommand,
 	}
 	for _, cmd := range cmds {
 		err := n.RunSSHCommand("ubuntu", cmd)
