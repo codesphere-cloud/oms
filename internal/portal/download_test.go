@@ -158,6 +158,39 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 		Expect(download()).To(MatchError(ContainSubstring("no such host")))
 	})
 
+	It("retries a dial timeout while the command context is still active", func() {
+		// net reports dial timeouts as errors that match context.DeadlineExceeded.
+		dialTimeout := &url.Error{Op: "Get", URL: "https://oms-portal", Err: &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}}
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			Return(fmt.Errorf("GET request to download build failed: %w", dialTimeout)).Once()
+		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			RunAndReturn(writeAndFail("contents", nil)).Once()
+		expectVerifiedContents("contents")
+
+		Expect(download()).To(Succeed())
+	})
+
+	It("does not retry when the command deadline has expired", func() {
+		expiredCtx, cancel := context.WithDeadline(ctx, time.Unix(0, 0))
+		DeferCleanup(cancel)
+
+		ctx = expiredCtx
+
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			Return(fmt.Errorf("request failed: %w", context.DeadlineExceeded)).Once()
+
+		Expect(download()).To(MatchError(context.DeadlineExceeded))
+	})
+
+	It("does not retry a connection that the local system denies", func() {
+		denied := &url.Error{Op: "Get", URL: "https://oms-portal", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.EACCES)}}
+		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
+			Return(fmt.Errorf("GET request to download build failed: %w", denied)).Once()
+
+		Expect(download()).To(MatchError(syscall.EACCES))
+	})
+
 	It("stops retrying when the wait is interrupted", func() {
 		p.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, mock.Anything, mock.Anything, 0, true).
 			Return(io.ErrUnexpectedEOF).Once()
@@ -302,7 +335,9 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 
 		It("accepts a complete file without a checksum when the portal reports its size", func() {
 			build.Artifacts[0].Md5Sum = ""
+
 			Expect(os.WriteFile(destination, []byte(complete), 0o600)).To(Succeed())
+
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
 				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
@@ -315,7 +350,9 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 
 		It("rejects a file without a checksum whose size differs from the artifact", func() {
 			build.Artifacts[0].Md5Sum = ""
+
 			Expect(os.WriteFile(destination, []byte(complete+" stale"), 0o600)).To(Succeed())
+
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
 				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
@@ -328,7 +365,9 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 
 		It("explains that a file without a checksum may be complete when the portal reports no size", func() {
 			build.Artifacts[0].Md5Sum = ""
+
 			Expect(os.WriteFile(destination, []byte(complete), 0o600)).To(Succeed())
+
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
 			}
@@ -340,6 +379,7 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 
 		It("does not retry when the portal ignores the range request and the local file is larger than the artifact", func() {
 			Expect(os.WriteFile(destination, []byte(complete+" stale"), 0o600)).To(Succeed())
+
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				_, err := w.Write([]byte(complete))
 				Expect(err).NotTo(HaveOccurred())

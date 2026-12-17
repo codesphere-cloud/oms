@@ -131,6 +131,7 @@ var _ = Describe("EnsureCodespherePackage", func() {
 
 		It("verifies the complete file after an empty 206 response", func() {
 			withChecksum()
+
 			status = http.StatusPartialContent
 
 			result, err := ensureCached(complete)

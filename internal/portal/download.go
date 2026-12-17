@@ -293,6 +293,9 @@ var transientNetworkErrors = []error{
 	syscall.ETIMEDOUT,
 	syscall.EHOSTUNREACH,
 	syscall.ENETUNREACH,
+	syscall.ENETDOWN,
+	syscall.ENETRESET,
+	syscall.EHOSTDOWN,
 }
 
 // isRetryableDownloadError reports whether err is a transient failure, such as
@@ -300,7 +303,9 @@ var transientNetworkErrors = []error{
 // Every failure to read a started response is transient. Local write errors,
 // certificate errors, unknown hosts and other permanent failures are not retried.
 func isRetryableDownloadError(ctx context.Context, err error) bool {
-	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	// Only the command context decides about deadlines: dial and transport
+	// timeouts also match context.DeadlineExceeded, but they are transient.
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 		return false
 	}
 
@@ -327,16 +332,12 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 		}
 	}
 
-	// *url.Error implements net.Error for every failed request, so only
-	// timeouts and failed socket operations are treated as transient.
+	// *url.Error implements net.Error for every failed request, so only timeouts
+	// are treated as transient. Other socket errors, such as EACCES or a TLS alert,
+	// are retried only if they are listed in transientNetworkErrors.
 	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return true
-	}
 
-	var opErr *net.OpError
-
-	return errors.As(err, &opErr)
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 // isPermanentDownloadError reports whether err cannot be fixed by retrying:
