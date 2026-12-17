@@ -300,6 +300,57 @@ var _ = Describe("DownloadAndVerifyBuild", func() {
 			Expect(requests).To(HaveLen(1))
 		})
 
+		It("accepts a complete file without a checksum when the portal reports its size", func() {
+			build.Artifacts[0].Md5Sum = ""
+			Expect(os.WriteFile(destination, []byte(complete), 0o600)).To(Succeed())
+			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
+				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
+			}
+
+			Expect(downloadFromPortal()).To(Succeed())
+			Expect(requests).To(Equal([]string{fmt.Sprintf("bytes=%d-", len(complete))}))
+			expectDownloaded()
+		})
+
+		It("rejects a file without a checksum whose size differs from the artifact", func() {
+			build.Artifacts[0].Md5Sum = ""
+			Expect(os.WriteFile(destination, []byte(complete+" stale"), 0o600)).To(Succeed())
+			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
+				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
+			}
+
+			err := downloadFromPortal()
+			Expect(err).To(MatchError(ContainSubstring(fmt.Sprintf("has %d bytes, but the artifact has %d bytes", len(complete)+len(" stale"), len(complete)))))
+			Expect(requests).To(HaveLen(1))
+		})
+
+		It("explains that a file without a checksum may be complete when the portal reports no size", func() {
+			build.Artifacts[0].Md5Sum = ""
+			Expect(os.WriteFile(destination, []byte(complete), 0o600)).To(Succeed())
+			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
+				http.Error(w, "range not satisfiable", http.StatusRequestedRangeNotSatisfiable)
+			}
+
+			err := downloadFromPortal()
+			Expect(err).To(MatchError(ContainSubstring("may already be complete")))
+			Expect(requests).To(HaveLen(1))
+		})
+
+		It("does not retry when the portal ignores the range request and the local file is larger than the artifact", func() {
+			Expect(os.WriteFile(destination, []byte(complete+" stale"), 0o600)).To(Succeed())
+			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
+				_, err := w.Write([]byte(complete))
+				Expect(err).NotTo(HaveOccurred())
+			}
+
+			err := downloadFromPortal()
+			Expect(err).To(MatchError(ContainSubstring("local file is larger than the artifact")))
+			Expect(errors.Is(err, io.EOF)).To(BeFalse())
+			Expect(requests).To(HaveLen(1))
+		})
+
 		It("does not retry client errors of the portal", func() {
 			respond = func(w http.ResponseWriter, _ *http.Request, _ int) {
 				http.Error(w, "package not found", http.StatusNotFound)
@@ -359,6 +410,47 @@ var _ = Describe("DownloadAndVerifyBuild over HTTP/2", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(protos).To(Equal([]int{2, 2}))
 		Expect(requests).To(Equal([]string{"", "bytes=8-"}))
+
+		contents, err := os.ReadFile(destination)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(contents)).To(Equal(complete))
+	})
+})
+
+var _ = Describe("DownloadAndVerifyBuild over HTTP/2 before the response", func() {
+	It("retries after the portal's ingress resets the stream before sending headers", func() {
+		const complete = "complete package contents"
+
+		requests := 0
+		server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			requests++
+			if requests == 1 {
+				// Aborting before the headers resets the stream with INTERNAL_ERROR,
+				// which net/http returns from Do instead of retrying it itself.
+				panic(http.ErrAbortHandler)
+			}
+
+			_, _ = w.Write([]byte(complete))
+		}))
+		server.EnableHTTP2 = true
+		server.StartTLS()
+		DeferCleanup(server.Close)
+
+		GinkgoT().Setenv("OMS_PORTAL_API", server.URL)
+		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "test-key")
+
+		ctx := context.Background()
+		client := portal.NewPortalClient(ctx)
+		client.HTTPClient = server.Client()
+		build := portal.Build{Version: "master", Hash: "a20b4045e7", Artifacts: []portal.Artifact{{Filename: "installer.tar.gz"}}}
+		destination := filepath.Join(GinkgoT().TempDir(), "installer.tar.gz")
+		sleeper := portal.NewMockSleeper(GinkgoT())
+		sleeper.EXPECT().Sleep(ctx, 2*time.Second).Return(nil).Once()
+		opts := portal.DownloadOptions{Quiet: true, Sleeper: sleeper}
+
+		err := portal.DownloadAndVerifyBuild(ctx, client, intutil.NewFilesystemWriter(), portal.CodesphereProduct, build, "installer.tar.gz", destination, opts)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(requests).To(Equal(2))
 
 		contents, err := os.ReadFile(destination)
 		Expect(err).NotTo(HaveOccurred())

@@ -13,7 +13,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -121,6 +123,11 @@ func downloadWithRetry(ctx context.Context, p Portal, out *os.File, product Prod
 			return nil
 		}
 
+		var rangeErr *rangeNotSatisfiableError
+		if errors.As(err, &rangeErr) {
+			return unacceptedRangeError(rangeErr, out.Name(), fileSize)
+		}
+
 		newSize, sizeErr := sizeOf(out)
 		if sizeErr != nil {
 			return fmt.Errorf("failed to download build: %w", errors.Join(err, sizeErr))
@@ -148,11 +155,27 @@ func downloadWithRetry(ctx context.Context, p Portal, out *os.File, product Prod
 }
 
 // acceptsExistingFile reports whether a resumed download that the portal
-// answered with 416 may continue to verification. A resume at EOF may return
-// 416, so the existing file is accepted only if the portal supplied a checksum
-// that verification can check.
+// answered with 416 may continue to verification. A resume at EOF returns 416,
+// so the existing file is accepted if verification can check its checksum or if
+// the portal reports an artifact size equal to the file's size.
 func acceptsExistingFile(err error, fileSize int, download Build) bool {
-	return fileSize > 0 && download.Artifacts[0].Md5Sum != "" && errors.Is(err, errDownloadRangeNotSatisfiable)
+	var rangeErr *rangeNotSatisfiableError
+	if fileSize == 0 || !errors.As(err, &rangeErr) {
+		return false
+	}
+
+	return download.Artifacts[0].Md5Sum != "" || rangeErr.CompleteLength == fileSize
+}
+
+// unacceptedRangeError explains a 416 response that acceptsExistingFile rejected.
+func unacceptedRangeError(err *rangeNotSatisfiableError, path string, fileSize int) error {
+	if err.CompleteLength >= 0 {
+		return fmt.Errorf("failed to download build: %w: %q has %d bytes, but the artifact has %d bytes; delete the file to download the package again",
+			err, path, fileSize, err.CompleteLength)
+	}
+
+	return fmt.Errorf("failed to download build: %w: %q (%d bytes) may already be complete, but the OMS-Portal reports neither checksum nor size to verify it; delete the file to download the package again",
+		err, path, fileSize)
 }
 
 // destinationWriteError marks a failure to write the download destination,
@@ -217,6 +240,47 @@ func (r responseBodyReader) Read(p []byte) (int, error) {
 	return n, err //nolint:wrapcheck // io.EOF must reach io.Copy unwrapped.
 }
 
+// connectionLostError marks a request that failed after a connection to the
+// portal was established but before any response arrived, for example an HTTP/2
+// GOAWAY or stream reset of a restarting ingress. net/http does not export the
+// HTTP/2 error types. Certificate and DNS errors happen before the connection is
+// established, so they are never tagged.
+type connectionLostError struct {
+	err error
+}
+
+func (e *connectionLostError) Error() string {
+	return fmt.Sprintf("connection to the OMS-Portal lost before the response: %v", e.err)
+}
+
+func (e *connectionLostError) Unwrap() error {
+	return e.err
+}
+
+// connectionTrace records whether a request got a connection and a response.
+// Its hooks run on transport goroutines.
+type connectionTrace struct {
+	connected atomic.Bool
+	responded atomic.Bool
+}
+
+func (t *connectionTrace) withTrace(ctx context.Context) context.Context {
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn:              func(httptrace.GotConnInfo) { t.connected.Store(true) },
+		GotFirstResponseByte: func() { t.responded.Store(true) },
+	})
+}
+
+// tag marks err as connectionLostError if the request failed between getting
+// a connection and receiving the first response byte.
+func (t *connectionTrace) tag(err error) error {
+	if !t.connected.Load() || t.responded.Load() {
+		return err
+	}
+
+	return &connectionLostError{err: err}
+}
+
 // transientNetworkErrors are connection failures caused by a terminated or
 // restarting portal pod, a load balancer without a ready backend or a network hiccup.
 var transientNetworkErrors = []error{
@@ -244,8 +308,11 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 		return false
 	}
 
-	var bodyErr *responseBodyError
-	if errors.As(err, &bodyErr) {
+	var (
+		bodyErr *responseBodyError
+		connErr *connectionLostError
+	)
+	if errors.As(err, &bodyErr) || errors.As(err, &connErr) {
 		return true
 	}
 

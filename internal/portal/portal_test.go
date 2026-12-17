@@ -332,7 +332,10 @@ var _ = Describe("Client", func() {
 
 			err := client.DownloadBuildArtifact(ctx, product, build, NewFakeWriter(), 0, false)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(reqCtx).To(BeIdenticalTo(ctx))
+			Expect(reqCtx.Err()).NotTo(HaveOccurred())
+
+			cancel()
+			Expect(reqCtx.Err()).To(MatchError(context.Canceled))
 		})
 	})
 

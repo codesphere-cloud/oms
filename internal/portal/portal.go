@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,36 @@ import (
 )
 
 var errDownloadRangeNotSatisfiable = errors.New("download range not satisfiable")
+
+// rangeNotSatisfiableError is a 416 response to a resumed download. CompleteLength
+// is the artifact size from the Content-Range header, or -1 if the portal did not send it.
+type rangeNotSatisfiableError struct {
+	CompleteLength int
+}
+
+func (e *rangeNotSatisfiableError) Error() string {
+	return fmt.Sprintf("HTTP %d: %v", http.StatusRequestedRangeNotSatisfiable, errDownloadRangeNotSatisfiable)
+}
+
+func (e *rangeNotSatisfiableError) Unwrap() error {
+	return errDownloadRangeNotSatisfiable
+}
+
+// completeLength returns the artifact size of a 416 response's Content-Range
+// header ("bytes */<size>"), or -1 if the header is missing or malformed.
+func completeLength(contentRange string) int {
+	size, ok := strings.CutPrefix(contentRange, "bytes */")
+	if !ok {
+		return -1
+	}
+
+	n, err := strconv.Atoi(size)
+	if err != nil || n < 0 {
+		return -1
+	}
+
+	return n
+}
 
 // portalStatusError is a non-2xx response of the OMS-Portal. It keeps the status
 // code so callers can tell transient server failures from client errors.
@@ -131,7 +162,7 @@ func (c *Client) AuthorizedHTTPRequest(req *http.Request) (resp *http.Response, 
 // if status is not a 2xx response it returns an error and logs some info for the user depending on the required steps
 func (c *Client) isOKResponseStatus(resp *http.Response) error {
 	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
-		return fmt.Errorf("HTTP %d: %w", resp.StatusCode, errDownloadRangeNotSatisfiable)
+		return &rangeNotSatisfiableError{CompleteLength: completeLength(resp.Header.Get("Content-Range"))}
 	}
 
 	if resp.StatusCode == http.StatusUnauthorized {
@@ -300,7 +331,9 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 
 	bodyReader := bytes.NewBuffer(reqBody)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, bodyReader)
+	trace := &connectionTrace{}
+
+	req, err := http.NewRequestWithContext(trace.withTrace(ctx), http.MethodGet, url, bodyReader)
 	if err != nil {
 		return fmt.Errorf("failed to create GET request to download build: %w", err)
 	}
@@ -315,7 +348,7 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 
 	resp, err := c.AuthorizedHTTPRequest(req)
 	if err != nil {
-		return fmt.Errorf("GET request to download build failed: %w", err)
+		return fmt.Errorf("GET request to download build failed: %w", trace.tag(err))
 	}
 
 	defer func() { _ = resp.Body.Close() }()
@@ -343,6 +376,10 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 	return nil
 }
 
+// errLocalFileLargerThanArtifact means that a resumed download's local file is
+// larger than the artifact, for example a stale partial file of another build.
+var errLocalFileLargerThanArtifact = errors.New("local file is larger than the artifact, delete it to download the package again")
+
 // skipIgnoredRange discards the bytes before startByte when the portal ignored
 // the Range header and sent the whole artifact, so they are not appended twice.
 func skipIgnoredRange(statusCode int, body io.Reader, startByte int) error {
@@ -352,7 +389,13 @@ func skipIgnoredRange(statusCode int, body io.Reader, startByte int) error {
 
 	log.Printf("OMS-Portal ignored the range request, skipping the first %d bytes\n", startByte)
 
-	if _, err := io.CopyN(io.Discard, body, int64(startByte)); err != nil {
+	skipped, err := io.CopyN(io.Discard, body, int64(startByte))
+	if errors.Is(err, io.EOF) {
+		// io.EOF is not wrapped: the portal sent the whole artifact, so retrying cannot help.
+		return fmt.Errorf("%w: the OMS-Portal sent %d bytes, but the local file already has %d bytes", errLocalFileLargerThanArtifact, skipped, startByte)
+	}
+
+	if err != nil {
 		return fmt.Errorf("failed to skip already downloaded bytes: %w", err)
 	}
 
