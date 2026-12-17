@@ -141,12 +141,12 @@ func (b *Bootstrapper) EnsureLocalContainerRegistry() error {
 		return err
 	}
 
-	hostOSSettings, err := b.Env.HostOS.settings()
-	if err != nil {
-		return fmt.Errorf("failed to get the host OS settings for the local registry: %w", err)
+	if err := b.ensureDataCenters(); err != nil {
+		return err
 	}
 
-	if err := b.ensureDataCenters(); err != nil {
+	hostOSSettings, err := b.hostOSSettingsOf(registryNode)
+	if err != nil {
 		return err
 	}
 
@@ -169,10 +169,13 @@ func (b *Bootstrapper) EnsureLocalContainerRegistry() error {
 	// as those of an added data center, get it: distributing restarts Docker, and with it Postgres
 	// and the Ceph daemons.
 	if !created {
-		nodes = nodesWithoutRegistryCert(nodes, certPath)
+		nodes, err = b.nodesWithoutRegistryCert(nodes)
+		if err != nil {
+			return err
+		}
 	}
 
-	return b.distributeRegistryCert(registryNode, hostOSSettings, certPath, nodes)
+	return b.distributeRegistryCert(registryNode, nodes)
 }
 
 // registryCertFileName is the name a node keeps the local registry's certificate under among its
@@ -194,17 +197,23 @@ func (b *Bootstrapper) registryClientNodes() []*node.Node {
 	return nodes
 }
 
-// nodesWithoutRegistryCert returns the nodes that do not have the registry certificate at certPath yet.
-func nodesWithoutRegistryCert(nodes []*node.Node, certPath string) []*node.Node {
+// nodesWithoutRegistryCert returns the nodes that do not have the registry certificate among the
+// trusted CAs of their host OS yet.
+func (b *Bootstrapper) nodesWithoutRegistryCert(nodes []*node.Node) ([]*node.Node, error) {
 	missing := []*node.Node{}
 
 	for _, n := range nodes {
-		if !n.NodeClient.HasFile(n, certPath) {
+		hostOSSettings, err := b.hostOSSettingsOf(n)
+		if err != nil {
+			return nil, err
+		}
+
+		if !n.NodeClient.HasFile(n, hostOSSettings.trustedCAPath(registryCertFileName)) {
 			missing = append(missing, n)
 		}
 	}
 
-	return missing
+	return missing, nil
 }
 
 // registryNode returns the jumpbox the local container registry runs on. It is shared by all
@@ -308,13 +317,20 @@ func (b *Bootstrapper) configuredRegistryServer() string {
 	return config.Registry.Server
 }
 
-// distributeRegistryCert installs the local registry's self-signed certificate on the given
-// nodes. It is idempotent, so it is safe to re-run for an additional data center.
-func (b *Bootstrapper) distributeRegistryCert(registryNode *node.Node, hostOSSettings hostOSSettings, certPath string, nodes []*node.Node) error {
+// distributeRegistryCert installs the local registry's self-signed certificate among the trusted
+// CAs of each node's host OS. It is idempotent, so it is safe to re-run for an additional data center.
+func (b *Bootstrapper) distributeRegistryCert(registryNode *node.Node, nodes []*node.Node) error {
 	for _, node := range nodes {
 		b.stlog.Logf("Configuring node '%s' to trust local registry certificate", node.GetName())
 
-		err := registryNode.RunSSHCommand("root", "scp -o StrictHostKeyChecking=no "+jumpboxRegistryCertFile+" root@"+node.GetInternalIP()+":"+certPath)
+		hostOSSettings, err := b.hostOSSettingsOf(node)
+		if err != nil {
+			return err
+		}
+
+		certPath := hostOSSettings.trustedCAPath(registryCertFileName)
+
+		err = registryNode.RunSSHCommand("root", "scp -o StrictHostKeyChecking=no "+jumpboxRegistryCertFile+" root@"+node.GetInternalIP()+":"+certPath)
 		if err != nil {
 			return fmt.Errorf("failed to copy registry certificate to node %s: %w", node.GetInternalIP(), err)
 		}

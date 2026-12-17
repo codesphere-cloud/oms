@@ -96,14 +96,14 @@ func (b *Bootstrapper) needsPackageProxy(hostOSSettings hostOSSettings) bool {
 	return b.Env.Airgapped && hostOSSettings.packageProxy != nil
 }
 
-// EnsurePackageProxy runs the package proxy on the jumpbox when the air-gapped nodes need it. The
-// jumpbox boots the same image as the nodes, so the repositories it ships are the ones the nodes
-// install from, and their hosts are allowed through together with the extra repositories of the
-// host OS. The proxy is recreated on every run, so it picks up changed repositories.
+// EnsurePackageProxy runs the package proxy on the jumpbox when the air-gapped nodes need it. Every
+// air-gapped node runs the jumpbox's distribution (validateAirgappedHostOSes), so the hosts of the jumpbox's
+// repositories are allowed through together with the extra repositories of the host OS. The proxy
+// is recreated on every run, so it picks up changed repositories.
 func (b *Bootstrapper) EnsurePackageProxy() error {
-	hostOSSettings, err := b.Env.HostOS.settings()
+	hostOSSettings, err := b.Env.settingsFor(VMRoleK0s)
 	if err != nil {
-		return fmt.Errorf("failed to get the host OS settings for the package proxy: %w", err)
+		return err
 	}
 
 	if !b.needsPackageProxy(hostOSSettings) {

@@ -10,19 +10,40 @@ import (
 	"strings"
 )
 
-// HostOS selects the operating system every VM of the bootstrap boots.
+// HostOS selects the operating system a VM of the bootstrap boots.
 type HostOS string
 
-// The host operating systems the GCP bootstrapper supports. HostOSRHEL9 boots the RHEL 9.6
-// image with Extended Update Support, so the hosts stay on the minor release Codesphere supports.
+// The host operating systems the GCP bootstrapper supports. HostOSUbuntu boots Ubuntu 22.04 and
+// HostOSUbuntu2404 Ubuntu 24.04. HostOSRHEL9 boots the RHEL 9.6 image with Extended Update
+// Support, so the hosts stay on the minor release Codesphere supports.
 const (
-	HostOSUbuntu HostOS = "ubuntu"
-	HostOSRHEL9  HostOS = "rhel-9"
+	HostOSUbuntu     HostOS = "ubuntu"
+	HostOSUbuntu2404 HostOS = "ubuntu-24.04"
+	HostOSRHEL9      HostOS = "rhel-9"
 )
+
+// VMRole groups the VMs that boot the same host OS.
+type VMRole string
+
+// VMRoleCeph covers the Ceph nodes. VMRoleK0s covers every other VM: the k0s nodes, the postgres
+// node, the jumpbox and the single-VM host.
+const (
+	VMRoleCeph VMRole = "ceph"
+	VMRoleK0s  VMRole = "k0s"
+)
+
+// defaultHostOSes is the host OS of each role when neither --os nor the role's flag selects one.
+// It follows the infra os-profiles: the Ceph nodes stay one Ubuntu LTS behind the k0s nodes.
+var defaultHostOSes = map[VMRole]HostOS{
+	VMRoleCeph: HostOSUbuntu,
+	VMRoleK0s:  HostOSUbuntu2404,
+}
 
 // hostOSSettings holds what differs between the host operating systems of the VMs.
 type hostOSSettings struct {
 	sourceImage string
+	// distribution groups the releases that install from the same package repository hosts.
+	distribution string
 	// updatePackageIndexCommand refreshes the package index before packages are installed. It is
 	// empty where the installation command refreshes the index itself.
 	updatePackageIndexCommand string
@@ -73,9 +94,11 @@ var dockerRHELRepo = []string{
 	"gpgkey=https://" + dockerRHELRepoHost + "/linux/rhel/gpg",
 }
 
-var hostOSes = map[HostOS]hostOSSettings{
-	HostOSUbuntu: {
-		sourceImage:               "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts",
+// ubuntuSettings returns the settings of an Ubuntu release, which differ only in the image.
+func ubuntuSettings(sourceImage string) hostOSSettings {
+	return hostOSSettings{
+		sourceImage:               sourceImage,
+		distribution:              "ubuntu",
 		updatePackageIndexCommand: "apt-get update",
 		installPackagesCommand:    "apt-get install -y",
 		registryPackages:          []string{"podman", "apache2-utils"},
@@ -84,9 +107,15 @@ var hostOSes = map[HostOS]hostOSSettings{
 		packageProxy:              aptPackageProxy{configFile: "/etc/apt/apt.conf.d/99oms-package-proxy"},
 		// Ubuntu 22.04 lists its repositories one per line, later releases in deb822 .sources files.
 		packageRepoFiles: []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/*.list", "/etc/apt/sources.list.d/*.sources"},
-	},
+	}
+}
+
+var hostOSes = map[HostOS]hostOSSettings{
+	HostOSUbuntu:     ubuntuSettings("projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"),
+	HostOSUbuntu2404: ubuntuSettings("projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"),
 	HostOSRHEL9: {
 		sourceImage:            "projects/rhel-cloud/global/images/family/rhel-9-6-eus",
+		distribution:           "rhel",
 		installPackagesCommand: "dnf install -y",
 		registryPackages:       []string{"podman", "httpd-tools"},
 		trustedCADir:           "/etc/pki/ca-trust/source/anchors",
@@ -156,4 +185,78 @@ func (s hostOSSettings) installCommands(packages []string) []string {
 // trustedCAPath returns where a CA certificate file of the given name joins the system trust store.
 func (s hostOSSettings) trustedCAPath(fileName string) string {
 	return path.Join(s.trustedCADir, fileName)
+}
+
+// HostOSFor returns the host OS of a role: its own selection, else HostOS, else the role's default.
+func (e *CodesphereEnvironment) HostOSFor(role VMRole) HostOS {
+	selected := e.K0sHostOS
+	if role == VMRoleCeph {
+		selected = e.CephHostOS
+	}
+
+	switch {
+	case selected != "":
+		return selected
+	case e.HostOS != "":
+		return e.HostOS
+	default:
+		return defaultHostOSes[role]
+	}
+}
+
+// ResolveHostOSes validates the host OS selections and records the host OS of every role that this
+// run creates VMs with.
+func (e *CodesphereEnvironment) ResolveHostOSes() error {
+	selections := []struct {
+		flag   string
+		hostOS HostOS
+	}{
+		{"--os", e.HostOS},
+		{"--ceph-os", e.CephHostOS},
+		{"--k0s-os", e.K0sHostOS},
+	}
+	for _, selection := range selections {
+		if selection.hostOS == "" {
+			continue
+		}
+
+		if _, err := selection.hostOS.settings(); err != nil {
+			return fmt.Errorf("invalid %s: %w", selection.flag, err)
+		}
+	}
+
+	e.CephHostOS = e.HostOSFor(VMRoleCeph)
+	e.K0sHostOS = e.HostOSFor(VMRoleK0s)
+
+	return nil
+}
+
+// validateAirgappedHostOSes refuses an air-gapped bootstrap whose VMs boot another distribution
+// than the jumpbox: the package proxy on the jumpbox allows only the repositories of its own host
+// OS. It checks the VMs the deployment mode actually creates, so it runs once the install config
+// has settled the mode.
+func (b *Bootstrapper) validateAirgappedHostOSes() error {
+	if !b.Env.Airgapped {
+		return nil
+	}
+
+	jumpboxOS := b.Env.HostOSFor(VMRoleK0s)
+	for _, vm := range VMDefsForEnv(b.Env) {
+		if vmOS := b.Env.HostOSFor(vm.Role()); hostOSes[vmOS].distribution != hostOSes[jumpboxOS].distribution {
+			return fmt.Errorf("--airgapped needs every VM on the jumpbox's distribution, but %s boots %s and the jumpbox %s: "+
+				"the package proxy allows only the repositories of the jumpbox's host OS", vm.Name, vmOS, jumpboxOS)
+		}
+	}
+
+	return nil
+}
+
+// settingsFor returns the settings of the host OS the VMs of a role boot.
+func (e *CodesphereEnvironment) settingsFor(role VMRole) (hostOSSettings, error) {
+	settings, err := e.HostOSFor(role).settings()
+	if err != nil {
+		return hostOSSettings{}, fmt.Errorf("failed to get the host OS settings of the %s VMs: %w", role, err)
+	}
+
+	return settings, nil
 }

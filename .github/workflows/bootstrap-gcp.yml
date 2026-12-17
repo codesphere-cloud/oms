@@ -65,9 +65,9 @@ on:
         type: boolean
         default: false
       os:
-        description: Operating system of all VMs (--os), e.g. ubuntu or rhel-9.
+        description: Operating system of every VM (--os), e.g. rhel-9. Empty boots the Ceph VMs on Ubuntu 22.04 and all others on Ubuntu 24.04.
         type: string
-        default: ubuntu
+        default: ""
       wait-for-healthy:
         description: Wait up to 15 minutes for Codesphere to answer after the install.
         type: boolean
