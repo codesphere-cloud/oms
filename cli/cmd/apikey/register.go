@@ -82,7 +82,7 @@ func (c *RegisterCmd) Register(p portal.Portal) (*portal.ApiKey, error) {
 	if c.Opts.ValidFor != "" {
 		validForDuration, err := intutil.GetDurationFromString(c.Opts.ValidFor)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("invalid duration %q: %w", c.Opts.ValidFor, err)
 		}
 
 		expiresAt = time.Now().Add(validForDuration)

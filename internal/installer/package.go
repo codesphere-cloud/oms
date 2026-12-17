@@ -139,7 +139,7 @@ func (p *Package) ExtractDependency(file string, force bool, verbose bool) error
 		return fmt.Errorf("failed to extract dependency %s from deps archive to %s: %w", file, workDir, err)
 	}
 
-	return err
+	return nil
 }
 
 // ExtractOciImageIndex extracts and parses the OCI image index from the given image file path.

@@ -73,7 +73,12 @@ run:
 // returns an error if no team was found
 func getTeamID(c *SmoketestCodesphereOpts) (int, error) {
 	if c.TeamID != "" {
-		return strconv.Atoi(c.TeamID)
+		teamID, err := strconv.Atoi(c.TeamID)
+		if err != nil {
+			return 0, fmt.Errorf("invalid team ID %q: %w", c.TeamID, err)
+		}
+
+		return teamID, nil
 	}
 
 	teams, err := c.Client.ListTeams("")
@@ -98,7 +103,12 @@ func getTeamID(c *SmoketestCodesphereOpts) (int, error) {
 // returns an error if no plan was found
 func getPlanID(c *SmoketestCodesphereOpts) (int, error) {
 	if c.PlanID != "" {
-		return strconv.Atoi(c.PlanID)
+		planID, err := strconv.Atoi(c.PlanID)
+		if err != nil {
+			return 0, fmt.Errorf("invalid plan ID %q: %w", c.PlanID, err)
+		}
+
+		return planID, nil
 	}
 
 	plans, err := c.Client.ListWorkspacePlans()

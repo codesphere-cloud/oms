@@ -6,6 +6,7 @@ package installer_test
 import (
 	"archive/tar"
 	"compress/gzip"
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -717,7 +718,7 @@ type PackageFiles struct {
 func createTar(tarName string, fileName string, fileContent string) error {
 	file, err := os.Create(tarName)
 	if err != nil {
-		return err
+		return fmt.Errorf("create tar file: %w", err)
 	}
 	defer util.CloseFileIgnoreError(file)
 
@@ -730,11 +731,11 @@ func createTar(tarName string, fileName string, fileContent string) error {
 		Size: int64(len(fileContent)),
 	}
 	if err := tw.WriteHeader(header); err != nil {
-		return err
+		return fmt.Errorf("write tar header: %w", err)
 	}
 
 	if _, err := tw.Write([]byte(fileContent)); err != nil {
-		return err
+		return fmt.Errorf("write tar content: %w", err)
 	}
 
 	return nil
@@ -754,20 +755,20 @@ func createTarGz(files map[string]string) ([]byte, error) {
 			Size: int64(len(content)),
 		}
 		if err := tw.WriteHeader(header); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("write tar header: %w", err)
 		}
 
 		if _, err := tw.Write([]byte(content)); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("write tar content: %w", err)
 		}
 	}
 
 	if err := tw.Close(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("close tar writer: %w", err)
 	}
 
 	if err := gzw.Close(); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("close gzip writer: %w", err)
 	}
 
 	return buf, nil
@@ -777,7 +778,7 @@ func createTarGz(files map[string]string) ([]byte, error) {
 func createTestPackage(filename string, files PackageFiles) error {
 	file, err := os.Create(filename)
 	if err != nil {
-		return err
+		return fmt.Errorf("create package file: %w", err)
 	}
 	defer util.CloseFileIgnoreError(file)
 
@@ -795,11 +796,11 @@ func createTestPackage(filename string, files PackageFiles) error {
 			Size: int64(len(content)),
 		}
 		if err := tw.WriteHeader(header); err != nil {
-			return err
+			return fmt.Errorf("write tar header: %w", err)
 		}
 
 		if _, err := tw.Write([]byte(content)); err != nil {
-			return err
+			return fmt.Errorf("write tar content: %w", err)
 		}
 	}
 
@@ -816,11 +817,11 @@ func createTestPackage(filename string, files PackageFiles) error {
 			Size: int64(len(depsContent)),
 		}
 		if err := tw.WriteHeader(depsHeader); err != nil {
-			return err
+			return fmt.Errorf("write tar header: %w", err)
 		}
 
 		if _, err := tw.Write(depsContent); err != nil {
-			return err
+			return fmt.Errorf("write tar content: %w", err)
 		}
 	}
 

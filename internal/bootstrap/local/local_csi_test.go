@@ -41,7 +41,7 @@ var _ = Describe("local CSI storage", func() {
 				cfg.Version == "0.2.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
 				storageClass["name"] == "local-rwx" && storageClass["isDefault"] == true
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm, kubeClient: kube,
 			Env: &CodesphereEnvironment{RegistryUser: "user", RegistryPassword: "password"},
 		}
@@ -66,7 +66,7 @@ var _ = Describe("local CSI storage", func() {
 
 	Context("with a Codesphere registry supplied by the single-node bootstrap", func() {
 		var (
-			b    *LocalBootstrapper
+			b    *Bootstrapper
 			helm *installer.MockHelmClient
 		)
 
@@ -80,7 +80,7 @@ var _ = Describe("local CSI storage", func() {
 			vault.SetSecret(files.SecretEntry{Name: "codesphereRegistryPassword", Fields: &files.SecretFields{Password: "portal-key"}})
 
 			helm = installer.NewMockHelmClient(GinkgoT())
-			b = &LocalBootstrapper{
+			b = &Bootstrapper{
 				ctx: context.Background(), helmClient: helm,
 				kubeClient: fake.NewClientBuilder().WithObjects(&storagev1.StorageClass{
 					ObjectMeta: metav1.ObjectMeta{Name: localStorageClassName},
@@ -108,19 +108,19 @@ var _ = Describe("local CSI storage", func() {
 	})
 
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{K0s: true}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{K0s: true}}
 		Expect(installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true).Values).To(HaveKeyWithValue("nfsCSI", map[string]interface{}{
 			"kubeletDir": "/var/lib/k0s/kubelet",
 		}))
 	})
 
 	It("uses the upstream kubelet directory on other Kubernetes distributions", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{}}
 		Expect(installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true).Values).NotTo(HaveKey("nfsCSI"))
 	})
 
 	It("configures local storage values idempotently", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{
+		b := &Bootstrapper{Env: &CodesphereEnvironment{
 			StorageEngine: StorageEngineLocal,
 			InternalFlags: []string{"existing"},
 			InstallConfig: &files.RootConfig{Codesphere: files.CodesphereConfig{
@@ -161,7 +161,7 @@ var _ = Describe("local CSI storage", func() {
 				S3: &files.S3ManagedServiceConfig{},
 			},
 		}
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{
+		b := &Bootstrapper{Env: &CodesphereEnvironment{
 			StorageEngine: StorageEngineRookCeph,
 			InstallConfig: config,
 		}}

@@ -16,7 +16,7 @@ import (
 )
 
 // InstallLocalCSIProvisioner installs the chart and selects its storage class as default.
-func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
+func (b *Bootstrapper) InstallLocalCSIProvisioner() error {
 	storage := b.localCSIStorage()
 
 	err := storage.ValidateLocalPath()
@@ -39,7 +39,7 @@ func (b *LocalBootstrapper) InstallLocalCSIProvisioner() error {
 	return b.setLocalStorageClassDefault()
 }
 
-func (b *LocalBootstrapper) localCSIStorage() files.DeploymentStorageConfig {
+func (b *Bootstrapper) localCSIStorage() files.DeploymentStorageConfig {
 	var storage files.DeploymentStorageConfig
 	if b.Env.InstallConfig != nil && b.Env.InstallConfig.Deployment != nil {
 		storage = b.Env.InstallConfig.Deployment.Storage
@@ -52,7 +52,7 @@ func (b *LocalBootstrapper) localCSIStorage() files.DeploymentStorageConfig {
 	return storage
 }
 
-func (b *LocalBootstrapper) setLocalStorageClassDefault() error {
+func (b *Bootstrapper) setLocalStorageClassDefault() error {
 	key := client.ObjectKey{Name: localStorageClassName}
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		storageClass := &storagev1.StorageClass{}

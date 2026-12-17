@@ -195,7 +195,7 @@ func (c *BootstrapLocalCmd) BootstrapLocal() error {
 	}
 
 	c.CodesphereEnv.StorageEngineExplicit = c.cmd.Flags().Changed("storage-engine")
-	bs := local.NewLocalBootstrapper(ctx, stlog, kubeClient, restConfig, fw, icg, helmClient, c.CodesphereEnv, c.Opts.Verbose)
+	bs := local.NewBootstrapper(ctx, stlog, kubeClient, restConfig, fw, icg, helmClient, c.CodesphereEnv, c.Opts.Verbose)
 
 	if err := bs.Bootstrap(); err != nil {
 		return fmt.Errorf("failed to bootstrap local cluster: %w", err)

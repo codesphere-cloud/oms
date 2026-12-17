@@ -52,7 +52,7 @@ func AddUpdateCmd(parentCmd *cobra.Command) {
 func (c *UpdateAPIKeyCmd) UpdateAPIKey(p portal.Portal) error {
 	validForDuration, err := intutil.GetDurationFromString(c.Opts.ValidFor)
 	if err != nil {
-		return err
+		return fmt.Errorf("invalid duration %q: %w", c.Opts.ValidFor, err)
 	}
 
 	expiresAt := time.Now().Add(validForDuration)

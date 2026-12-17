@@ -57,7 +57,8 @@ func isRetryableWaitError(err error) bool {
 	return errors.As(err, &target)
 }
 
-type LocalBootstrapper struct {
+// Bootstrapper installs Codesphere and its prerequisites into a local Kubernetes cluster.
+type Bootstrapper struct {
 	ctx        context.Context
 	stlog      *bootstrap.StepLogger
 	kubeClient client.Client
@@ -81,6 +82,7 @@ type LocalBootstrapper struct {
 	installerBOM       *bom.Config
 }
 
+// CodesphereEnvironment holds the options and state of a local Codesphere installation.
 type CodesphereEnvironment struct {
 	BaseDomain    string   `json:"base_domain"`
 	InternalFlags []string `json:"internal"`
@@ -115,9 +117,9 @@ type CodesphereEnvironment struct {
 	StorageEngineExplicit bool `json:"-"`
 }
 
-// NewLocalBootstrapper creates a bootstrapper for a local Codesphere cluster.
-func NewLocalBootstrapper(ctx context.Context, stlog *bootstrap.StepLogger, kubeClient client.Client, restConfig *rest.Config, fw util.FileIO, icg installer.InstallConfigManager, helmClient installer.HelmClient, env *CodesphereEnvironment, verbose bool) *LocalBootstrapper {
-	return &LocalBootstrapper{
+// NewBootstrapper creates a bootstrapper for a local Codesphere cluster.
+func NewBootstrapper(ctx context.Context, stlog *bootstrap.StepLogger, kubeClient client.Client, restConfig *rest.Config, fw util.FileIO, icg installer.InstallConfigManager, helmClient installer.HelmClient, env *CodesphereEnvironment, verbose bool) *Bootstrapper {
+	return &Bootstrapper{
 		ctx:        ctx,
 		stlog:      stlog,
 		kubeClient: kubeClient,
@@ -131,7 +133,7 @@ func NewLocalBootstrapper(ctx context.Context, stlog *bootstrap.StepLogger, kube
 }
 
 // Bootstrap prepares the local cluster and runs the Codesphere installer against it.
-func (b *LocalBootstrapper) Bootstrap() (err error) {
+func (b *Bootstrapper) Bootstrap() (err error) {
 	defer func() { err = errors.Join(err, b.removeEnvAgeKeyFile()) }()
 
 	err = b.stlog.Step("Ensure install config", b.EnsureInstallConfig)
@@ -246,7 +248,7 @@ func (b *LocalBootstrapper) Bootstrap() (err error) {
 	return nil
 }
 
-func (b *LocalBootstrapper) storageClassName() string {
+func (b *Bootstrapper) storageClassName() string {
 	if b.Env.StorageEngine == StorageEngineLocal {
 		return localStorageClassName
 	}
@@ -254,7 +256,8 @@ func (b *LocalBootstrapper) storageClassName() string {
 	return cephStorageClassName
 }
 
-func (b *LocalBootstrapper) EnsureNamespaces() error {
+// EnsureNamespaces creates the Codesphere system, Codesphere and workspaces namespaces.
+func (b *Bootstrapper) EnsureNamespaces() error {
 	for _, ns := range []string{codesphereSystemNamespace, codesphereNamespace, files.WorkspacesNamespace} {
 		namespace := &corev1.Namespace{
 			Name: ns,
@@ -312,7 +315,7 @@ func (b *LocalBootstrapper) EnsureNamespaces() error {
 
 // CreateCephAdminSecrets creates the ceph-admin-credentials Secret in the
 // codesphere and workspaces namespaces containing the CephFS admin credentials.
-func (b *LocalBootstrapper) CreateCephAdminSecrets() error {
+func (b *Bootstrapper) CreateCephAdminSecrets() error {
 	if b.cephCredentials == nil {
 		return fmt.Errorf("ceph credentials have not been read yet")
 	}
@@ -343,7 +346,7 @@ func (b *LocalBootstrapper) CreateCephAdminSecrets() error {
 // SyncCephMonEndpoints copies the rook-ceph-mon-endpoints ConfigMap from the
 // rook-ceph namespace into the codesphere and workspaces namespaces so that
 // CSI plugins and other consumers can discover the Ceph monitor addresses.
-func (b *LocalBootstrapper) SyncCephMonEndpoints() error {
+func (b *Bootstrapper) SyncCephMonEndpoints() error {
 	source := &corev1.ConfigMap{}
 
 	key := client.ObjectKey{Namespace: "rook-ceph", Name: "rook-ceph-mon-endpoints"}
@@ -374,7 +377,7 @@ func (b *LocalBootstrapper) SyncCephMonEndpoints() error {
 // Else, pod CIDR is read from the first node's spec.podCIDR.
 // Service CIDR is read from the kube-apiserver pod's --service-cluster-ip-range flag.
 // If that fails, it tries to extract it from a local kube-apiserver process
-func (b *LocalBootstrapper) ReadClusterCIDRs() (podCIDR string, serviceCIDR string, err error) {
+func (b *Bootstrapper) ReadClusterCIDRs() (podCIDR string, serviceCIDR string, err error) {
 	podCIDR = b.Env.PodCIDR
 	if podCIDR == "" {
 		podCIDR, err = b.readPodCIDR()
@@ -402,7 +405,7 @@ func (b *LocalBootstrapper) ReadClusterCIDRs() (podCIDR string, serviceCIDR stri
 }
 
 // readPodCIDR reads the pod CIDR from the first node.
-func (b *LocalBootstrapper) readPodCIDR() (string, error) {
+func (b *Bootstrapper) readPodCIDR() (string, error) {
 	nodeList := &corev1.NodeList{}
 	if err := b.kubeClient.List(b.ctx, nodeList); err != nil {
 		return "", fmt.Errorf("failed to list nodes: %w", err)
@@ -421,7 +424,7 @@ func (b *LocalBootstrapper) readPodCIDR() (string, error) {
 }
 
 // readServiceCIDRFromK8s reads service CIDR from the kube-apiserver pod's --service-cluster-ip-range flag.
-func (b *LocalBootstrapper) readServiceCIDRFromK8s() (serviceCIDR string, err error) {
+func (b *Bootstrapper) readServiceCIDRFromK8s() (serviceCIDR string, err error) {
 	nodeList := &corev1.NodeList{}
 	if err := b.kubeClient.List(b.ctx, nodeList); err != nil {
 		return "", fmt.Errorf("failed to list nodes: %w", err)
@@ -460,7 +463,7 @@ func (b *LocalBootstrapper) readServiceCIDRFromK8s() (serviceCIDR string, err er
 
 // readServiceCIDRFromProc reads the service CIDR from the api server process on the local machine
 // this is necessary for single node k0s installations
-func (b *LocalBootstrapper) readServiceCIDRFromProc() (serviceCIDR string, err error) {
+func (b *Bootstrapper) readServiceCIDRFromProc() (serviceCIDR string, err error) {
 	// Look for the kube-apiserver process arguments
 	matches, _ := filepath.Glob("/proc/*/cmdline")
 	for _, path := range matches {
@@ -488,7 +491,8 @@ func (b *LocalBootstrapper) readServiceCIDRFromProc() (serviceCIDR string, err e
 	return "", errors.New("can't find service CIDR")
 }
 
-func (b *LocalBootstrapper) EnsureInstallConfig() error {
+// EnsureInstallConfig loads the install config from file if it exists, or creates a new one.
+func (b *Bootstrapper) EnsureInstallConfig() error {
 	if b.fw.Exists(b.Env.InstallConfigPath) {
 		if err := b.loadVaultForConfigTemplating(); err != nil {
 			return err
@@ -578,7 +582,7 @@ func disableLokiMonitoring(config *files.RootConfig) {
 	}
 }
 
-func (b *LocalBootstrapper) loadVaultForConfigTemplating() error {
+func (b *Bootstrapper) loadVaultForConfigTemplating() error {
 	if !b.fw.Exists(b.Env.SecretsFilePath) {
 		return nil
 	}
@@ -590,7 +594,8 @@ func (b *LocalBootstrapper) loadVaultForConfigTemplating() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) EnsureSecrets() error {
+// EnsureSecrets loads the vault from the secrets file if it exists, or uses the vault of the install config manager.
+func (b *Bootstrapper) EnsureSecrets() error {
 	if !b.fw.Exists(b.Env.SecretsFilePath) {
 		b.Env.Vault = b.icg.GetVault()
 		return nil
@@ -605,7 +610,8 @@ func (b *LocalBootstrapper) EnsureSecrets() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) ResolveAgeKey() error {
+// ResolveAgeKey resolves the age key used to encrypt the vault with SOPS and makes sure it is available as a file.
+func (b *Bootstrapper) ResolveAgeKey() error {
 	dir := filepath.Dir(b.Env.SecretsFilePath)
 
 	recipient, keyPath, err := sops.ResolveAgeKey(b.Env.AgeKey, dir)
@@ -631,7 +637,7 @@ func (b *LocalBootstrapper) ResolveAgeKey() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
+func (b *Bootstrapper) removeEnvAgeKeyFile() error {
 	keyPath := b.envAgeKeyFile
 	if keyPath == "" {
 		return nil
@@ -647,7 +653,7 @@ func (b *LocalBootstrapper) removeEnvAgeKeyFile() error {
 }
 
 // UpdateInstallConfig writes the config and vault needed by the dependency installer.
-func (b *LocalBootstrapper) UpdateInstallConfig() error {
+func (b *Bootstrapper) UpdateInstallConfig() error {
 	b.Env.InstallConfig.Secrets.BaseDir = filepath.Join(b.Env.InstallDir, "secrets")
 	if err := os.MkdirAll(b.Env.InstallConfig.Secrets.BaseDir, 0700); err != nil {
 		return fmt.Errorf("failed to create secrets base directory: %w", err)
@@ -685,6 +691,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	})
 
 	b.Env.InstallConfig.Cluster.RookExternalCluster = &files.RookExternalClusterConfig{Enabled: false}
+
 	b.Env.InstallConfig.Cluster.RgwLoadBalancer = &files.RgwLoadBalancerConfig{
 		Enabled: new(b.Env.StorageEngine != StorageEngineLocal),
 	}
@@ -762,7 +769,7 @@ func (b *LocalBootstrapper) UpdateInstallConfig() error {
 	return b.writeInstallInputs()
 }
 
-func (b *LocalBootstrapper) writeInstallInputs() error {
+func (b *Bootstrapper) writeInstallInputs() error {
 	if err := b.icg.WriteInstallConfig(b.Env.InstallConfigPath, true); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
@@ -829,7 +836,7 @@ func disablePcAppsRookCeph(config *files.RootConfig) {
 	})
 }
 
-func (b *LocalBootstrapper) configureStorageValues() {
+func (b *Bootstrapper) configureStorageValues() {
 	b.Env.InstallConfig.Codesphere.Internal = append([]string(nil), b.Env.InternalFlags...)
 	// Bootstrap owns the Rook release, or uses local CSI instead.
 	b.Env.InstallConfig.PcApps = util.DeepMergeMaps(b.Env.InstallConfig.PcApps, files.ChartValues{
@@ -865,7 +872,8 @@ func (b *LocalBootstrapper) configureStorageValues() {
 	})
 }
 
-func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
+// EnsureGitHubAccessConfigured sets the image and chart registries and stores the registry credentials in the vault.
+func (b *Bootstrapper) EnsureGitHubAccessConfigured() error {
 	server, username, password, err := b.Env.registrySettings()
 	if err != nil {
 		return err
@@ -904,7 +912,7 @@ func (b *LocalBootstrapper) EnsureGitHubAccessConfigured() error {
 //   - cephfsAdmin, cephfsAdminCodesphere (password = auth key)
 //   - rgwAdminAccessKey, rgwAdminSecretKey (password = S3 access/secret keys)
 //   - csiRbdNode, csiRbdProvisioner, csiCephfsNode, csiCephfsProvisioner, csiOperator (password = auth key)
-func (b *LocalBootstrapper) addCephSecretsToVault(vault *files.InstallVault) {
+func (b *Bootstrapper) addCephSecretsToVault(vault *files.InstallVault) {
 	creds := b.cephCredentials
 
 	vault.SetSecret(files.SecretEntry{Name: "cephFsId", Fields: &files.SecretFields{Password: creds.FSID}})
@@ -922,7 +930,7 @@ func (b *LocalBootstrapper) addCephSecretsToVault(vault *files.InstallVault) {
 
 // getKubeConfig builds a kubeconfig YAML from the in-memory rest.Config so
 // that install-components.js can use it to talk to the cluster.
-func (b *LocalBootstrapper) getKubeConfig() (string, error) {
+func (b *Bootstrapper) getKubeConfig() (string, error) {
 	cfg := b.restConfig
 
 	cluster := clientcmdapi.NewCluster()

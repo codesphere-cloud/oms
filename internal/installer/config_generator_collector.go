@@ -590,7 +590,7 @@ func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
 	secretAccessKey := ""
 
 	if g.Vault != nil {
-		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyId); s != nil && s.Fields != nil {
+		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyID); s != nil && s.Fields != nil {
 			accessKeyID = s.Fields.Password
 		}
 
@@ -608,7 +608,7 @@ func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
 		}
 
 		if accessKeyID != "" {
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyId, Fields: &files.SecretFields{Password: accessKeyID}})
+			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyID, Fields: &files.SecretFields{Password: accessKeyID}})
 		}
 
 		if secretAccessKey != "" {

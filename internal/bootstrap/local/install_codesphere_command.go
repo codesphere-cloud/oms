@@ -16,7 +16,7 @@ import (
 
 // RunInstallCodesphereCommand runs the dependency and platform phases after
 // preparing the local cluster and its vault.
-func (b *LocalBootstrapper) RunInstallCodesphereCommand() error {
+func (b *Bootstrapper) RunInstallCodesphereCommand() error {
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" {
 		return nil
 	}
@@ -96,7 +96,7 @@ func (b *LocalBootstrapper) RunInstallCodesphereCommand() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) localInstallCodesphereOptions(bundleDir, configPath, vaultPath, privKeyPath, configDir string) *codesphere.InstallCodesphereOpts {
+func (b *Bootstrapper) localInstallCodesphereOptions(bundleDir, configPath, vaultPath, privKeyPath, configDir string) *codesphere.InstallCodesphereOpts {
 	return &codesphere.InstallCodesphereOpts{
 		GlobalOptions:        &cmdutil.GlobalOptions{Verbose: b.Verbose},
 		Package:              bundleDir,

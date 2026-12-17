@@ -22,7 +22,7 @@ const installerArtifactFilename = "installer-lite.tar.gz"
 // OMS portal, similar to how the GCP bootstrapper fetches it onto a jumpbox.
 // The package is downloaded into the directory that contains the config/secrets
 // files and its on-disk filename is returned.
-func (b *LocalBootstrapper) DownloadInstallerPackage() (string, error) {
+func (b *Bootstrapper) DownloadInstallerPackage() (string, error) {
 	if b.Env.InstallConfig == nil {
 		return "", fmt.Errorf("install config must be prepared before downloading a package")
 	}
@@ -45,7 +45,7 @@ func (b *LocalBootstrapper) DownloadInstallerPackage() (string, error) {
 //  1. Portal download: InstallVersion is set → download tar.gz, then extract.
 //  2. Local tar.gz/tgz: InstallLocal points to an archive → extract.
 //  3. Local directory: InstallLocal points to an already-unpacked directory → use as-is.
-func (b *LocalBootstrapper) PrepareInstallerBundle() (string, error) {
+func (b *Bootstrapper) PrepareInstallerBundle() (string, error) {
 	var bundlePath string
 
 	switch {
@@ -91,7 +91,7 @@ func (b *LocalBootstrapper) PrepareInstallerBundle() (string, error) {
 
 // PrepareInstaller resolves and extracts the installer bundle before the
 // bootstrap needs any version information from its BOM.
-func (b *LocalBootstrapper) PrepareInstaller() error {
+func (b *Bootstrapper) PrepareInstaller() error {
 	if b.Env.InstallVersion == "" && b.Env.InstallLocal == "" {
 		return nil
 	}

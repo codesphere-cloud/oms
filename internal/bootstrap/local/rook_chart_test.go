@@ -16,7 +16,7 @@ var _ = Describe("Local Rook pc-apps configuration", func() {
 			"rook-ceph": map[string]any{"enabled": true, "custom": "kept"},
 			"other-app": map[string]any{"enabled": true},
 		}}
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{InstallConfig: &config, StorageEngine: StorageEngineRookCeph}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{InstallConfig: &config, StorageEngine: StorageEngineRookCeph}}
 		b.configureStorageValues()
 
 		apps := config.PcApps["applications"].(map[string]any)
@@ -26,7 +26,7 @@ var _ = Describe("Local Rook pc-apps configuration", func() {
 
 	It("disables Rook in pc-apps when using local CSI storage", func() {
 		config := files.NewRootConfig()
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{InstallConfig: &config, StorageEngine: StorageEngineLocal}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{InstallConfig: &config, StorageEngine: StorageEngineLocal}}
 		b.configureStorageValues()
 
 		apps := config.PcApps["applications"].(map[string]any)

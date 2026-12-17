@@ -5,6 +5,7 @@ package env
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -70,7 +71,7 @@ func (e *Environment) GetOmsCacheDir() (string, error) {
 
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to get user cache directory: %w", err)
 	}
 
 	return filepath.Join(cacheDir, "oms"), nil

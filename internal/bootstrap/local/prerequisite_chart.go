@@ -10,7 +10,7 @@ import (
 )
 
 // installPrerequisiteChart installs operators needed before Argo CD is available.
-func (b *LocalBootstrapper) installPrerequisiteChart(chart installer.ChartConfig, username, password string) error {
+func (b *Bootstrapper) installPrerequisiteChart(chart installer.ChartConfig, username, password string) error {
 	helm := b.helmClient
 	if helm == nil {
 		return fmt.Errorf("helm client is not set")

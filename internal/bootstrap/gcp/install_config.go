@@ -390,7 +390,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 				InstallationURI:       "https://github.com/apps/" + b.Env.GitHubAppName + "/installations/new",
 			},
 		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGithubAppsClientId, Fields: &files.SecretFields{Password: b.Env.GitHubAppClientID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGithubAppsClientID, Fields: &files.SecretFields{Password: b.Env.GitHubAppClientID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGithubAppsClientSecret, Fields: &files.SecretFields{Password: b.Env.GitHubAppClientSecret}})
 	}
 
@@ -409,7 +409,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 				RedirectURI:           "https://cs." + b.Env.BaseDomain + "/ide/auth/gitlab/callback",
 			},
 		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGitlabAppClientId, Fields: &files.SecretFields{Password: b.Env.GitLabAppClientID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGitlabAppClientID, Fields: &files.SecretFields{Password: b.Env.GitLabAppClientID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretGitlabAppClientSecret, Fields: &files.SecretFields{Password: b.Env.GitLabAppClientSecret}})
 	}
 
@@ -428,7 +428,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 				RedirectURI:           "https://cs." + b.Env.BaseDomain + "/ide/auth/bitbucket/callback",
 			},
 		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretBitbucketAppsClientId, Fields: &files.SecretFields{Password: b.Env.BitbucketAppClientID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretBitbucketAppsClientID, Fields: &files.SecretFields{Password: b.Env.BitbucketAppClientID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretBitbucketAppsClientSecret, Fields: &files.SecretFields{Password: b.Env.BitbucketAppClientSecret}})
 	}
 
@@ -448,7 +448,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 				Scope:                 "openid offline_access https://app.vssps.visualstudio.com/vso.code_full",
 			},
 		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretAzureDevOpsAppClientId, Fields: &files.SecretFields{Password: b.Env.AzureDevOpsAppClientID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretAzureDevOpsAppClientID, Fields: &files.SecretFields{Password: b.Env.AzureDevOpsAppClientID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretAzureDevOpsAppClientSecret, Fields: &files.SecretFields{Password: b.Env.AzureDevOpsAppClientSecret}})
 	}
 
@@ -467,7 +467,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 				Scopes:    []string{"openid", "profile", "email"},
 			},
 		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientId, Fields: &files.SecretFields{Password: b.Env.OidcClientID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientID, Fields: &files.SecretFields{Password: b.Env.OidcClientID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientSecret, Fields: &files.SecretFields{Password: b.Env.OidcClientSecret}})
 	}
 
@@ -1012,7 +1012,7 @@ func (b *Bootstrapper) applyOpenfgaBackupConfig(dc *datacenter.DataCenter) {
 	// Only overwrite when a new HMAC key was created this run; otherwise the
 	// existing secret loaded from the vault is kept.
 	if b.Env.OpenfgaBackupAccessKeyID != "" {
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyId, Fields: &files.SecretFields{Password: b.Env.OpenfgaBackupAccessKeyID}})
+		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyID, Fields: &files.SecretFields{Password: b.Env.OpenfgaBackupAccessKeyID}})
 		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupSecretAccessKey, Fields: &files.SecretFields{Password: b.Env.OpenfgaBackupSecret}})
 	}
 }
@@ -1338,7 +1338,7 @@ func (b *Bootstrapper) verifySecondaryDataCenterSecrets(primary, dc *datacenter.
 		return fmt.Errorf("data center %d has no postgres CA certificate and could not verify the shared server", dc.ID)
 	}
 
-	for _, name := range []string{files.SecretKubeConfig, files.SecretCephSshPrivateKey} {
+	for _, name := range []string{files.SecretKubeConfig, files.SecretCephSSHPrivateKey} {
 		if vault.GetSecret(name) == nil {
 			continue
 		}

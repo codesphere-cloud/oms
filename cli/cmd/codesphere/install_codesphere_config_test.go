@@ -680,6 +680,7 @@ codesphere:
 		Expect(cfg.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
 		Expect(cfg.Postgres.K8sManagedConfig.Instances).To(Equal(3))
 		Expect(shouldProvisionMasterdata(cfg)).To(BeTrue())
+
 		raw, err := os.ReadFile(opts.ConfigPath)
 		Expect(err).NotTo(HaveOccurred())
 
