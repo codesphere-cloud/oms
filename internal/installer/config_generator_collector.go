@@ -4,6 +4,7 @@
 package installer
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -18,10 +19,15 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 	prompter := prompt.NewPrompter(ctx, true)
 
 	g.collectCodespherePackageConfig(prompter)
+	g.collectDeploymentConfig(prompter)
 	g.collectDatacenterConfig(prompter)
 	g.collectRegistryConfig(prompter)
 	g.collectPostgresConfig(prompter)
-	g.collectCephConfig(prompter)
+
+	if !g.Config.InCluster() {
+		g.collectCephConfig(prompter)
+	}
+
 	g.collectK8sConfig(prompter)
 	g.collectGatewayConfig(prompter)
 	g.collectMetalLBConfig(prompter)
@@ -86,6 +92,57 @@ func (g *InstallConfig) collectCodespherePackageConfig(prompter prompt.Prompter)
 	g.Config.SetCodespherePackage(version, hash)
 }
 
+func (g *InstallConfig) collectDeploymentConfig(prompter prompt.Prompter) {
+	log.Println("\n=== Deployment Configuration ===")
+
+	var deployment files.DeploymentConfig
+	if g.Config.Deployment != nil {
+		deployment = *g.Config.Deployment
+	}
+
+	mode := prompter.Choice("Deployment mode", []string{files.DeploymentClassic, files.DeploymentInCluster}, cmp.Or(deployment.Mode, files.DeploymentClassic))
+	if mode == files.DeploymentClassic {
+		if g.Config.Deployment != nil {
+			g.Config.Deployment = &files.DeploymentConfig{Mode: mode}
+		}
+
+		return
+	}
+
+	deployment.Mode = mode
+	if mode == files.DeploymentInCluster {
+		deployment.Storage = collectDeploymentStorage(prompter, deployment.Storage)
+	}
+
+	g.Config.Deployment = &deployment
+}
+
+func collectDeploymentStorage(prompter prompt.Prompter, storage files.DeploymentStorageConfig) files.DeploymentStorageConfig {
+	storage.Engine = prompter.Choice("Storage engine", []string{files.StorageExistingCSI, files.StorageLocal, files.StorageRookCeph}, storage.StorageEngine(files.StorageExistingCSI))
+	storage.Provider = ""
+
+	localPath, deviceFilter, kubeletDir := storage.LocalPath, storage.RookDevicePathFilter, storage.KubeletDir
+	storage.LocalPath, storage.RookDevicePathFilter, storage.KubeletDir = "", "", ""
+
+	switch storage.Engine {
+	case files.StorageLocal:
+		storage.LocalPath = prompter.String("Local NFS export path (optional)", localPath)
+	case files.StorageRookCeph:
+		storage.RookDevicePathFilter = prompter.String("Rook OSD device path filter (required, regular expression)", deviceFilter)
+	}
+
+	if storage.Engine == files.StorageRookCeph || storage.Engine == files.StorageLocal {
+		storage.KubeletDir = prompter.String("Kubelet root directory (optional)", kubeletDir)
+	}
+
+	storage.WorkspaceStorageClass = prompter.String("Workspace RWX StorageClass (optional)", storage.WorkspaceStorageClass)
+	storage.RWOStorageClass = prompter.String("Shared RWO StorageClass (optional)", storage.RWOStorageClass)
+	storage.PostgresStorageClass = prompter.String("PostgreSQL override for shared RWO StorageClass (optional)", storage.PostgresStorageClass)
+	storage.PrometheusStorageClass = prompter.String("Prometheus override for shared RWO StorageClass (optional)", storage.PrometheusStorageClass)
+
+	return storage
+}
+
 func (g *InstallConfig) collectDatacenterConfig(prompter prompt.Prompter) {
 	log.Println("=== Datacenter Configuration ===")
 
@@ -109,9 +166,23 @@ func (g *InstallConfig) collectRegistryConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 	log.Println("\n=== PostgreSQL Configuration ===")
 
-	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", []string{"install", "external"}, "install")
+	choices := []string{"install", "external", files.PostgresModeInCluster}
+	defaultMode := "install"
 
-	if g.Config.Postgres.Mode == "install" {
+	if g.Config.InCluster() {
+		choices = []string{files.PostgresModeInCluster, "external"}
+
+		defaultMode = files.PostgresModeInCluster
+
+		if g.Config.Postgres.Mode == "external" {
+			defaultMode = "external"
+		}
+	}
+
+	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", choices, defaultMode)
+
+	switch g.Config.Postgres.Mode {
+	case "install":
 		if g.Config.Postgres.Primary == nil {
 			g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{}
 		}
@@ -140,8 +211,10 @@ func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 		} else {
 			g.Config.Postgres.Replica = nil
 		}
-	} else {
-		g.Config.Postgres.ServerAddress = g.collectString(prompter, "External PostgreSQL server address", "postgres.example.com:5432")
+	case files.PostgresModeInCluster:
+		g.Config.Postgres.Primary, g.Config.Postgres.Replica = nil, nil
+	case "external":
+		g.Config.Postgres.ServerAddress = g.collectString(prompter, "External PostgreSQL server address", cmp.Or(g.Config.Postgres.ServerAddress, "postgres.example.com:5432"))
 	}
 }
 
@@ -173,7 +246,7 @@ func (g *InstallConfig) collectCephConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectK8sConfig(prompter prompt.Prompter) {
 	log.Println("\n=== Kubernetes Configuration ===")
 
-	g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
+	g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere && !g.Config.InCluster())
 
 	if g.Config.Kubernetes.ManagedByCodesphere {
 		defaultAPIServerHost := g.Config.Kubernetes.APIServerHost
@@ -197,8 +270,14 @@ func (g *InstallConfig) collectK8sConfig(prompter prompt.Prompter) {
 		g.Config.Kubernetes.Workers = stringSliceToK8sNodes(workerIPs)
 		g.Config.Kubernetes.NeedsKubeConfig = false
 	} else {
-		g.Config.Kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", files.DefaultKubernetesPodCIDR)
-		g.Config.Kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", files.DefaultKubernetesServiceCIDR)
+		g.Config.Kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", cmp.Or(g.Config.Kubernetes.PodCIDR, files.DefaultKubernetesPodCIDR))
+
+		g.Config.Kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", cmp.Or(g.Config.Kubernetes.ServiceCIDR, files.DefaultKubernetesServiceCIDR))
+		if g.Config.InCluster() {
+			g.Config.Kubernetes.APIServerHost = ""
+			g.Config.Kubernetes.ControlPlanes, g.Config.Kubernetes.Workers = nil, nil
+		}
+
 		g.Config.Kubernetes.NeedsKubeConfig = true
 
 		log.Println("Note: You'll need to provide kubeconfig in the vault file for external Kubernetes")

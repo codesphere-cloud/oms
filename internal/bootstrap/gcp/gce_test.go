@@ -11,6 +11,7 @@ import (
 	"cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/gcp"
 	"github.com/codesphere-cloud/oms/internal/github"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -22,6 +23,18 @@ import (
 
 var _ = Describe("GCE", func() {
 	Describe("VMDefsForEnv", func() {
+		It("uses dedicated Rook disks on the Kubernetes nodes for in-cluster deployment", func() {
+			env := &gcp.CodesphereEnvironment{DeploymentMode: files.DeploymentInCluster}
+			defs := gcp.VMDefsForEnv(env)
+
+			Expect(vmNames(defs)).To(Equal([]string{"jumpbox", "k0s-1", "k0s-2", "k0s-3"}))
+			Expect(defs[0].AdditionalDisks).To(BeEmpty())
+			Expect(defs[1:]).To(HaveEach(SatisfyAll(
+				HaveField("AdditionalDisks", Equal([]int64{200})),
+				HaveField("OSDDeviceName", Equal("codesphere-rook-osd")),
+			)))
+		})
+
 		It("keeps the names a single-data-center bootstrap has always used", func() {
 			env := &gcp.CodesphereEnvironment{}
 			env.DataCenters = gcp.BuildDataCenters(env)

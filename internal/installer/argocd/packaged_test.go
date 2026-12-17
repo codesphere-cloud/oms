@@ -95,6 +95,18 @@ var _ = Describe("Packaged ArgoCD installation", func() {
 		Expect(a.Install(context.Background())).To(Succeed())
 	})
 
+	It("repairs a failed release even when the package contains the same chart version", func() {
+		helm.EXPECT().FindRelease("argocd", "argocd").Return(&installer.ReleaseInfo{
+			Name: "argocd", ChartName: argocd.PackagedChartName, InstalledVersion: a.Version, Failed: true,
+		}, nil).Once()
+		expectChartValues(nil)
+		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(c installer.ChartConfig) bool {
+			return c.ChartName == a.PackageChart && c.Version == a.Version
+		}), mock.Anything).Return(nil).Once()
+		expectResources()
+		Expect(a.Install(context.Background())).To(Succeed())
+	})
+
 	It("retains the same Codesphere chart version and still configures credentials", func() {
 		expectExisting("argocd", "2.3.0")
 		expectChartValues(nil)

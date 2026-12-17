@@ -56,7 +56,7 @@ $ oms download k0s --airgapped
       --k0sctl-version string      Version of k0sctl to download (default "v0.35.0")
       --no-progress[=true|false]   Suppress the download progress bar
       --path string                File to save the airgap image bundle to (requires --airgapped; default: the OMS cache)
-  -v, --version string             Version of k0s to download (default "v1.36.7+k0s.0")
+  -v, --version string             Version of k0s to download (default "v1.36.8+k0s.0")
 ```
 
 ### Options inherited from parent commands

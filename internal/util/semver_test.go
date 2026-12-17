@@ -1,32 +1,43 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package util
+package util_test
 
-import "testing"
+import (
+	"github.com/codesphere-cloud/oms/internal/util"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
 
-func TestInstallVersionAtLeast(t *testing.T) {
-	t.Run("rejects lower versions", func(t *testing.T) {
-		if InstallVersionAtLeast("codesphere-v1.105.0", "v1.106.0") {
-			t.Fatal("expected codesphere-v1.105.0 to be below v1.106.0")
-		}
+var _ = Describe("InstallVersionAtLeast", func() {
+	const minimum = "v1.106.0"
+
+	It("rejects lower tagged releases", func() {
+		Expect(util.InstallVersionAtLeast("codesphere-v1.105.0", minimum)).To(BeFalse())
 	})
 
-	t.Run("accepts exact version matches", func(t *testing.T) {
-		if !InstallVersionAtLeast("codesphere-v1.106.0", "v1.106.0") {
-			t.Fatal("expected codesphere-v1.106.0 to satisfy v1.106.0")
-		}
+	It("accepts exact tagged releases", func() {
+		Expect(util.InstallVersionAtLeast("codesphere-v1.106.0", minimum)).To(BeTrue())
 	})
 
-	t.Run("accepts release branch names", func(t *testing.T) {
-		if !InstallVersionAtLeast("codesphere-1-114-0", "v1.106.0") {
-			t.Fatal("expected codesphere-1-114-0 to satisfy v1.106.0")
-		}
+	It("compares numbered versions without a prefix", func() {
+		Expect(util.InstallVersionAtLeast("1.105.0", minimum)).To(BeFalse())
 	})
 
-	t.Run("rejects invalid versions", func(t *testing.T) {
-		if InstallVersionAtLeast("not-a-version", "v1.106.0") {
-			t.Fatal("expected invalid versions to be rejected")
-		}
+	It("compares dash-separated release branch names", func() {
+		Expect(util.InstallVersionAtLeast("codesphere-1-105-0", minimum)).To(BeFalse())
+		Expect(util.InstallVersionAtLeast("codesphere-1-114-0", minimum)).To(BeTrue())
 	})
-}
+
+	It("accepts the master build", func() {
+		Expect(util.InstallVersionAtLeast("master", minimum)).To(BeTrue())
+	})
+
+	It("accepts feature branch builds", func() {
+		Expect(util.InstallVersionAtLeast("feature-installer-config", minimum)).To(BeTrue())
+	})
+
+	It("rejects an empty version", func() {
+		Expect(util.InstallVersionAtLeast("", minimum)).To(BeFalse())
+	})
+})

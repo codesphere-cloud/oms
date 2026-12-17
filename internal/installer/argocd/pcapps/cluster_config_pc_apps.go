@@ -6,6 +6,7 @@ package pcapps
 import (
 	"fmt"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -55,8 +56,8 @@ func registryCredentialsValues(config *files.RootConfig, vault *files.InstallVau
 	}
 
 	credentials := files.ChartValues{"password": password}
-	if config.Registry != nil && config.Registry.Server != "" {
-		credentials["registry"] = config.Registry.Server
+	if server := registryCredentialsServer(config); server != "" {
+		credentials["registry"] = server
 	}
 
 	if username := getSecretPassword(vault, files.SecretRegistryUsername); username != "" {
@@ -66,20 +67,33 @@ func registryCredentialsValues(config *files.RootConfig, vault *files.InstallVau
 	return credentials, nil
 }
 
+func registryCredentialsServer(config *files.RootConfig) string {
+	if config.Registry != nil && config.Registry.Server != "" {
+		return config.Registry.Server
+	}
+
+	if !config.InCluster() {
+		return ""
+	}
+
+	for _, registry := range config.AdditionalRegistries {
+		if registry.Name == files.CodesphereRegistryName {
+			return ""
+		}
+	}
+
+	return installer.CodesphereRegistryURL
+}
+
 // additionalRegistriesValues returns an enabled entry with credentials for every additional
 // registry. Helm replaces lists instead of merging them, so each entry carries all values the
 // chart needs to log in to the registry.
 func additionalRegistriesValues(config *files.RootConfig, vault *files.InstallVault) ([]any, error) {
 	registries := make([]any, 0, len(config.AdditionalRegistries))
 	for _, registry := range config.AdditionalRegistries {
-		username := getSecretPassword(vault, files.AdditionalRegistryUsernameSecret(registry.Name))
-		if username == "" {
-			return nil, fmt.Errorf("username of additional registry %s is required for cluster-config", registry.Name)
-		}
-
-		password := getSecretPassword(vault, files.AdditionalRegistryPasswordSecret(registry.Name))
-		if password == "" {
-			return nil, fmt.Errorf("password of additional registry %s is required for cluster-config", registry.Name)
+		username, password, err := registry.Credentials(vault)
+		if err != nil {
+			return nil, fmt.Errorf("cluster-config: %w", err)
 		}
 
 		registries = append(registries, files.ChartValues{

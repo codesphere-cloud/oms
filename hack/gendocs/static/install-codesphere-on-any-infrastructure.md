@@ -493,6 +493,30 @@ The combined command installs in this order:
 
 The installation can also be run as the separate `infra`, `dependencies`, and `platform` phases when operational change control requires distinct checkpoints.
 
+### Run masterdata PostgreSQL in Kubernetes
+
+Set `postgres.mode` to `in-cluster` to provision masterdata with CloudNativePG during `oms install codesphere dependencies`. This also works when you run all three install phases together. The installer package determines how CloudNativePG is installed. Older packages install it through the Helm installer. Packages that enable the pc-applications `postgres-operator` Application require an OMS release that supplies its operator values. After the cluster dependency steps, OMS creates the masterdata database and waits for it to become ready. If an existing installation provides the operator, set `cluster.pgOperator.enabled: false` and `cluster.pgOperator.managedExternally: true`.
+
+```yaml
+postgres:
+  mode: in-cluster
+  migrationMode: in-cluster
+  k8sManagedConfig:
+    storageSize: 50Gi
+    instances: 3
+    synchronousReplicas: 1
+```
+
+New clusters use `ghcr.io/codesphere-cloud/docker/ghcr.io/cloudnative-pg/postgresql:16`, the PostgreSQL 16 image distributed with OpenFGA. Pods pull the current image for that tag when they start. Existing databases retain their image on reruns.
+
+Storage defaults to one instance and a 10Gi volume using the cluster's default StorageClass. Use `instances`, `storageSize`, and `storageClass` under `k8sManagedConfig` to change those defaults. The same block accepts resource `requests` and `limits` and a `podAntiAffinityType` of `preferred` or `required`.
+
+The platform phase reads the CNPG CA and uses the superuser password saved by the dependencies phase. Choose the migration connection with `postgres.migrationMode`.
+
+- `in-cluster` requires an installer package containing the `database-setup` chart. The packaged installer runs the Job against the primary Service.
+- `exposed` creates a temporary NodePort for the migration and removes it when the platform command returns. The migration runner must be able to reach a cluster node on the allocated port. Legacy packages run migrations from the installer host. Job-capable packages use the same NodePort from their Job. Codesphere itself connects through the internal Service.
+- Omitting `migrationMode` uses the internal Service with Job-capable packages and the temporary NodePort with older packages.
+
 ## 14. Complete the infrastructure integration
 
 If the selected infrastructure needs a Kubernetes cloud controller, install its supported provider integration and enable external cloud-provider mode on the k0s controller and workers. Use only manifests and service annotations intended for that infrastructure.
@@ -559,3 +583,120 @@ OCI repository, and `--argo-values` files use upstream settings at the root.
 A custom `--argo-repo` requires `--argo-version`; without a version override the
 packaged chart remains the default. Explicit upstream installs retain the
 upstream installer's downgrade protection.
+
+## Installing on an existing Kubernetes cluster
+
+The `oms init install-config` wizard and CLI default to `classic`. Choose
+`in-cluster` in the wizard or pass `--deployment-mode in-cluster` on the CLI.
+Storage flags require an explicit `--deployment-mode in-cluster`. Use
+`--storage-engine` to override the `existing-csi` default.
+For example, select existing CSI storage with `--storage-engine existing-csi`,
+`--workspace-storage-class customer-rwx`, and `--rwo-storage-class customer-rwo`.
+Supply the existing cluster's CIDRs with `--k8s-pod-cidr` and `--k8s-service-cidr`
+when generating the config non-interactively.
+
+PostgreSQL and Prometheus both inherit `--rwo-storage-class`. Set
+`--postgres-storage-class` or `--prometheus-storage-class` when a component
+needs a different class. The generator defaults to managed PostgreSQL in
+in-cluster mode.
+
+A handwritten configuration can set `deployment.mode: in-cluster` directly. To install, run
+`oms install codesphere -c config.yaml --vault prod.vault.yaml -k age_key.txt`
+with the cluster's kubeconfig in the vault. The installer package must
+include the CloudNativePG and database setup Job charts. The dependencies
+phase deploys the CloudNativePG operator through `pc-applications`. By default, OMS
+provisions the `masterdata` cluster and waits for it to be ready. Before Helm
+starts the migration Job, OMS rechecks storage and PostgreSQL and publishes
+the vault. The Job connects to the in-cluster read-write Service.
+
+```yaml
+deployment:
+  mode: in-cluster
+  storage:
+    engine: existing-csi
+    workspaceStorageClass: customer-rwx
+    rwoStorageClass: customer-rwo
+```
+
+With `existing-csi`, omitted class names use the cluster default. The
+workspace class must dynamically provision a `ReadWriteMany` filesystem.
+Use `rwoStorageClass` for PostgreSQL, Prometheus, and workspace OpenSearch.
+Use `postgresStorageClass` or `prometheusStorageClass` to override the class
+for either component individually. Explicit StorageClass names must already
+exist unless the selected engine creates them. Managed `masterdata` uses the
+package's CNPG PostGIS image, defaulting to the newest packaged PostgreSQL 18
+minor. Set a PostgreSQL major or minor version,
+instances, or storage size under `postgres.k8sManagedConfig`.
+
+To use an external platform PostgreSQL server, set `postgres.mode: external`
+and `postgres.serverAddress`, or choose `external` in the wizard. In
+non-interactive mode, use `--postgres-mode external --postgres-server HOST`.
+Supply the external server credentials in the vault and any TLS settings in
+the config. The Kubernetes migration Job must be able to reach that server.
+OMS leaves the external database connection intact and skips provisioning and
+waiting for the CNPG `masterdata` cluster. OpenFGA and managed PostgreSQL
+services can still use the in-cluster CNPG operator.
+
+Before installing into an existing cluster, use a populated SOPS vault.
+For a fresh deployment with an existing config and vault, run
+`oms update install-config --config config.yaml --vault prod.vault.yaml --age-key age_key.txt`
+and approve adding missing generated secrets. Include the cluster kubeconfig
+and registry credentials. CNPG pulls PostgreSQL from `registry.codesphere.com`.
+Provide a Portal API key for that registry as either the primary registry
+password or an additional registry password. GCP bootstrap adds the Portal
+credentials to the vault automatically. For managed `masterdata`, OMS
+prepares the superuser password in the vault before provisioning the database.
+The CNPG Cluster references a Kubernetes Secret with that password. OMS reuses
+an existing database credential on retries.
+
+#### Provision Rook-Ceph
+
+Set `deployment.storage.engine` to `rook-ceph` to have
+`oms install codesphere dependencies` deploy the `rook-ceph` operator and `rook-ceph-cluster` through Argo CD.
+Use an installer package whose `pc-applications` chart includes the Rook cluster entry. Rook uses the
+`docker-regcred` Secret reflected from `cluster-config`. OMS waits for Ceph and its StorageClasses before
+provisioning the database.
+Provide an anchored `rookDevicePathFilter` matching only dedicated, unused
+disks. The standard deployment needs at least three storage nodes. Set
+`kubeletDir` for installations with a non-default kubelet root. Rook creates
+the `codesphere` CephFS class for workspaces and the `codesphere-rbd` RBD
+class for PostgreSQL and Prometheus by default. To use Rook CephFS
+for workspaces with a different RWO provisioner, leave `workspaceStorageClass`
+unset and set `rwoStorageClass` to the existing class.
+
+The legacy `provider: rook-ceph` setting also selects Rook. In either case,
+StorageClass overrides select existing classes for consumers. Rook still creates
+`codesphere` and `codesphere-rbd`.
+
+#### Provision local NFS storage
+
+For a single-node installation, set `deployment.storage.engine: local`.
+Set `deployment.storage.localPath` to an absolute directory on the node.
+The default is `/var/lib/local-csi-provisioner`. The NFS CSI driver creates
+the `local-rwx` StorageClass. It is the fallback for both workspace and RWO
+claims in this mode. For an existing installation, move the data separately
+before pointing the NFS server at a different directory.
+
+```yaml
+deployment:
+  mode: in-cluster
+  storage:
+    engine: local
+    localPath: /mnt/codesphere-data
+```
+
+The same `localPath` applies to `oms beta bootstrap-local --storage-engine local`
+when supplied in its install config.
+
+#### Bootstrap GCP with Rook-Ceph
+
+On a fresh GCP project, use
+`oms beta bootstrap-gcp multi-node --deployment-mode in-cluster` with the
+usual bootstrap flags. This attaches one dedicated OSD disk per k0s node and
+passes the Rook storage configuration to the Codesphere installer. The
+jumpbox runs the same Linux amd64 OMS build. On other platforms, provide
+that binary with `--remote-oms-binary`. This mode supports one data center
+and supports `--airgapped` with the jumpbox registry. Air-gapped installs pull
+the same packaged CNPG PostGIS image from that registry.
+The pinned Rook v1.17.9 operator is outside Rook's documented support range
+on the default k0s Kubernetes 1.36.

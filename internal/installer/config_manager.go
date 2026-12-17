@@ -166,44 +166,33 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 		errors = append(errors, "datacenter name is required")
 	}
 
-	if err := g.Config.ValidateDataCenters(); err != nil {
+	err := g.Config.ValidateDataCenters()
+	if err != nil {
 		errors = append(errors, err.Error())
 	}
 
-	if g.Config.Postgres.Mode == "" {
-		errors = append(errors, "postgres mode is required (install or external)")
-	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" {
-		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", g.Config.Postgres.Mode))
+	err = g.Config.Deployment.Validate()
+	if err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	switch g.Config.Postgres.Mode {
-	case "install":
-		if err := validatePostgresServerAddress(g.Config.Postgres); err != nil {
-			errors = append(errors, err.Error())
-		}
-
-		if g.Config.Postgres.Primary == nil {
-			errors = append(errors, "postgres primary configuration is required when mode is 'install'")
-		} else {
-			if g.Config.Postgres.Primary.IP == "" {
-				errors = append(errors, "postgres primary IP is required")
-			}
-
-			if g.Config.Postgres.Primary.Hostname == "" {
-				errors = append(errors, "postgres primary hostname is required")
-			}
-		}
-	case "external":
-		if g.Config.Postgres.ServerAddress == "" {
-			errors = append(errors, "postgres server address is required when mode is 'external'")
-		}
+	err = g.Config.Postgres.ValidateMigrationMode()
+	if err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	if len(g.Config.Ceph.Hosts) == 0 {
+	errors = append(errors, validatePostgresDeployment(g.Config.Postgres, g.Config.InCluster())...)
+
+	if !g.Config.InCluster() && len(g.Config.Ceph.Hosts) == 0 {
 		errors = append(errors, "at least one Ceph host is required")
 	}
 
-	for _, host := range g.Config.Ceph.Hosts {
+	cephHosts := g.Config.Ceph.Hosts
+	if g.Config.InCluster() {
+		cephHosts = nil
+	}
+
+	for _, host := range cephHosts {
 		if !IsValidIP(host.IPAddress) {
 			errors = append(errors, fmt.Sprintf("invalid Ceph host IP: %s", host.IPAddress))
 		}
@@ -275,8 +264,59 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 	errors = append(errors, validateWorkspaceImageBuilds(g.Config)...)
 
 	// OpenFGA's database is a CloudNativePG cluster; without the operator's CRDs ArgoCD cannot sync it.
-	if pg := g.Config.Cluster.PgOperator; pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
+	if pg := g.Config.Cluster.PgOperator; !g.Config.InCluster() && pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
 		errors = append(errors, "cluster.pgOperator.enabled must be true when this data center deploys OpenFGA (codesphere.openFga.deploy unset or true), unless cluster.pgOperator.managedExternally is true")
+	}
+
+	return errors
+}
+
+func validatePostgresDeployment(config files.PostgresConfig, inCluster bool) []string {
+	if inCluster {
+		err := config.ValidateForInClusterDeployment()
+		if err != nil {
+			return []string{err.Error()}
+		}
+
+		return nil
+	}
+
+	switch config.Mode {
+	case "":
+		return []string{"postgres mode is required (install, external or in-cluster)"}
+	case "install":
+		return validateInstalledPostgres(config)
+	case "external":
+		if config.ServerAddress == "" {
+			return []string{"postgres server address is required when mode is 'external'"}
+		}
+
+		return nil
+	case files.PostgresModeInCluster:
+		return nil
+	default:
+		return []string{fmt.Sprintf("invalid postgres mode: %s (must be 'install', 'external' or 'in-cluster')", config.Mode)}
+	}
+}
+
+func validateInstalledPostgres(config files.PostgresConfig) []string {
+	var errors []string
+
+	err := validatePostgresServerAddress(config)
+	if err != nil {
+		errors = append(errors, err.Error())
+	}
+
+	if config.Primary == nil {
+		return append(errors, "postgres primary configuration is required when mode is 'install'")
+	}
+
+	if config.Primary.IP == "" {
+		errors = append(errors, "postgres primary IP is required")
+	}
+
+	if config.Primary.Hostname == "" {
+		errors = append(errors, "postgres primary hostname is required")
 	}
 
 	return errors

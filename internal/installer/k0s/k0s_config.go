@@ -25,12 +25,24 @@ type Metadata struct {
 
 // Spec is the spec of the k0s ClusterConfig.
 type Spec struct {
-	API          *API          `yaml:"api,omitempty"`
-	Network      *Network      `yaml:"network,omitempty"`
-	Storage      *Storage      `yaml:"storage,omitempty"`
-	Images       *Images       `yaml:"images,omitempty"`
-	Telemetry    *Telemetry    `yaml:"telemetry,omitempty"`
-	Konnectivity *Konnectivity `yaml:"konnectivity,omitempty"`
+	WorkerProfiles []WorkerProfile `yaml:"workerProfiles,omitempty"`
+	API            *API            `yaml:"api,omitempty"`
+	Network        *Network        `yaml:"network,omitempty"`
+	Storage        *Storage        `yaml:"storage,omitempty"`
+	Images         *Images         `yaml:"images,omitempty"`
+	Telemetry      *Telemetry      `yaml:"telemetry,omitempty"`
+	Konnectivity   *Konnectivity   `yaml:"konnectivity,omitempty"`
+}
+
+// WorkerProfile overrides kubelet settings for nodes using the named k0s profile.
+type WorkerProfile struct {
+	Name   string        `yaml:"name"`
+	Values KubeletConfig `yaml:"values"`
+}
+
+// KubeletConfig contains the kubelet settings managed by OMS.
+type KubeletConfig struct {
+	MaxPods int32 `yaml:"maxPods"`
 }
 
 // API configures the Kubernetes API server of k0s.
@@ -93,6 +105,17 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*Config, error) {
 	}
 
 	if installConfig.Kubernetes.ManagedByCodesphere {
+		if maxPods := installConfig.Kubernetes.MaxPods; maxPods != nil {
+			if *maxPods < 1 {
+				return nil, fmt.Errorf("kubernetes.maxPods must be positive")
+			}
+
+			k0sConfig.Spec.WorkerProfiles = []WorkerProfile{{
+				Name:   "default",
+				Values: KubeletConfig{MaxPods: *maxPods},
+			}}
+		}
+
 		if len(installConfig.Kubernetes.ControlPlanes) > 0 {
 			firstControlPlaneIP := installConfig.Kubernetes.ControlPlanes[0].IPAddress
 

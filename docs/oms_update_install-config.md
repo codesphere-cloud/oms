@@ -52,6 +52,7 @@ $ oms update install-config --k8s-api-server 10.0.0.10 --config config.yaml --va
       --acme-server string                           ACME server URL
       --age-key string                               Path to the age private key (required for sops unless SOPS_AGE_KEY or SOPS_AGE_KEY_FILE is set)
       --ceph-nodes-subnet string                     Ceph nodes subnet
+      --ceph-ssh-user string                         Account cephadm uses to log in to the Ceph hosts instead of root
       --cluster-gateway-ips strings                  Cluster gateway IP addresses (comma-separated)
       --cluster-gateway-service-type string          Cluster gateway service type
       --cluster-public-gateway-ips strings           Cluster public gateway IP addresses (comma-separated)

@@ -426,6 +426,18 @@ var _ = Describe("Installconfig & Secrets", func() {
 			csEnv.PublicGatewayIP = "2.2.2.2"
 		})
 		Describe("Valid UpdateInstallConfig", func() {
+			It("preserves the configured pod limit when replacing the Kubernetes hosts", func() {
+				csEnv.InstallConfig.Kubernetes.MaxPods = new(int32(200))
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+				Expect(bs.Env.InstallConfig.Kubernetes.MaxPods).To(HaveValue(Equal(int32(200))))
+			})
+
 			It("updates config and writes files", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"
 				csEnv.InstallVersion = "1.111.0"
@@ -602,6 +614,51 @@ var _ = Describe("Installconfig & Secrets", func() {
 				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(files.ManagedServiceConfig{Name: "documentdb", SchemaVersion: "v1beta1"}))
 				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("ms-backend-postgres",
 					HaveKeyWithValue("valuesObject", HaveKeyWithValue("documentdb", HaveKeyWithValue("enabled", true)))))
+			})
+			It("does not enable Flux for releases before v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.117.0"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).NotTo(HaveKey("flux2"))
+			})
+			It("enables Flux from v1.118.0", func() {
+				csEnv.InstallVersion = "codesphere-v1.118.0"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+			})
+			It("enables Flux and managed service defaults for the master package", func() {
+				csEnv.InstallVersion = "master"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				apps := bs.Env.InstallConfig.PcApps["applications"]
+				Expect(apps).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+				Expect(apps).To(HaveKeyWithValue("ms-backend-clickhouse", HaveKeyWithValue("enabled", true)))
+				Expect(apps).To(HaveKeyWithValue("ms-backend-postgres",
+					HaveKeyWithValue("valuesObject", HaveKeyWithValue("documentdb", HaveKeyWithValue("enabled", true)))))
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElements(
+					HaveField("Name", "clickhouse"), HaveField("Name", "documentdb"), HaveField("Name", "url-shortener")))
 			})
 			It("keeps configured SSH proxy annotations next to the reserved IP", func() {
 				csEnv.SSHProxyIP = "3.3.3.3"

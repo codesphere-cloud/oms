@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd"
@@ -81,14 +82,17 @@ func sopsAndAgeAvailable() bool {
 }
 
 var _ = Describe("AppInstaller", func() {
-	It("passes the context to the configured ArgoCD installer instance", func() {
+	It("installs ArgoCD before waiting for its Application CRD", func() {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
 		argoCDInstall := argocd.NewMockInstallerAPI(GinkgoT())
-		argoCDInstall.EXPECT().Install(ctx).Return(nil).Once()
+		installed := argoCDInstall.EXPECT().Install(ctx).Return(nil).Once()
+		helm := installer.NewMockHelmClient(GinkgoT())
+		helm.EXPECT().WaitForResources(ctx, "apiextensions.k8s.io/v1", "CustomResourceDefinition",
+			[]string{"applications.argoproj.io"}, time.Minute).Return(nil).Once().NotBefore(installed)
 		install := argocd.NewAppInstaller(argocd.AppInstallerConfig{
-			Installer: argoCDInstall,
+			Installer: argoCDInstall, HelmClient: helm,
 		})
 
 		Expect(install.InstallArgoCD(ctx)).To(Succeed())

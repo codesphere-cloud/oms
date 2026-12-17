@@ -47,7 +47,7 @@ func Values(postgres files.PostgresConfig) (Postgres, error) {
 		values.Host = postgres.Primary.IP
 		values.Port = files.PostgresPort
 		values.SSL.ServerName = postgres.Primary.Hostname
-	case "external":
+	case "external", files.PostgresModeInCluster:
 		values.Host = postgres.ServerAddress
 		values.Port = postgres.Port
 		values.SSL.ServerName = cmp.Or(postgres.AltName, postgres.ServerAddress)

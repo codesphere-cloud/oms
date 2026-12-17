@@ -70,11 +70,12 @@ func (c *BootstrapGcpRestartVMsCmd) resolveEnvironment(fw intutil.FileIO) (*gcp.
 	}
 
 	return &gcp.CodesphereEnvironment{
-		ProjectID:   projectID,
-		Zone:        zone,
-		MultiDC:     infraEnv.MultiDC,
-		SingleVM:    infraEnv.SingleVM,
-		DataCenters: infraEnv.DataCenters,
+		ProjectID:      projectID,
+		Zone:           zone,
+		MultiDC:        infraEnv.MultiDC,
+		SingleVM:       infraEnv.SingleVM,
+		DeploymentMode: infraEnv.DeploymentMode,
+		DataCenters:    infraEnv.DataCenters,
 	}, nil
 }
 

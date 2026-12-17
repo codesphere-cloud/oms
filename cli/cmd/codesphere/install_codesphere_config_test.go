@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
@@ -121,6 +122,181 @@ var _ = Describe("prepareInstallConfig", func() {
 		Entry("object overlay adds a hash to a legacy version", "1.111.0", "{hash: abc123}", "1.111.0", "abc123"),
 		Entry("legacy override replaces the version and clears the prior hash", "{version: 1.111.0, hash: abc123}", "1.112.0", "1.112.0", ""),
 	)
+	It("routes an in-cluster config to local components with a vault-resolved kubeconfig", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		Expect(os.WriteFile(configPath, []byte(`
+deployment:
+  mode: in-cluster
+  storage:
+    provider: existing-csi
+secrets:
+  baseDir: /cluster/secrets
+`), 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		defer cleanup()
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(config.InCluster()).To(BeTrue())
+		Expect(opts.LocalComponents).To(BeTrue())
+		Expect(opts.LocalConfigDir).NotTo(BeEmpty())
+		Expect(opts.Vault).To(Equal("/cluster/secrets/prod.vault.yaml"))
+	})
+
+	It("leaves packaged database setup enabled and drops the host migration override", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment:
+  mode: in-cluster
+codesphere:
+  migration:
+    postgres: {host: old-node}
+ceph:
+  hosts:
+    - {ipAddress: 192.0.2.1}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+		Expect(config.Codesphere.Migration).NotTo(BeNil())
+		Expect(configureInClusterConfig(configPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(config.Codesphere.SkipDatabaseSetup).To(BeFalse())
+		Expect(config.Codesphere.Migration).To(BeNil())
+		Expect(config.Ceph.Hosts).To(BeEmpty())
+		Expect(config.Postgres.ServerAddress).To(Equal("masterdata-rw.codesphere.svc.cluster.local"))
+	})
+
+	It("preserves external PostgreSQL settings through the Kubernetes-only installer configuration", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+secrets: {baseDir: /cluster/secrets}
+postgres:
+  mode: external
+  serverAddress: postgres.example.net
+  port: 6432
+  database: customer-masterdata
+  caCertPem: external-ca
+  useSsl: true
+codesphere:
+  migration:
+    postgres: {host: migrations.example.net}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+
+		Expect(configureInClusterConfig(opts.ConfigPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(shouldProvisionMasterdata(config)).To(BeFalse())
+		Expect(config.Postgres.ServerAddress).To(Equal("postgres.example.net"))
+		Expect(config.Codesphere.Migration.Postgres.Host).To(Equal("migrations.example.net"))
+		Expect(readMergedConfig(opts.ConfigPath)["postgres"]).To(Equal(map[string]any{
+			"mode": "external", "serverAddress": "postgres.example.net", "port": 6432,
+			"database": "customer-masterdata", "caCertPem": "external-ca", "useSsl": true,
+		}))
+	})
+
+	It("still provisions the managed database for previously generated GCP configs", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		Expect(os.WriteFile(configPath, []byte(`
+deployment: {mode: in-cluster}
+secrets: {baseDir: /cluster/secrets}
+postgres: {mode: external, serverAddress: masterdata-rw.codesphere.svc.cluster.local}
+`), 0600)).To(Succeed())
+
+		opts, config, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{configPath},
+		}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+		Expect(configureInClusterConfig(opts.ConfigPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(shouldProvisionMasterdata(config)).To(BeTrue())
+	})
+
+	It("defaults the managed Postgres backend to the resolved PostgreSQL StorageClass", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+postgres: {mode: external}
+pcApps:
+  applications:
+    ms-backend-postgres:
+      valuesObject:
+        documentdb: {enabled: true}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{PostgresStorageClass: "customer-postgres"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+			HaveKeyWithValue(pcapps.MsBackendPostgres, Equal(map[string]any{
+				"valuesObject": map[string]any{
+					"storageClass": "customer-postgres",
+					"documentdb":   map[string]any{"enabled": true},
+				},
+			}))))
+	})
+
+	It("preserves explicit managed Postgres data and WAL StorageClasses", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+pcApps:
+  applications:
+    ms-backend-postgres:
+      valuesObject:
+        storageClass: custom-data
+        walStorage: {storageClass: custom-wal}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{PostgresStorageClass: "customer-postgres"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+			HaveKeyWithValue(pcapps.MsBackendPostgres, HaveKeyWithValue("valuesObject", Equal(map[string]any{
+				"storageClass": "custom-data",
+				"walStorage":   map[string]any{"storageClass": "custom-wal"},
+			})))))
+	})
+
+	It("keeps the CNPG operator selection for Argo CD while disabling the packaged Helm install", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+cluster:
+  pgOperator:
+    enabled: true
+    override:
+      cloudnative-pg: {replicaCount: 2}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+		Expect(configureInClusterConfig(configPath, &config, files.DeploymentStorageConfig{})).To(Succeed())
+		Expect(config.Cluster.PgOperator.Enabled).To(BeTrue())
+		Expect(config.Cluster.PgOperator.ManagedExternally).To(BeFalse())
+
+		packaged := readMergedConfig(configPath)["cluster"].(map[string]any)["pgOperator"]
+		Expect(packaged).To(HaveKeyWithValue("enabled", false))
+		Expect(packaged).To(HaveKeyWithValue("managedExternally", true))
+		Expect(packaged).To(HaveKeyWithValue("override",
+			HaveKeyWithValue("cloudnative-pg", HaveKeyWithValue("replicaCount", 2))))
+	})
+
 	It("merges multiple config files in order and returns a single parsed config path", func() {
 		tmpDir, err := os.MkdirTemp("", "install-config-merge-*")
 
@@ -479,6 +655,46 @@ var _ = Describe("ensureCodespherePackageForVersion", func() {
 		parent.SetArgs([]string{"codesphere", "-c", "config.yaml"})
 		Expect(parent.Execute()).To(Succeed())
 	})
+	It("gives the packaged installer a Service connection while retaining CNPG settings for dependencies", func() {
+		path := filepath.Join(GinkgoT().TempDir(), "config.yaml")
+		input := []byte(`cluster:
+  pgOperator: {enabled: true}
+postgres:
+  mode: in-cluster
+  migrationMode: exposed
+  rolesPrefix: dc2
+  k8sManagedConfig: {instances: 3}
+  primary: {ip: 127.0.0.1}
+codesphere:
+  migration:
+    postgres: {host: old-node}
+  customPackageSetting: preserved
+`)
+		Expect(os.WriteFile(path, input, 0600)).To(Succeed())
+		opts, cfg, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{
+			Configs: []string{path}, SkipSteps: []string{"postgres"},
+		}, installer.NewConfig())
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(cleanup)
+		Expect(opts.SkipSteps).To(ContainElement("postgres"))
+		Expect(cfg.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
+		Expect(cfg.Postgres.K8sManagedConfig.Instances).To(Equal(3))
+		Expect(shouldProvisionMasterdata(cfg)).To(BeTrue())
+
+		raw, err := os.ReadFile(opts.ConfigPath)
+		Expect(err).NotTo(HaveOccurred())
+
+		var rendered map[string]any
+		Expect(yaml.Unmarshal(raw, &rendered)).To(Succeed())
+		Expect(rendered["codesphere"]).To(Equal(map[string]any{"customPackageSetting": "preserved"}))
+		Expect(rendered["cluster"]).To(HaveKeyWithValue("pgOperator", map[string]any{"enabled": true}))
+		Expect(rendered["postgres"]).To(Equal(map[string]any{
+			"mode": "external", "rolesPrefix": "dc2", "serverAddress": "masterdata-rw.codesphere.svc.cluster.local",
+			"altName": "masterdata-rw.codesphere.svc.cluster.local", "port": 5432, "database": "masterdata", "useSsl": true,
+		}))
+		Expect(os.ReadFile(path)).To(Equal(input))
+	})
+
 	It("preserves an explicit package without requiring operations or portal access", func() {
 		opts := &InstallCodesphereOpts{Package: "offline-package.tar.gz"}
 		Expect(ensureCodespherePackageForVersion(context.Background(), opts, files.RootConfig{}, env.NewMockEnv(GinkgoT()))).To(Succeed())

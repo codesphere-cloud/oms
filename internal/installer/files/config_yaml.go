@@ -15,16 +15,16 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// InstallVault is the vault of secrets an installation uses.
+// InstallVault holds the named secrets used during installation.
 type InstallVault struct {
 	Secrets []SecretEntry `yaml:"secrets"`
 }
 
-// Marshal serializes the vault to YAML.
+// Marshal serializes the installation secrets as YAML.
 func (v *InstallVault) Marshal() ([]byte, error) {
 	data, err := yaml.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal vault: %w", err)
+		return nil, fmt.Errorf("marshal install vault: %w", err)
 	}
 
 	return data, nil
@@ -39,6 +39,15 @@ func (v *InstallVault) GetSecret(name string) *SecretEntry {
 	}
 
 	return nil
+}
+
+// Password returns the password field of a vault entry, when present.
+func (v *InstallVault) Password(name string) string {
+	if secret := v.GetSecret(name); secret != nil && secret.Fields != nil {
+		return secret.Fields.Password
+	}
+
+	return ""
 }
 
 // SetSecret adds or updates a secret entry in the vault.
@@ -90,29 +99,29 @@ func (v *InstallVault) Clone() *InstallVault {
 	return clone
 }
 
-// Unmarshal deserializes YAML data into the vault.
+// Unmarshal loads installation secrets from YAML.
 func (v *InstallVault) Unmarshal(data []byte) error {
 	if err := yaml.Unmarshal(data, v); err != nil {
-		return fmt.Errorf("failed to unmarshal vault: %w", err)
+		return fmt.Errorf("unmarshal install vault: %w", err)
 	}
 
 	return nil
 }
 
-// SecretEntry is a named vault secret holding either a file or username/password fields.
+// SecretEntry stores a named secret as a file or a set of credentials.
 type SecretEntry struct {
 	Name   string        `yaml:"name"`
 	File   *SecretFile   `yaml:"file,omitempty"`
 	Fields *SecretFields `yaml:"fields,omitempty"`
 }
 
-// SecretFile is the file content of a vault secret.
+// SecretFile holds a secret file's name and contents.
 type SecretFile struct {
 	Name    string `yaml:"name"`
 	Content string `yaml:"content"`
 }
 
-// SecretFields are the username and password of a vault secret.
+// SecretFields holds a password and an optional username.
 type SecretFields struct {
 	Username string `yaml:"username,omitempty"`
 	Password string `yaml:"password"`
@@ -120,6 +129,7 @@ type SecretFields struct {
 
 // RootConfig represents the relevant parts of the configuration file
 type RootConfig struct {
+	Deployment             *DeploymentConfig             `yaml:"deployment,omitempty"`
 	Datacenter             DatacenterConfig              `yaml:"dataCenter"`
 	DataCenters            []DatacenterConfig            `yaml:"dataCenters,omitempty"`
 	DefaultDataCenterID    int                           `yaml:"defaultDataCenterId,omitempty"`
@@ -137,7 +147,7 @@ type RootConfig struct {
 	Operations             *OperationsConfig             `yaml:"operations,omitempty"`
 }
 
-// OperationsConfig selects the Codesphere package to install and the install steps to skip.
+// OperationsConfig selects the installer package and steps to skip.
 type OperationsConfig struct {
 	Codesphere CodespherePackageConfig `yaml:"codesphere,omitempty"`
 	Skip       []string                `yaml:"skip"`
@@ -283,17 +293,24 @@ type DatacenterConfig struct {
 	CountryCode string `yaml:"countryCode"`
 }
 
-// SecretsConfig sets where the installer stores secrets on the nodes.
+// SecretsConfig locates the directory containing installation secrets.
 type SecretsConfig struct {
 	BaseDir string `yaml:"baseDir"`
 }
 
-// RegistryConfig describes the registry the installation's images are served from.
+// RegistryPullSecretName is the registry pull secret OMS creates for ArgoCD and cluster-config
+// creates in the Codesphere namespaces.
+const RegistryPullSecretName = "docker-regcred"
+
+// RegistryConfig controls where the installer loads and mirrors container images.
 type RegistryConfig struct {
 	Server              string `yaml:"server"`
 	ReplaceImagesInBom  bool   `yaml:"replaceImagesInBom"`
 	LoadContainerImages bool   `yaml:"loadContainerImages"`
 }
+
+// CodesphereRegistryName identifies the registry used to pull Codesphere prerequisite charts.
+const CodesphereRegistryName = "codesphere"
 
 // AdditionalRegistryConfig is a named registry the installation logs in to, independent of
 // RegistryConfig, which describes the registry the installation's images are served from. Its
@@ -302,6 +319,25 @@ type RegistryConfig struct {
 type AdditionalRegistryConfig struct {
 	Name     string `yaml:"name"`
 	Registry string `yaml:"registry"`
+}
+
+// Credentials reads this registry's username and password from the install vault.
+func (r AdditionalRegistryConfig) Credentials(vault *InstallVault) (string, string, error) {
+	if vault == nil {
+		return "", "", fmt.Errorf("vault is required for additional registry %s", r.Name)
+	}
+
+	username := vault.GetSecret(AdditionalRegistryUsernameSecret(r.Name))
+	if username == nil || username.Fields == nil || username.Fields.Password == "" {
+		return "", "", fmt.Errorf("username of additional registry %s is required", r.Name)
+	}
+
+	password := vault.GetSecret(AdditionalRegistryPasswordSecret(r.Name))
+	if password == nil || password.Fields == nil || password.Fields.Password == "" {
+		return "", "", fmt.Errorf("password of additional registry %s is required", r.Name)
+	}
+
+	return username.Fields.Password, password.Fields.Password, nil
 }
 
 // SetAdditionalRegistry adds the registry or replaces the one with the same name.
@@ -324,45 +360,104 @@ func (r RegistryConfig) WorkspaceImage(imageKey, flavorKey string) string {
 // PostgresPort is the port the Postgres installed by OMS listens on.
 const PostgresPort = 5432
 
-// PostgresConfig configures the Postgres database Codesphere uses, either installed by OMS or external.
-type PostgresConfig struct {
-	Mode          string                 `yaml:"mode,omitempty"`
-	CACertPem     string                 `yaml:"caCertPem,omitempty"`
-	Primary       *PostgresPrimaryConfig `yaml:"primary,omitempty"`
-	Replica       *PostgresReplicaConfig `yaml:"replica,omitempty"`
-	ServerAddress string                 `yaml:"serverAddress,omitempty"`
-	AltName       string                 `yaml:"altName,omitempty"`
-	Port          int                    `yaml:"port,omitempty"`
-	Database      string                 `yaml:"database,omitempty"`
+// PostgreSQL provisioning and migration modes for CloudNativePG installations.
+const (
+	PostgresModeInCluster  = "in-cluster"
+	MigrationModeExposed   = "exposed"
+	MigrationModeInCluster = "in-cluster"
+)
+
+// K8sManagedPostgresConfig overrides the CNPG cluster defaults.
+type K8sManagedPostgresConfig struct {
+	Version             string            `yaml:"version,omitempty"`
+	Instances           int               `yaml:"instances,omitempty"`
+	StorageSize         string            `yaml:"storageSize,omitempty"`
+	Requests            map[string]string `yaml:"requests,omitempty"`
+	Limits              map[string]string `yaml:"limits,omitempty"`
+	SynchronousReplicas *int              `yaml:"synchronousReplicas,omitempty"`
+	PodAntiAffinityType string            `yaml:"podAntiAffinityType,omitempty"`
+	StorageClass        string            `yaml:"storageClass,omitempty"`
 }
 
-// PostgresPrimaryConfig describes the primary Postgres server.
+// PostgresConfig describes the installation's PostgreSQL topology.
+type PostgresConfig struct {
+	UseSSL           *bool                     `yaml:"useSsl,omitempty"`
+	K8sManagedConfig *K8sManagedPostgresConfig `yaml:"k8sManagedConfig,omitempty"`
+	MigrationMode    string                    `yaml:"migrationMode,omitempty"`
+	RolesPrefix      string                    `yaml:"rolesPrefix,omitempty"`
+	Mode             string                    `yaml:"mode,omitempty"`
+	CACertPem        string                    `yaml:"caCertPem,omitempty"`
+	Primary          *PostgresPrimaryConfig    `yaml:"primary,omitempty"`
+	Replica          *PostgresReplicaConfig    `yaml:"replica,omitempty"`
+	ServerAddress    string                    `yaml:"serverAddress,omitempty"`
+	AltName          string                    `yaml:"altName,omitempty"`
+	Port             int                       `yaml:"port,omitempty"`
+	Database         string                    `yaml:"database,omitempty"`
+}
+
+// ValidateForInClusterDeployment checks the database selection for a Kubernetes-only install.
+func (pg PostgresConfig) ValidateForInClusterDeployment() error {
+	switch pg.Mode {
+	case "", PostgresModeInCluster:
+		return nil
+	case "external":
+		if pg.ServerAddress == "" {
+			return fmt.Errorf("postgres server address is required when mode is 'external'")
+		}
+
+		return nil
+	default:
+		return fmt.Errorf("deployment.mode in-cluster requires postgres.mode in-cluster or external, got %q", pg.Mode)
+	}
+}
+
+// ValidateMigrationMode checks that the migration selection applies to this database.
+func (pg PostgresConfig) ValidateMigrationMode() error {
+	switch pg.MigrationMode {
+	case "":
+		return nil
+	case MigrationModeExposed, MigrationModeInCluster:
+		if pg.Mode != PostgresModeInCluster {
+			return fmt.Errorf("postgres.migrationMode requires postgres.mode in-cluster")
+		}
+
+		return nil
+	default:
+		return fmt.Errorf("unknown postgres.migrationMode %q (use exposed or in-cluster)", pg.MigrationMode)
+	}
+}
+
+// PostgresPrimaryConfig configures the primary PostgreSQL host.
 type PostgresPrimaryConfig struct {
 	SSLConfig SSLConfig `yaml:"sslConfig"`
 	IP        string    `yaml:"ip"`
 	Hostname  string    `yaml:"hostname"`
 }
 
-// PostgresReplicaConfig describes the replica Postgres server.
+// PostgresReplicaConfig configures a PostgreSQL replica.
 type PostgresReplicaConfig struct {
 	IP        string    `yaml:"ip"`
 	Name      string    `yaml:"name"`
 	SSLConfig SSLConfig `yaml:"sslConfig"`
 }
 
-// SSLConfig holds the TLS server certificate of a Postgres server.
+// SSLConfig supplies the PEM certificate used to verify the server.
 type SSLConfig struct {
 	ServerCertPem string `yaml:"serverCertPem"`
 }
 
-// CephConfig configures the Ceph cluster.
+// CephConfig describes the hosts and storage devices in a Ceph cluster.
 type CephConfig struct {
-	CsiKubeletDir string                `yaml:"csiKubeletDir,omitempty"`
-	CephAdmSSHKey CephSSHKey            `yaml:"cephAdmSshKey"`
-	NodesSubnet   string                `yaml:"nodesSubnet"`
-	Hosts         []CephHost            `yaml:"hosts"`
-	OSDs          []CephOSD             `yaml:"osds"`
-	Volumes       map[string]CephVolume `yaml:"volumes,omitempty"`
+	CsiKubeletDir string     `yaml:"csiKubeletDir,omitempty"`
+	CephAdmSSHKey CephSSHKey `yaml:"cephAdmSshKey"`
+	// SSHUser is the account cephadm uses to log in to the Ceph hosts. Empty means root.
+	// A non-root account needs passwordless sudo and ceph.cephAdmSshKey.publicKey in its
+	// authorized_keys on every Ceph host, for installations where root SSH logins are forbidden.
+	SSHUser     string                `yaml:"sshUser,omitempty"`
+	NodesSubnet string                `yaml:"nodesSubnet"`
+	Hosts       []CephHost            `yaml:"hosts"`
+	OSDs        []CephOSD             `yaml:"osds"`
+	Volumes     map[string]CephVolume `yaml:"volumes,omitempty"`
 }
 
 // CephVolume is a CephFS volume for workspace storage, named by its key in CephConfig.Volumes.
@@ -375,19 +470,19 @@ type CephMDS struct {
 	Active int `yaml:"active"`
 }
 
-// CephSSHKey is the public SSH key cephadm uses to reach the Ceph hosts.
+// CephSSHKey holds the public key for SSH access to Ceph hosts.
 type CephSSHKey struct {
 	PublicKey string `yaml:"publicKey"`
 }
 
-// CephHost is a host of the Ceph cluster.
+// CephHost identifies a Ceph host and its role.
 type CephHost struct {
 	Hostname  string `yaml:"hostname"`
 	IPAddress string `yaml:"ipAddress"`
 	IsMaster  bool   `yaml:"isMaster"`
 }
 
-// CephOSD is an OSD service specification of the Ceph cluster.
+// CephOSD selects hosts and devices for a Ceph OSD specification.
 type CephOSD struct {
 	SpecID      string          `yaml:"specId"`
 	Placement   CephPlacement   `yaml:"placement"`
@@ -395,18 +490,18 @@ type CephOSD struct {
 	DBDevices   CephDBDevices   `yaml:"dbDevices"`
 }
 
-// CephPlacement selects the hosts an OSD specification applies to.
+// CephPlacement matches hosts for OSD placement.
 type CephPlacement struct {
 	HostPattern string `yaml:"host_pattern"`
 }
 
-// CephDataDevices selects the devices an OSD stores data on.
+// CephDataDevices selects disks for OSD data.
 type CephDataDevices struct {
 	Size  string `yaml:"size"`
 	Limit int    `yaml:"limit,omitempty"`
 }
 
-// CephDBDevices selects the devices an OSD stores its database on.
+// CephDBDevices selects disks for OSD metadata.
 type CephDBDevices struct {
 	Size  string `yaml:"size"`
 	Limit int    `yaml:"limit,omitempty"`
@@ -421,12 +516,13 @@ const (
 // WorkspacesNamespace is the namespace workspaces run in.
 const WorkspacesNamespace = "workspaces"
 
-// KubernetesConfig describes the Kubernetes cluster, either managed by Codesphere or provided externally.
+// KubernetesConfig describes cluster ownership, node roles and network settings.
 type KubernetesConfig struct {
 	ManagedByCodesphere bool      `yaml:"managedByCodesphere"`
 	APIServerHost       string    `yaml:"apiServerHost,omitempty"`
 	ControlPlanes       []K8sNode `yaml:"controlPlanes,omitempty"`
 	Workers             []K8sNode `yaml:"workers,omitempty"`
+	MaxPods             *int32    `yaml:"maxPods,omitempty"`
 	PodCIDR             string    `yaml:"podCidr,omitempty"`
 	ServiceCIDR         string    `yaml:"serviceCidr,omitempty"`
 
@@ -443,12 +539,12 @@ func (k KubernetesConfig) CIDRs() (pod, service string) {
 	return cmp.Or(k.PodCIDR, DefaultKubernetesPodCIDR), cmp.Or(k.ServiceCIDR, DefaultKubernetesServiceCIDR)
 }
 
-// K8sNode is a Kubernetes node.
+// K8sNode identifies a Kubernetes host by IP address.
 type K8sNode struct {
 	IPAddress string `yaml:"ipAddress"`
 }
 
-// ClusterConfig configures the cluster components the installation deploys.
+// ClusterConfig configures the services installed alongside Codesphere.
 type ClusterConfig struct {
 	ClusterConfig       *ChartOverrideConfig       `yaml:"clusterConfig,omitempty"`
 	Certificates        ClusterCertificates        `yaml:"certificates"`
@@ -468,20 +564,20 @@ type ClusterConfig struct {
 	Kyverno                 *KyvernoConfig           `yaml:"kyverno,omitempty"`
 }
 
-// ClusterCertificates configures the cluster's certificate authority and certificate issuers.
+// ClusterCertificates configures certificates for cluster services.
 type ClusterCertificates struct {
 	CA       CAConfig      `yaml:"ca"`
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// CAConfig configures the cluster's certificate authority.
+// CAConfig specifies the cluster certificate authority settings.
 type CAConfig struct {
 	Algorithm   string `yaml:"algorithm"`
 	KeySizeBits int    `yaml:"keySizeBits"`
 	CertPem     string `yaml:"certPem"`
 }
 
-// ACMEConfig configures an ACME certificate issuer.
+// ACMEConfig configures the ACME account and certificate challenges.
 type ACMEConfig struct {
 	Name                 string     `yaml:"name,omitempty"`
 	Email                string     `yaml:"email,omitempty"`
@@ -493,12 +589,12 @@ type ACMEConfig struct {
 	CustomDomainsEABKeyID string `yaml:"customDomainsEabKeyId,omitempty"`
 }
 
-// ACMESolver configures how ACME challenges are solved.
+// ACMESolver selects how to prove control of a domain.
 type ACMESolver struct {
 	DNS01 *ACMEDNS01Solver `yaml:"dns01,omitempty"`
 }
 
-// ACMEDNS01Solver solves ACME DNS-01 challenges with the given DNS provider.
+// ACMEDNS01Solver configures DNS validation for ACME challenges.
 type ACMEDNS01Solver struct {
 	Provider string         `yaml:"provider"`
 	Config   map[string]any `yaml:"config,omitempty"`
@@ -506,7 +602,7 @@ type ACMEDNS01Solver struct {
 	Secrets map[string]string `yaml:"-"`
 }
 
-// GatewayConfig configures an ingress gateway and the service exposing it.
+// GatewayConfig configures a cluster gateway.
 type GatewayConfig struct {
 	GatewayAPI  *GatewayAPIConfig `yaml:"gatewayApi,omitempty"`
 	ServiceType string            `yaml:"serviceType"`
@@ -526,22 +622,22 @@ type ChartOverrideConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// CertManagerConfig configures the cert-manager chart.
+// CertManagerConfig overrides the cert-manager chart values.
 type CertManagerConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// TrustManagerConfig configures the trust-manager chart.
+// TrustManagerConfig overrides the trust-manager chart values.
 type TrustManagerConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// RookExternalClusterConfig configures the Rook connection to the external Ceph cluster.
+// RookExternalClusterConfig configures the connection to an external Ceph cluster.
 type RookExternalClusterConfig struct {
 	Enabled bool `yaml:"enabled"`
 }
 
-// PgOperatorConfig configures the Postgres operator.
+// PgOperatorConfig overrides the PostgreSQL operator chart values.
 type PgOperatorConfig struct {
 	Enabled bool `yaml:"enabled"`
 	// ManagedExternally marks a disabled operator as installed by something other than the
@@ -550,7 +646,7 @@ type PgOperatorConfig struct {
 	Override          ChartOverride `yaml:"override,omitempty"`
 }
 
-// BarmanCloudPluginConfig configures the Barman Cloud plugin used for database backups.
+// BarmanCloudPluginConfig configures the Barman plugin for PostgreSQL backups.
 type BarmanCloudPluginConfig struct {
 	Enabled  bool          `yaml:"enabled"`
 	Override ChartOverride `yaml:"override,omitempty"`
@@ -568,12 +664,12 @@ type RgwLoadBalancerConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// KyvernoConfig configures Kyverno.
+// KyvernoConfig controls policy enforcement through Kyverno.
 type KyvernoConfig struct {
 	Enabled bool `yaml:"enabled"`
 }
 
-// MetalLBConfig configures MetalLB, its address pools and how it announces them.
+// MetalLBConfig configures load balancer address pools and advertisements.
 type MetalLBConfig struct {
 	Enabled bool             `yaml:"enabled"`
 	Pools   []MetalLBPoolDef `yaml:"pools"`
@@ -581,20 +677,20 @@ type MetalLBConfig struct {
 	BGP     []MetalLBBGP     `yaml:"bgp,omitempty"`
 }
 
-// MetalLBPoolDef is a MetalLB IP address pool.
+// MetalLBPoolDef defines an address pool for MetalLB.
 type MetalLBPoolDef struct {
 	Name        string   `yaml:"name"`
 	IPAddresses []string `yaml:"ipAddresses"`
 }
 
-// MetalLBL2 announces MetalLB pools via layer 2.
+// MetalLBL2 selects pools for layer 2 advertisement.
 type MetalLBL2 struct {
 	Name          string              `yaml:"name"`
 	Pools         []string            `yaml:"pools"`
 	NodeSelectors []map[string]string `yaml:"nodeSelectors,omitempty"`
 }
 
-// MetalLBBGP announces MetalLB pools via BGP.
+// MetalLBBGP associates address pools and nodes with a BGP peer.
 type MetalLBBGP struct {
 	Name          string              `yaml:"name"`
 	Pools         []string            `yaml:"pools"`
@@ -602,7 +698,7 @@ type MetalLBBGP struct {
 	NodeSelectors []map[string]string `yaml:"nodeSelectors,omitempty"`
 }
 
-// MetalLBBGPConfig is a MetalLB BGP peering.
+// MetalLBBGPConfig specifies local and peer BGP settings.
 type MetalLBBGPConfig struct {
 	MyASN       int    `yaml:"myASN"`
 	PeerASN     int    `yaml:"peerASN"`
@@ -613,8 +709,9 @@ type MetalLBBGPConfig struct {
 // WorkspacePVCStorageFlag stores workspaces on PVCs instead of CephFS.
 const WorkspacePVCStorageFlag = "workspace-pvc-storage"
 
-// CodesphereConfig configures the Codesphere platform.
+// CodesphereConfig configures the Codesphere installation and workspace services.
 type CodesphereConfig struct {
+	MaintenanceMode            *bool                    `yaml:"maintenanceMode,omitempty"`
 	Domain                     string                   `yaml:"domain"`
 	WorkspaceHostingBaseDomain string                   `yaml:"workspaceHostingBaseDomain"`
 	PublicIP                   string                   `yaml:"publicIp"`
@@ -650,6 +747,7 @@ type CodesphereConfig struct {
 	OpenBao                       *OpenBaoConfig         `yaml:"openBao,omitempty"`
 	OpenfgaBackups                *OpenfgaBackupsConfig  `yaml:"openfgaBackups,omitempty"`
 	OpenFga                       *OpenFgaConfig         `yaml:"openFga,omitempty"`
+	SkipDatabaseSetup             bool                   `yaml:"skipDatabaseSetup,omitempty"`
 	Migration                     *MigrationConfig       `yaml:"migration,omitempty"`
 	TelemetryExport               *TelemetryExport       `yaml:"telemetryExport,omitempty"`
 	Override                      ChartOverride          `yaml:"override,omitempty"`
@@ -725,12 +823,12 @@ type SMTPConfig struct {
 	Username string `yaml:"username,omitempty"`
 }
 
-// MigrationConfig describes the source of a migration to this installation.
+// MigrationConfig groups settings for installation migrations.
 type MigrationConfig struct {
 	Postgres *MigrationPostgresConfig `yaml:"postgres,omitempty"`
 }
 
-// MigrationPostgresConfig is the Postgres database a migration reads from.
+// MigrationPostgresConfig configures PostgreSQL migration.
 type MigrationPostgresConfig struct {
 	Host     string `yaml:"host,omitempty"`
 	Port     int    `yaml:"port,omitempty"`
@@ -738,7 +836,7 @@ type MigrationPostgresConfig struct {
 	AltName  string `yaml:"altName,omitempty"`
 }
 
-// OpenBaoConfig connects Codesphere to an OpenBao secret store.
+// OpenBaoConfig configures the OpenBao secrets service.
 type OpenBaoConfig struct {
 	Engine string `yaml:"engine,omitempty"`
 	URI    string `yaml:"uri,omitempty"`
@@ -792,7 +890,7 @@ func (c *OpenFgaConfig) ExposesOpenFga() bool {
 	return c != nil && c.Expose != nil && c.Expose.Enabled
 }
 
-// OAuthProvidersConfig configures the OAuth providers users can sign in with.
+// OAuthProvidersConfig lists authentication providers for Codesphere.
 type OAuthProvidersConfig struct {
 	Oidc *OidcOAuthProvider `yaml:"oidc,omitempty"`
 }
@@ -800,7 +898,7 @@ type OAuthProvidersConfig struct {
 // DefaultOidcProviderName names an OIDC provider the config leaves unnamed.
 const DefaultOidcProviderName = "OIDC"
 
-// OidcOAuthProvider configures sign-in through an OIDC provider.
+// OidcOAuthProvider configures an OpenID Connect provider.
 type OidcOAuthProvider struct {
 	Type      string   `yaml:"type"`
 	Enabled   bool     `yaml:"enabled"`
@@ -809,7 +907,7 @@ type OidcOAuthProvider struct {
 	Scopes    []string `yaml:"scopes,omitempty"`
 }
 
-// CertIssuerType is the kind of issuer that issues Codesphere's certificates.
+// CertIssuerType identifies the mechanism used to issue certificates.
 type CertIssuerType string
 
 // Supported certificate issuer types.
@@ -818,13 +916,13 @@ const (
 	CertIssuerTypeACME       CertIssuerType = "acme"
 )
 
-// CertIssuerConfig configures the issuer of Codesphere's certificates.
+// CertIssuerConfig selects and configures a certificate issuer.
 type CertIssuerConfig struct {
 	Type CertIssuerType `yaml:"type,omitempty"`
 	Acme *ACMEConfig    `yaml:"acme,omitempty"`
 }
 
-// CustomDomainsConfig configures custom domains for workspaces.
+// CustomDomainsConfig controls support for custom workspace domains.
 type CustomDomainsConfig struct {
 	CNameBaseDomain                 string                   `yaml:"cNameBaseDomain"`
 	InsecureSkipDomainControlVerify *bool                    `yaml:"insecureSkipDomainControlVerify,omitempty"`
@@ -837,14 +935,14 @@ type CustomDomainsCertConfig struct {
 	Size      int    `yaml:"size,omitempty"`
 }
 
-// ExtraWorkspaceFile is a file added to every workspace. Encoded marks base64 content.
+// ExtraWorkspaceFile describes a file injected into a workspace.
 type ExtraWorkspaceFile struct {
 	Name    string `yaml:"name"`
 	Content string `yaml:"content"`
 	Encoded bool   `yaml:"encoded"`
 }
 
-// WorkspaceImagesConfig overrides the images workspaces run with.
+// WorkspaceImagesConfig selects images used to run workspaces.
 type WorkspaceImagesConfig struct {
 	Agent    *ImageRef `yaml:"agent,omitempty"`
 	AgentGpu *ImageRef `yaml:"agentGpu,omitempty"`
@@ -852,12 +950,12 @@ type WorkspaceImagesConfig struct {
 	VPN      *ImageRef `yaml:"vpn,omitempty"`
 }
 
-// DeployConfig lists the workspace base images, keyed by image name.
+// DeployConfig maps deployment image names to available flavors.
 type DeployConfig struct {
 	Images map[string]ImageConfig `yaml:"images"`
 }
 
-// ImageConfig is a workspace base image with its flavors.
+// ImageConfig groups the flavors of a deployment image.
 type ImageConfig struct {
 	Name           string                  `yaml:"name"`
 	SupportedUntil string                  `yaml:"supportedUntil"`
@@ -865,14 +963,14 @@ type ImageConfig struct {
 	Flavors        map[string]FlavorConfig `yaml:"flavors"`
 }
 
-// FlavorConfig is a flavor of a workspace base image with its pooled instance counts, keyed by plan ID.
+// FlavorConfig describes one variant of a deployment image.
 type FlavorConfig struct {
 	// Image can be a referenced image or a plain string
 	Image ImageRef    `yaml:"image"`
 	Pool  map[int]int `yaml:"pool"`
 }
 
-// TelemetryExport configures exporting telemetry to a remote endpoint.
+// TelemetryExport selects telemetry signals and their export destinations.
 type TelemetryExport struct {
 	RemoteEndpoint string `yaml:"remoteEndpoint"`
 	RemoteExport   bool   `yaml:"remoteExport"`
@@ -888,7 +986,7 @@ type (
 	ChartValues = map[string]any
 )
 
-// ImageRef references an image by BOM reference, Dockerfile, or plain image name.
+// ImageRef identifies an image directly or through a bill of materials reference.
 type ImageRef struct {
 	BomRef     string `yaml:"bomRef,omitempty"`
 	Dockerfile string `yaml:"dockerfile,omitempty"`
@@ -911,7 +1009,7 @@ func (i *ImageRef) UnmarshalYAML(node *yaml.Node) error {
 	// If that fails, unmarshal as a struct with BomRef/Dockerfile
 	var ref imageRefAlias
 	if err := node.Decode(&ref); err != nil {
-		return fmt.Errorf("failed to decode image reference: %w", err)
+		return fmt.Errorf("decode image reference: %w", err)
 	}
 
 	i.BomRef = ref.BomRef
@@ -939,13 +1037,13 @@ func (i *ImageRef) GetImageReference() string {
 	return i.BomRef
 }
 
-// PlansConfig defines the hosting and workspace plans, keyed by ID.
+// PlansConfig defines the available resource plans.
 type PlansConfig struct {
 	HostingPlans   map[int]HostingPlan   `yaml:"hostingPlans"`
 	WorkspacePlans map[int]WorkspacePlan `yaml:"workspacePlans"`
 }
 
-// HostingPlan defines the resources of a workspace replica.
+// HostingPlan specifies the resource allocation for hosting.
 type HostingPlan struct {
 	CPUTenth        int  `yaml:"cpuTenth"`
 	GPUParts        int  `yaml:"gpuParts"`
@@ -955,7 +1053,7 @@ type HostingPlan struct {
 	PooledInstances *int `yaml:"pooledInstances,omitempty"`
 }
 
-// WorkspacePlan is a plan users choose for a workspace, based on a hosting plan.
+// WorkspacePlan configures a workspace resource plan.
 type WorkspacePlan struct {
 	Name          string `yaml:"name"`
 	HostingPlanID int    `yaml:"hostingPlanId"`
@@ -963,13 +1061,13 @@ type WorkspacePlan struct {
 	OnDemand      bool   `yaml:"onDemand"`
 }
 
-// UnderprovisionFactors are the CPU and memory underprovisioning factors applied to workspaces.
+// UnderprovisionFactors scales CPU and memory requests relative to plan limits.
 type UnderprovisionFactors struct {
 	CPU    float64 `yaml:"cpu"`
 	Memory float64 `yaml:"memory"`
 }
 
-// GitProvidersConfig configures the git providers workspaces can connect to.
+// GitProvidersConfig groups source control integrations.
 type GitProvidersConfig struct {
 	GitHub      *GitProviderConfig `yaml:"github,omitempty"`
 	GitLab      *GitProviderConfig `yaml:"gitlab,omitempty"`
@@ -985,7 +1083,7 @@ type SCMManagerConfig struct {
 	API     *APIConfig `yaml:"api,omitempty"`
 }
 
-// GitProviderConfig configures a git provider.
+// GitProviderConfig configures access to a Git provider.
 type GitProviderConfig struct {
 	Enabled bool        `yaml:"enabled"`
 	URL     string      `yaml:"url"`
@@ -993,12 +1091,12 @@ type GitProviderConfig struct {
 	OAuth   OAuthConfig `yaml:"oauth"`
 }
 
-// APIConfig is the API endpoint of a git provider.
+// APIConfig specifies a provider's API endpoint.
 type APIConfig struct {
 	BaseURL string `yaml:"baseUrl"`
 }
 
-// OAuthConfig configures the OAuth flow of a git provider.
+// OAuthConfig configures OAuth access to a provider.
 type OAuthConfig struct {
 	Issuer                string `yaml:"issuer"`
 	AuthorizationEndpoint string `yaml:"authorizationEndpoint"`
@@ -1009,7 +1107,7 @@ type OAuthConfig struct {
 	InstallationURI       string `yaml:"installationUri,omitempty"`
 }
 
-// ManagedServiceConfig defines a managed service offered in the marketplace.
+// ManagedServiceConfig describes a managed service and its available plans.
 type ManagedServiceConfig struct {
 	Name               string                    `yaml:"name"`
 	Scope              string                    `yaml:"scope,omitempty"`
@@ -1033,7 +1131,7 @@ type ManagedServiceConfig struct {
 	Versions           map[string]any            `yaml:"versions,omitempty"`
 }
 
-// ServicePlan is a plan of a managed service.
+// ServicePlan defines the parameters for one managed service plan.
 type ServicePlan struct {
 	ID          int            `yaml:"id"`
 	Description string         `yaml:"description"`
@@ -1047,14 +1145,14 @@ type ResourceParam struct {
 	Schema   map[string]any `yaml:"schema"`
 }
 
-// ManagedServiceBackendsConfig configures the backends of the managed services.
+// ManagedServiceBackendsConfig configures the infrastructure behind managed services.
 type ManagedServiceBackendsConfig struct {
 	Postgres          *PgManagedServiceConfig  `yaml:"postgres,omitempty"`
 	S3                *S3ManagedServiceConfig  `yaml:"s3,omitempty"`
 	BarmanCloudPlugin *BarmanCloudPluginConfig `yaml:"barmanCloudPlugin,omitempty"`
 }
 
-// MonitoringConfig configures the monitoring stack.
+// MonitoringConfig groups the cluster monitoring components.
 type MonitoringConfig struct {
 	Prometheus        *PrometheusConfig       `yaml:"prometheus,omitempty"`
 	BlackboxExporter  *BlackboxExporterConfig `yaml:"blackboxExporter,omitempty"`
@@ -1065,13 +1163,13 @@ type MonitoringConfig struct {
 	CentralOtelExport *CentralOtelConfig      `yaml:"centralOtelExport,omitempty"`
 }
 
-// PrometheusConfig configures Prometheus.
+// PrometheusConfig configures metrics collection and remote writes.
 type PrometheusConfig struct {
 	RemoteWrite *RemoteWriteConfig `yaml:"remoteWrite,omitempty"`
 	Override    ChartOverride      `yaml:"override,omitempty"`
 }
 
-// RemoteWriteConfig configures Prometheus remote write. The password comes from the vault.
+// RemoteWriteConfig specifies the destination for Prometheus samples.
 type RemoteWriteConfig struct {
 	Enabled     bool   `yaml:"enabled"`
 	ClusterName string `yaml:"clusterName,omitempty"`
@@ -1080,36 +1178,36 @@ type RemoteWriteConfig struct {
 	Password    string `yaml:"-"`
 }
 
-// BlackboxExporterConfig configures the Prometheus blackbox exporter.
+// BlackboxExporterConfig configures monitoring probes for external endpoints.
 type BlackboxExporterConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// PushGatewayConfig configures the Prometheus Pushgateway.
+// PushGatewayConfig configures the gateway for pushed metrics.
 type PushGatewayConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// LokiConfig configures Loki.
+// LokiConfig configures log storage with Loki.
 type LokiConfig struct {
 	Enabled  bool          `yaml:"enabled"`
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// GrafanaConfig configures Grafana.
+// GrafanaConfig configures the Grafana deployment.
 type GrafanaConfig struct {
 	Enabled  bool          `yaml:"enabled"`
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// GrafanaAlloyConfig configures Grafana Alloy.
+// GrafanaAlloyConfig configures the Grafana Alloy collector.
 type GrafanaAlloyConfig struct {
 	Enabled  bool                  `yaml:"enabled"`
 	Loki     *LokiConnectionConfig `yaml:"loki,omitempty"`
 	Override ChartOverride         `yaml:"override,omitempty"`
 }
 
-// LokiConnectionConfig is the Loki endpoint Grafana Alloy ships logs to. The password comes from the vault.
+// LokiConnectionConfig specifies how to connect to Loki.
 type LokiConnectionConfig struct {
 	Endpoint string `yaml:"endpoint"`
 	User     string `yaml:"user,omitempty"`
@@ -1117,7 +1215,7 @@ type LokiConnectionConfig struct {
 	Password string `yaml:"-"`
 }
 
-// CentralOtelConfig configures exporting telemetry to the central OpenTelemetry collector. The password comes from the vault.
+// CentralOtelConfig configures the central OpenTelemetry collector.
 type CentralOtelConfig struct {
 	Enabled  bool          `yaml:"enabled"`
 	Username string        `yaml:"username,omitempty"`
@@ -1125,25 +1223,25 @@ type CentralOtelConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// CephHostConfig describes a Ceph host.
+// CephHostConfig identifies a Ceph host and whether it is the master.
 type CephHostConfig struct {
 	Hostname  string
 	IPAddress string
 	IsMaster  bool
 }
 
-// MetalLBPool is a MetalLB IP address pool.
+// MetalLBPool holds the addresses assigned to a named MetalLB pool.
 type MetalLBPool struct {
 	Name        string
 	IPAddresses []string
 }
 
-// PgManagedServiceConfig configures the Postgres managed service backend.
+// PgManagedServiceConfig overrides the PostgreSQL managed service chart values.
 type PgManagedServiceConfig struct {
 	Override ChartOverride `yaml:"override,omitempty"`
 }
 
-// S3ManagedServiceConfig configures the S3 managed service backend.
+// S3ManagedServiceConfig controls the S3 managed service and its chart values.
 type S3ManagedServiceConfig struct {
 	Enabled  *bool         `yaml:"enabled,omitempty"`
 	Override ChartOverride `yaml:"override,omitempty"`
@@ -1155,7 +1253,7 @@ func (c *RootConfig) Marshal() ([]byte, error) {
 
 	data, err := yaml.Marshal(c)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal config: %w", err)
+		return nil, fmt.Errorf("marshal install config: %w", err)
 	}
 
 	return data, nil
@@ -1181,7 +1279,7 @@ func (c *RootConfig) Clone() (*RootConfig, error) {
 // Unmarshal deserializes YAML data into the RootConfig
 func (c *RootConfig) Unmarshal(data []byte) error {
 	if err := yaml.Unmarshal(data, c); err != nil {
-		return fmt.Errorf("failed to unmarshal config: %w", err)
+		return fmt.Errorf("unmarshal install config: %w", err)
 	}
 
 	c.extractACMESolverFromOverride()
@@ -1190,7 +1288,7 @@ func (c *RootConfig) Unmarshal(data []byte) error {
 	return nil
 }
 
-// NewRootConfig returns a config with empty registry, pcApps and managed service backend sections.
+// NewRootConfig initializes an install config with writable component settings.
 func NewRootConfig() RootConfig {
 	return RootConfig{
 		Registry:               &RegistryConfig{},
@@ -1199,7 +1297,7 @@ func NewRootConfig() RootConfig {
 	}
 }
 
-// EnsureCertIssuer returns the cert issuer config, creating an empty one first if it is not set.
+// EnsureCertIssuer returns the issuer settings, initializing them if absent.
 func (c *CodesphereConfig) EnsureCertIssuer() *CertIssuerConfig {
 	if c.CertIssuer == nil {
 		c.CertIssuer = &CertIssuerConfig{}
@@ -1218,7 +1316,7 @@ func (c *RootConfig) EnsureRegistry() *RegistryConfig {
 	return c.Registry
 }
 
-// ExtractBomRefs returns the BOM references of all workspace image flavors.
+// ExtractBomRefs collects the BOM references used by deployment image flavors.
 func (c *RootConfig) ExtractBomRefs() []string {
 	var bomRefs []string
 
@@ -1233,7 +1331,7 @@ func (c *RootConfig) ExtractBomRefs() []string {
 	return bomRefs
 }
 
-// Capitalize removes underscores from s and upper-cases its first letter.
+// Capitalize removes underscores and uppercases the first character.
 func Capitalize(s string) string {
 	if s == "" {
 		return ""

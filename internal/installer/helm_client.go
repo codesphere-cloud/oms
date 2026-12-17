@@ -22,6 +22,7 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	"helm.sh/helm/v4/pkg/registry"
 	"helm.sh/helm/v4/pkg/release"
+	releasecommon "helm.sh/helm/v4/pkg/release/common"
 	"helm.sh/helm/v4/pkg/storage/driver"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/client-go/discovery"
@@ -44,7 +45,9 @@ const maxReleaseHistory = 10
 type ReleaseInfo struct {
 	Name             string
 	ChartName        string // name from the installed chart metadata
-	InstalledVersion string // chart version currently deployed
+	InstalledVersion string // chart version recorded by Helm
+	Failed           bool
+	Pending          bool
 }
 
 // ChartConfig describes *what* to install/upgrade and *where*.
@@ -57,12 +60,27 @@ type ChartConfig struct {
 	Values          map[string]interface{}
 	CreateNamespace bool
 	WaitStrategy    kube.WaitStrategy // "" defaults to kube.StatusWatcherStrategy
+	Timeout         time.Duration     // zero uses the default Helm timeout
+	// ClientSideApply patches chart changes without requiring server-side field ownership.
+	ClientSideApply bool
+
+	PostRender ManifestPostRenderer
 }
 
+// ManifestPostRenderer updates rendered chart manifests before Helm applies them.
+type ManifestPostRenderer func(*bytes.Buffer) (*bytes.Buffer, error)
+
+// Run implements Helm's post-renderer interface.
+func (f ManifestPostRenderer) Run(manifests *bytes.Buffer) (*bytes.Buffer, error) {
+	return f(manifests)
+}
+
+// InstallChartOptions controls how Helm creates the release.
 type InstallChartOptions struct {
 	ForceConflicts bool
 }
 
+// UpgradeChartOptions controls how Helm updates an existing release.
 type UpgradeChartOptions struct {
 	InstallIfNotExist bool
 	ForceConflicts    bool
@@ -105,6 +123,7 @@ type helmClient struct {
 	registryClient   *registry.Client
 }
 
+// NewHelmClient uses the default Kubernetes configuration.
 func NewHelmClient(namespace string) (HelmClient, error) {
 	return &helmClient{
 		defaultNamespace: namespace,
@@ -112,7 +131,17 @@ func NewHelmClient(namespace string) (HelmClient, error) {
 	}, nil
 }
 
+// NewHelmClientWithRESTConfig uses an explicit Kubernetes connection.
 func NewHelmClientWithRESTConfig(namespace string, restConfig *rest.Config) (HelmClient, error) {
+	h, err := newHelmClientWithRESTConfig(namespace, restConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	return h, nil
+}
+
+func newHelmClientWithRESTConfig(namespace string, restConfig *rest.Config) (*helmClient, error) {
 	if restConfig == nil {
 		return nil, fmt.Errorf("rest config is required")
 	}
@@ -257,7 +286,7 @@ func (g *restConfigGetter) ToRESTConfig() (*rest.Config, error) {
 func (g *restConfigGetter) ToDiscoveryClient() (discovery.CachedDiscoveryInterface, error) {
 	clientset, err := kubernetes.NewForConfig(rest.CopyConfig(g.config))
 	if err != nil {
-		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)
+		return nil, fmt.Errorf("create discovery client: %w", err)
 	}
 
 	return memory.NewMemCacheClient(clientset.Discovery()), nil
@@ -294,7 +323,29 @@ func waitStrategy(s kube.WaitStrategy) kube.WaitStrategy {
 	return s
 }
 
+func chartTimeout(timeout time.Duration) time.Duration {
+	if timeout > 0 {
+		return timeout
+	}
+
+	return 5 * time.Minute
+}
+
 func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, error) {
+	return h.findRelease(namespace, releaseName, false)
+}
+
+// FindHelmReleaseIncludingPending checks for a release even during an install or upgrade.
+func FindHelmReleaseIncludingPending(restConfig *rest.Config, namespace, releaseName string) (*ReleaseInfo, error) {
+	h, err := newHelmClientWithRESTConfig(namespace, restConfig)
+	if err != nil {
+		return nil, err
+	}
+
+	return h.findRelease(namespace, releaseName, true)
+}
+
+func (h *helmClient) findRelease(namespace, releaseName string, includePending bool) (*ReleaseInfo, error) {
 	env, err := h.newHelmEnv(namespace)
 	if err != nil {
 		return nil, err
@@ -306,6 +357,7 @@ func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, e
 	// Also include failed releases in the search, since a failed release with the same name would block installation of a new release with that name.
 	// We want to detect that case and be able to update the failed release.
 	listClient.Failed = true
+	listClient.Pending = includePending
 	listClient.SetStateMask()
 
 	releases, err := listClient.Run()
@@ -331,11 +383,14 @@ func (h *helmClient) FindRelease(namespace, releaseName string) (*ReleaseInfo, e
 		metadata := chartAcc.MetadataAsMap()
 		chartName, _ := metadata["Name"].(string)
 		version, _ := metadata["Version"].(string)
+		status := releasecommon.Status(acc.Status())
 
 		return &ReleaseInfo{
 			Name:             acc.Name(),
 			ChartName:        chartName,
 			InstalledVersion: version,
+			Failed:           status == releasecommon.StatusFailed,
+			Pending:          status.IsPending(),
 		}, nil
 	}
 
@@ -356,8 +411,14 @@ func (h *helmClient) InstallChart(ctx context.Context, cfg ChartConfig, opts Ins
 	installClient.WaitStrategy = waitStrategy(cfg.WaitStrategy)
 	installClient.Version = cfg.Version
 	installClient.RepoURL = cfg.RepoURL
-	installClient.Timeout = 5 * time.Minute
+
+	installClient.Timeout = chartTimeout(cfg.Timeout)
 	installClient.ForceConflicts = opts.ForceConflicts
+	installClient.ServerSideApply = !cfg.ClientSideApply
+
+	if cfg.PostRender != nil {
+		installClient.PostRenderer = cfg.PostRender
+	}
 
 	chartPath, err := installClient.LocateChart(cfg.ChartName, env.settings)
 	if err != nil {
@@ -399,10 +460,19 @@ func (h *helmClient) UpgradeChart(ctx context.Context, cfg ChartConfig, opts Upg
 	upgradeClient.WaitStrategy = waitStrategy(cfg.WaitStrategy)
 	upgradeClient.Version = cfg.Version
 	upgradeClient.RepoURL = cfg.RepoURL
-	upgradeClient.Timeout = 5 * time.Minute
+
+	upgradeClient.Timeout = chartTimeout(cfg.Timeout)
 	upgradeClient.MaxHistory = maxReleaseHistory
 	upgradeClient.ForceConflicts = opts.ForceConflicts
 	upgradeClient.TakeOwnership = opts.TakeOwnership
+
+	if cfg.PostRender != nil {
+		upgradeClient.PostRenderer = cfg.PostRender
+	}
+
+	if cfg.ClientSideApply {
+		upgradeClient.ServerSideApply = "false"
+	}
 
 	chartPath, err := upgradeClient.LocateChart(cfg.ChartName, env.settings)
 	if err != nil {

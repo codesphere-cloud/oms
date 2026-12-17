@@ -49,6 +49,7 @@ type InstallK0sOpts struct {
 	// K0sctlConfig is an existing k0sctl config to apply instead of generating one.
 	K0sctlConfig  string
 	Single        bool
+	MaxPods       int32
 	K0sctlVersion string
 	Vault         string
 	VaultPrivKey  string
@@ -65,6 +66,10 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 
 	if !c.Opts.Single && c.Opts.InstallConfig == "" && c.Opts.K0sctlConfig == "" {
 		return fmt.Errorf("--install-config or --config is required unless --single is set")
+	}
+
+	if c.Opts.Single && c.Opts.MaxPods < 1 {
+		return fmt.Errorf("--max-pods must be positive")
 	}
 
 	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
@@ -108,7 +113,7 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 				{Cmd: "--install-config <path>", Desc: "Path to Codesphere install-config file to generate k0s config from"},
 				{Cmd: "--install-config <path> --yes", Desc: "Overwrite a previously generated k0sctl config without asking"},
 				{Cmd: "--config <path>", Desc: "Path to an existing k0sctl config to apply"},
-				{Cmd: "--version <version>", Desc: "Version of k0s to install (e.g., v1.36.7+k0s.0)"},
+				{Cmd: "--version <version>", Desc: fmt.Sprintf("Version of k0s to install (e.g., %s)", k0sinstaller.DefaultK0sVersion)},
 				{Cmd: "--k0sctl-version <version>", Desc: "Version of k0sctl to use (e.g., v0.17.4)"},
 				{Cmd: "--package <file>", Desc: "Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from"},
 				{Cmd: "--ssh-key-path <path>", Desc: "SSH private key path for remote installation"},
@@ -131,16 +136,18 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.NoDownload, "no-download", false, "Skip downloading k0s binary")
 	k0s.cmd.Flags().BoolVarP(&k0s.Opts.Yes, "yes", "y", false, "Overwrite an existing generated k0sctl config without asking")
 
+	k0s.cmd.Flags().Int32Var(&k0s.Opts.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods on a new single-node installation (requires --single)")
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.Single, "single", false, "Install a single-node controller and worker on this machine")
 
 	k0s.cmd.Flags().StringVar(&k0s.Opts.Vault, "vault", "", "Path to prod.vault.yaml to save the kubeconfig into (optional)")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.VaultPrivKey, "vault-priv-key", "", "Path to the age private key to decrypt the vault (optional, for SOPS-encrypted vaults)")
 	k0s.cmd.Flags().StringVar(&k0s.Opts.VaultType, "vault-type", "sops", "Vault storage type (sops or plain)")
 
+	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "max-pods")
 	k0s.cmd.MarkFlagsOneRequired("install-config", "config", "single")
 	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "config", "single")
 
-	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes"} {
+	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes", "max-pods"} {
 		k0s.cmd.MarkFlagsMutuallyExclusive("config", flag)
 	}
 
@@ -359,7 +366,13 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 		// Ctrl-C it already gets the terminal's SIGINT. A second one from the cancellation could stop
 		// it mid-write and leave an incomplete unit. The step only takes a moment.
 		installCtx := context.WithoutCancel(ctx)
-		if out, err := exec.CommandContext(installCtx, installedPath, "install", "controller", "--single", "--enable-worker", "--no-taints=true").CombinedOutput(); err != nil {
+
+		args := []string{"install", "controller", "--single", "--enable-worker", "--no-taints=true"}
+		if c.Opts.MaxPods != k0sinstaller.DefaultMaxPods {
+			args = append(args, fmt.Sprintf("--kubelet-extra-args=--max-pods=%d", c.Opts.MaxPods))
+		}
+
+		if out, err := exec.CommandContext(installCtx, installedPath, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("failed to install k0s controller: %w: %s", err, strings.TrimSpace(string(out)))
 		}
 	}

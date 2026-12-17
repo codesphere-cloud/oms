@@ -74,6 +74,12 @@ var _ = Describe("InstallK0sCmd", func() {
 			Expect(err.Error()).To(ContainSubstring("install-config"))
 		})
 
+		It("rejects a negative pod limit before installing k0s", func() {
+			c.Opts.Single = true
+			c.Opts.MaxPods = -1
+			Expect(c.RunE(nil, nil)).To(MatchError(ContainSubstring("--max-pods")))
+		})
+
 		It("rejects an install-config in single-node mode", func() {
 			c.Opts.Single = true
 			c.Opts.InstallConfig = "config.yaml"
@@ -149,6 +155,21 @@ var _ = Describe("InstallK0sCmd", func() {
 			Entry("--no-download", "--no-download"),
 			Entry("--install-config", "--install-config", "config.yaml"),
 		)
+
+		It("accepts a custom pod limit with --single", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--single", "--max-pods", "200"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(Succeed())
+		})
+
+		It("rejects an explicit default pod limit with --install-config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--install-config", "config.yaml", "--max-pods", "110"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("max-pods")))
+		})
+
+		It("rejects a pod limit with an existing k0sctl config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--config", "k0sctl.yaml", "--max-pods", "200"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("max-pods")))
+		})
 
 		It("rejects --yes with --config", func() {
 			Expect(installK0sCmd.ParseFlags([]string{"--config", "k0sctl.yaml", "--yes"})).To(Succeed())

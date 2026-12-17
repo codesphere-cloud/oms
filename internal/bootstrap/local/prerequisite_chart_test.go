@@ -21,9 +21,9 @@ var _ = Describe("prerequisite charts", func() {
 				cfg.Namespace == "rook-ceph" && cfg.CreateNamespace
 		}), installer.InstallChartOptions{}).Return(nil)
 		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
-			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release", Namespace: "rook-ceph",
-		})).To(Succeed())
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{
+			ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: "https://charts.rook.io/release", Namespace: "rook-ceph", CreateNamespace: true,
+		}, "", "")).To(Succeed())
 	})
 
 	It("upgrades an existing release", func() {
@@ -33,14 +33,14 @@ var _ = Describe("prerequisite charts", func() {
 			return cfg.ReleaseName == "rook-ceph" && cfg.Version == "1.0.0"
 		}), installer.UpgradeChartOptions{}).Return(nil)
 		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
-			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release",
-			Namespace: "rook-ceph", TargetRevision: "1.0.0",
-		})).To(Succeed())
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{
+			ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: "https://charts.rook.io/release",
+			Namespace: "rook-ceph", Version: "1.0.0",
+		}, "", "")).To(Succeed())
 	})
 
 	It("requires a Helm client", func() {
 		b := &Bootstrapper{}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{Name: "test"})).To(MatchError("helm client is not set"))
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{ReleaseName: "test"}, "", "")).To(MatchError("helm client is not set"))
 	})
 })

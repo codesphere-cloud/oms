@@ -20,8 +20,10 @@ import (
 )
 
 const (
+	// DefaultMaxPods matches the kubelet default.
+	DefaultMaxPods = 110
 	// DefaultK0sVersion is the k0s version installed unless another one is requested.
-	DefaultK0sVersion = "v1.36.7+k0s.0"
+	DefaultK0sVersion = "v1.36.8+k0s.0"
 	k0sReleaseURL     = "https://github.com/k0sproject/k0s/releases/download"
 	k0sReleaseAPIURL  = "https://api.github.com/repos/k0sproject/k0s/releases/tags"
 	k0sBinaryName     = "k0s"

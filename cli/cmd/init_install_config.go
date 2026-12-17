@@ -56,6 +56,8 @@ type InitInstallConfigOpts struct {
 	DatacenterCity        string
 	DatacenterCountryCode string
 
+	Deployment files.DeploymentConfig
+
 	RegistryServer              string
 	RegistryReplaceImagesInBom  bool
 	RegistryLoadContainerImages bool
@@ -69,6 +71,7 @@ type InitInstallConfigOpts struct {
 
 	CephCsiKubeletDir string
 	CephNodesSubnet   string
+	CephSSHUser       string
 	CephHosts         []files.CephHostConfig
 
 	KubernetesManagedByCodesphere bool
@@ -250,8 +253,21 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	// Registry
 	c.cmd.Flags().StringVar(&c.Opts.RegistryServer, "registry-server", "", "Server for container registry")
 
+	deployment := &c.Opts.Deployment
+	storage := &deployment.Storage
+	flags := c.cmd.Flags()
+	flags.StringVar(&deployment.Mode, "deployment-mode", "", "Deployment mode (classic or in-cluster). Defaults to classic. Storage flags require explicit in-cluster mode")
+	flags.StringVar(&storage.Engine, "storage-engine", "", "In-cluster storage engine (existing-csi, local, or rook-ceph)")
+	flags.StringVar(&storage.LocalPath, "storage-local-path", "", "Absolute directory to export with local NFS")
+	flags.StringVar(&storage.WorkspaceStorageClass, "workspace-storage-class", "", "StorageClass for workspace RWX volumes")
+	flags.StringVar(&storage.RWOStorageClass, "rwo-storage-class", "", "Default RWO StorageClass for PostgreSQL, Prometheus, and workspace OpenSearch")
+	flags.StringVar(&storage.PostgresStorageClass, "postgres-storage-class", "", "Optional PostgreSQL override for the shared RWO StorageClass")
+	flags.StringVar(&storage.PrometheusStorageClass, "prometheus-storage-class", "", "Optional Prometheus override for the shared RWO StorageClass")
+	flags.StringVar(&storage.RookDevicePathFilter, "rook-device-path-filter", "", "Regular expression matching the dedicated Rook OSD device paths")
+	flags.StringVar(&storage.KubeletDir, "storage-kubelet-dir", "", "Non-default kubelet root directory for local NFS or Rook CSI")
+
 	// Postgres
-	c.cmd.Flags().StringVar(&c.Opts.PostgresMode, "postgres-mode", "", "PostgreSQL setup mode (install/external)")
+	c.cmd.Flags().StringVar(&c.Opts.PostgresMode, "postgres-mode", "", "PostgreSQL setup mode (install, external, or in-cluster). Defaults to managed PostgreSQL for in-cluster deployments")
 	c.cmd.Flags().StringVar(&c.Opts.PostgresServerAddress, "postgres-server", "", "PostgreSQL server: primary hostname in install mode, connection address in external mode")
 	c.cmd.Flags().StringVar(&c.Opts.PostgresPrimaryIP, "postgres-primary-ip", "", "Primary PostgreSQL server IP")
 
@@ -264,6 +280,7 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	// Ceph
 	c.cmd.Flags().StringVar(&c.Opts.CephCsiKubeletDir, "ceph-csi-kubelet-dir", "", "Directory of kubelet for ceph csi. Required for some cloud providers")
 	c.cmd.Flags().StringVar(&c.Opts.CephNodesSubnet, "ceph-nodes-subnet", "", "CIDR subnet for ceph nodes")
+	c.cmd.Flags().StringVar(&c.Opts.CephSSHUser, "ceph-ssh-user", "", "Account cephadm uses to log in to the Ceph hosts instead of root. Needs passwordless sudo and the cephadm public key in its authorized_keys on every Ceph host")
 
 	// ACME
 	c.cmd.Flags().BoolVar(&c.Opts.ACMEEnabled, "acme-enabled", false, "Enable ACME certificate issuer")
@@ -330,6 +347,11 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		return c.validateOnly(icg)
 	}
 
+	deployment := c.Opts.Deployment
+	if deployment.Storage != (files.DeploymentStorageConfig{}) && deployment.Mode != files.DeploymentInCluster {
+		return fmt.Errorf("deployment storage options require --deployment-mode in-cluster")
+	}
+
 	// Generate new configuration from either Opts or interactively
 	err = icg.ApplyProfile(c.Opts.Profile)
 	if err != nil {
@@ -350,16 +372,52 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		icg.GetInstallConfig().SetCodespherePackage(c.Opts.CodesphereVersion, c.Opts.CodesphereHash)
 	}
 
+	if deployment != (files.DeploymentConfig{}) {
+		icg.GetInstallConfig().Deployment = &deployment
+	}
+
 	if c.Opts.Interactive {
 		err = icg.CollectInteractively(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to collect configuration interactively: %w", err)
 		}
 	} else {
-		c.updateConfigFromOpts(icg.GetInstallConfig(), icg.GetVault())
+		config := icg.GetInstallConfig()
+		if config.InCluster() {
+			config.Postgres.Mode = files.PostgresModeInCluster
+			config.Kubernetes.ManagedByCodesphere = false
+			config.Kubernetes.APIServerHost = ""
+			config.Kubernetes.ControlPlanes, config.Kubernetes.Workers = nil, nil
+		}
+
+		c.updateConfigFromOpts(config, icg.GetVault())
 	}
 
-	if err := installer.DefaultChartsRegistry(icg.GetInstallConfig()); err != nil {
+	config := icg.GetInstallConfig()
+
+	err = config.Deployment.Validate()
+	if err != nil {
+		return fmt.Errorf("invalid deployment configuration: %w", err)
+	}
+
+	if config.InCluster() {
+		config.Ceph = files.CephConfig{}
+
+		config.Postgres.Primary, config.Postgres.Replica = nil, nil
+
+		if config.Postgres.Mode == files.PostgresModeInCluster {
+			config.Postgres.ServerAddress, config.Postgres.AltName = "", ""
+		}
+
+		config.Kubernetes.NeedsKubeConfig = true
+
+		err = config.Postgres.ValidateForInClusterDeployment()
+		if err != nil {
+			return fmt.Errorf("invalid PostgreSQL configuration: %w", err)
+		}
+	}
+
+	if err := installer.DefaultChartsRegistry(config); err != nil {
 		return fmt.Errorf("resolving pc-apps chart registry: %w", err)
 	}
 
@@ -372,7 +430,7 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		c.printWarningsMessage(validationWarnings)
 	}
 
-	warnIfPublicIPUnreachable(icg.GetInstallConfig())
+	warnIfPublicIPUnreachable(config)
 
 	if err := icg.GenerateSecrets(sshKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
@@ -530,6 +588,9 @@ func (c *InitInstallConfigCmd) updateConfigFromOpts(config *files.RootConfig, va
 	// Postgres settings
 	if c.Opts.PostgresMode != "" {
 		config.Postgres.Mode = c.Opts.PostgresMode
+		if config.Postgres.Mode == files.PostgresModeInCluster {
+			config.Postgres.Primary, config.Postgres.Replica = nil, nil
+		}
 	}
 
 	postgresPrimaryHostname, postgresServerAddress := determinePostgresServerConfig(
@@ -575,6 +636,10 @@ func (c *InitInstallConfigCmd) updateConfigFromOpts(config *files.RootConfig, va
 
 	if c.Opts.CephNodesSubnet != "" {
 		config.Ceph.NodesSubnet = c.Opts.CephNodesSubnet
+	}
+
+	if c.Opts.CephSSHUser != "" {
+		config.Ceph.SSHUser = c.Opts.CephSSHUser
 	}
 
 	if len(c.Opts.CephHosts) > 0 {

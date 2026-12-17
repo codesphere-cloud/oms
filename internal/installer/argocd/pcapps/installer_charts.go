@@ -7,9 +7,11 @@ import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendS3     = "ms-backend-s3"
-	Rgw             = "rgw"
-	RgwLoadBalancer = "rgw-load-balancer"
+	MsBackendPostgres = "ms-backend-postgres"
+	MsBackendS3       = "ms-backend-s3"
+	PostgresOperator  = "postgres-operator"
+	Rgw               = "rgw"
+	RgwLoadBalancer   = "rgw-load-balancer"
 )
 
 // InstallerChartsPcAppsValues derives chart values from the install config.
@@ -20,7 +22,33 @@ func InstallerChartsPcAppsValues(config *files.RootConfig) files.ChartValues {
 	setApplication(applications, Rgw, rgwInstalled(config), rgwValues(config))
 	setApplication(applications, RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 
+	if config.InCluster() || config.Postgres.Mode == files.PostgresModeInCluster {
+		applications[PostgresOperator] = postgresOperatorApplication(config.Cluster.PgOperator, config.InCluster())
+	}
+
 	return files.ChartValues{"applications": applications}
+}
+
+// Kubernetes-only installs opt into the chart. Other installs follow the package's default.
+func postgresOperatorApplication(operator *files.PgOperatorConfig, inCluster bool) files.ChartValues {
+	application := files.ChartValues{"valuesObject": files.ChartValues{}}
+	if operator != nil && len(operator.Override) > 0 {
+		application["valuesObject"] = operator.Override
+	}
+
+	if operator != nil && !operator.Enabled {
+		application["enabled"] = false
+
+		return application
+	}
+
+	if inCluster {
+		application["enabled"] = true
+		// Adopt the Application created by earlier in-cluster installations.
+		application["applicationName"] = PostgresOperator
+	}
+
+	return application
 }
 
 // setApplication sets the entry of a chart: `enabled: false` when the config does not request it,

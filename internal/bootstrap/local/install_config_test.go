@@ -219,29 +219,33 @@ cluster:
 		Entry("unrelated flags", []string{"other"}, map[string]bool{"other": true}, map[string]bool{"other": true}, false),
 		Entry("virtual machines absent", nil, nil, nil, false),
 	)
-})
 
-var _ = Describe("local bootstrap cluster components", func() {
-	It("with the minimal profile and OpenFGA deployed, setting the local cluster components passes the pgOperator validation", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
+	DescribeTable("configures helm integration apps", func(internal []string, preview map[string]bool, installVersion, installLocal string, enabled bool) {
+		config := files.NewRootConfig()
+		config.Codesphere.Internal = internal
+		config.Codesphere.Preview = preview
+		config.PcApps = files.ChartValues{
+			"applications": map[string]any{
+				"other-app": map[string]any{"enabled": true},
+			},
+		}
 
-		setLocalClusterComponents(manager.GetInstallConfig())
+		configureHelmIntegrationApps(&config, installVersion, installLocal)
 
-		Expect(manager.GetInstallConfig().Cluster.PgOperator.Enabled).To(BeFalse())
-		Expect(manager.ValidateInstallConfig()).NotTo(ContainElement(ContainSubstring("pgOperator")))
-	})
+		apps := config.PcApps["applications"].(map[string]any)
+		Expect(apps["other-app"].(map[string]any)["enabled"]).To(BeTrue())
 
-	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
-		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin
-
-		setLocalClusterComponents(manager.GetInstallConfig())
-
-		Expect(manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin).To(Equal(&profileBarman))
-		Expect(profileBarman.Enabled).To(BeTrue())
-	})
+		if enabled {
+			Expect(apps).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+		} else {
+			Expect(apps).NotTo(HaveKey("flux2"))
+		}
+	},
+		Entry("internal flag", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.118.0", "", true),
+		Entry("preview flag", nil, map[string]bool{"vcluster-helm-integration": true}, "codesphere-v1.119.0", "", true),
+		Entry("local package", []string{"vcluster-helm-integration"}, nil, "", "./installer.tar.gz", true),
+		Entry("release before v1.118.0", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.117.0", "", false),
+		Entry("flag disabled", nil, map[string]bool{"vcluster-helm-integration": false}, "codesphere-v1.119.0", "", false),
+		Entry("flag absent", []string{"vcluster"}, nil, "codesphere-v1.119.0", "", false),
+	)
 })

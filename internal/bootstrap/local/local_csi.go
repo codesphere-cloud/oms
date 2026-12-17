@@ -7,50 +7,49 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
+
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const (
-	localCSIReleaseName = "local-csi-provisioner"
-	localCSINamespace   = "local-csi"
-	localCSIVersion     = "0.2.0"
-)
-
 // InstallLocalCSIProvisioner installs the chart and selects its storage class as default.
 func (b *Bootstrapper) InstallLocalCSIProvisioner() error {
-	repoURL, err := b.Env.chartsRegistryURL()
+	storage := b.localCSIStorage()
+
+	err := storage.ValidateLocalPath()
+	if err != nil {
+		return fmt.Errorf("validate local CSI export path: %w", err)
+	}
+
+	repository, user, password, err := b.Env.prerequisiteChartRegistry()
 	if err != nil {
 		return err
 	}
 
-	if err := b.installPrerequisiteChart(prerequisiteChartConfig{
-		Name:           localCSIReleaseName,
-		Chart:          localCSIReleaseName,
-		RepoURL:        repoURL,
-		TargetRevision: localCSIVersion,
-		Namespace:      localCSINamespace,
-		Values:         b.localCSIChartValues(),
-	}); err != nil {
-		return err
+	chart := installer.LocalCSIChart(repository, storage, true)
+
+	err = b.installPrerequisiteChart(chart, user, password)
+	if err != nil {
+		return fmt.Errorf("install local CSI provisioner: %w", err)
 	}
 
 	return b.setLocalStorageClassDefault()
 }
 
-func (b *Bootstrapper) localCSIChartValues() map[string]interface{} {
-	values := map[string]interface{}{
-		"storageClass": map[string]interface{}{
-			"name":      localStorageClassName,
-			"isDefault": true,
-		},
-	}
-	if b.Env.K0s {
-		values["nfsCSI"] = map[string]interface{}{"kubeletDir": "/var/lib/k0s/kubelet"}
+func (b *Bootstrapper) localCSIStorage() files.DeploymentStorageConfig {
+	var storage files.DeploymentStorageConfig
+	if b.Env.InstallConfig != nil && b.Env.InstallConfig.Deployment != nil {
+		storage = b.Env.InstallConfig.Deployment.Storage
 	}
 
-	return values
+	if b.Env.K0s && storage.KubeletDir == "" {
+		storage.KubeletDir = "/var/lib/k0s/kubelet"
+	}
+
+	return storage
 }
 
 func (b *Bootstrapper) setLocalStorageClassDefault() error {

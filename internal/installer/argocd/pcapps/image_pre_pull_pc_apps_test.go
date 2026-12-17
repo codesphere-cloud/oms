@@ -123,6 +123,15 @@ var _ = Describe("ImagePrePullPcAppsValues", func() {
 		}))
 	})
 
+	It("enables image pre-pull while masterdata is configured for in-cluster provisioning", func() {
+		config := testConfig()
+		config.Postgres.Mode = files.PostgresModeInCluster
+		config.Postgres.ServerAddress = "masterdata-rw.codesphere.svc.cluster.local"
+
+		values := pcapps.ImagePrePullPcAppsValues(config, testBOM(nil))
+		Expect(images(appValues(values), "workspace")).NotTo(BeEmpty())
+	})
+
 	It("leaves out the router and init image when the BOM has none", func() {
 		values := pcapps.ImagePrePullPcAppsValues(testConfig(), testBOM(nil))
 

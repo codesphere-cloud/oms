@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -49,6 +50,54 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Entry("new version clears previous hash default", files.CodespherePackageConfig{Version: "1.111.0", Hash: "abc123"}, "1.112.0\n\n", files.CodespherePackageConfig{Version: "1.112.0"}),
 			Entry("leave optional selection empty", files.CodespherePackageConfig{}, "\n", files.CodespherePackageConfig{}),
 		)
+		It("asks for Rook storage without collecting classic database and Ceph host settings", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			config := manager.GetInstallConfig()
+			config.Postgres = files.PostgresConfig{}
+			config.Ceph = files.CephConfig{}
+			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Deployment).To(Equal(&files.DeploymentConfig{
+				Mode: files.DeploymentInCluster, Storage: files.DeploymentStorageConfig{
+					Engine: files.StorageRookCeph, RookDevicePathFilter: "^/dev/sdb$", KubeletDir: "/var/lib/k0s/kubelet",
+					WorkspaceStorageClass: "workspace-rwx", RWOStorageClass: "shared-rwo",
+					PostgresStorageClass: "db-rwo", PrometheusStorageClass: "metrics-rwo",
+				},
+			}))
+			Expect(config.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
+			Expect(config.Postgres.Primary).To(BeNil())
+			Expect(config.Ceph.Hosts).To(BeEmpty())
+			Expect(config.Kubernetes.NeedsKubeConfig).To(BeTrue())
+		})
+		It("offers external PostgreSQL for in-cluster deployments", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 10) + "external\npostgres.example.net\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+
+			Expect(manager.GetInstallConfig().Postgres.Mode).To(Equal("external"))
+			Expect(manager.GetInstallConfig().Postgres.ServerAddress).To(Equal("postgres.example.net"))
+		})
 		It("should collect configuration after applying profile", func() {
 			err := manager.ApplyProfile("dev")
 			Expect(err).ToNot(HaveOccurred())

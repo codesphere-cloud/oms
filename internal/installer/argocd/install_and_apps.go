@@ -30,9 +30,9 @@ import (
 const (
 	applicationReadyTimeout      = 30 * time.Minute
 	applicationReadyPollInterval = 5 * time.Second
-	// pcAppsName is the name of the pc-applications chart, its BOM component, its Application and
+	// PCAppsApplicationName is the name of the pc-applications chart, its BOM component, its Application and
 	// its Helm release.
-	pcAppsName = "pc-applications"
+	PCAppsApplicationName = "pc-applications"
 )
 
 // WaitForAppFreshlySyncedAndHealthy waits until Argo CD has synced the Application's current
@@ -149,12 +149,12 @@ func subAppNames(ctx context.Context, kubeClient client.Client, parentAppName st
 }
 
 // currentSourceDeployed reports whether Argo CD has deployed the Application's current source.
-// Spec.Source is what OMS writes: the chart, its version and all values, for an app of apps also its
-// children's versions and values.
+// The Application source or source list includes the chart, its version, and its values.
 func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
-	// Argo CD writes Status.Sync.ComparedTo.Source on every comparison with the
-	// cluster (and sets it to Spec.Source). Once they match we know the sync status describes the current source.
-	freshlyCompared, err := sameSource(app.Spec.Source, &app.Status.Sync.ComparedTo.Source)
+	// ComparedTo records the sources from the comparison with the cluster.
+	compared := app.Status.Sync.ComparedTo
+
+	freshlyCompared, err := sameApplicationSources(app.Spec, &compared.Source, compared.Sources)
 	if err != nil {
 		return false, err
 	}
@@ -177,7 +177,9 @@ func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
 		return false, nil
 	}
 
-	freshlySynced, err := sameSource(app.Spec.Source, &operation.SyncResult.Source)
+	result := operation.SyncResult
+
+	freshlySynced, err := sameApplicationSources(app.Spec, &result.Source, result.Sources)
 	if err != nil {
 		return false, err
 	}
@@ -192,6 +194,25 @@ func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
 	reconciledAt, finishedAt := app.Status.ReconciledAt, operation.FinishedAt
 
 	return reconciledAt != nil && finishedAt != nil && reconciledAt.After(finishedAt.Time), nil
+}
+
+func sameApplicationSources(spec argov1alpha1.ApplicationSpec, source *argov1alpha1.ApplicationSource, sources argov1alpha1.ApplicationSources) (bool, error) {
+	if !spec.HasMultipleSources() {
+		return sameSource(spec.Source, source)
+	}
+
+	if len(spec.Sources) != len(sources) {
+		return false, nil
+	}
+
+	for i := range spec.Sources {
+		same, err := sameSource(&spec.Sources[i], &sources[i])
+		if err != nil || !same {
+			return false, err
+		}
+	}
+
+	return true, nil
 }
 
 // sameSource compares two sources the way Argo CD may record them in the status. Argo CD writes the
@@ -264,14 +285,22 @@ func NewAppInstaller(cfg AppInstallerConfig) *AppInstaller {
 	return &AppInstaller{cfg: cfg}
 }
 
-// InstallArgoCD installs or upgrades ArgoCD using the configured installer.
+// InstallArgoCD installs or upgrades ArgoCD and waits for its Application CRD.
 func (i *AppInstaller) InstallArgoCD(ctx context.Context) error {
 	if i.cfg.Installer == nil {
 		return fmt.Errorf("ArgoCD installer is required")
 	}
 
+	if i.cfg.HelmClient == nil {
+		return fmt.Errorf("waiting for the ArgoCD Application CRD requires a Helm client")
+	}
+
 	if err := i.cfg.Installer.Install(ctx); err != nil {
 		return fmt.Errorf("failed to install ArgoCD: %w", err)
+	}
+
+	if err := i.cfg.HelmClient.WaitForResources(ctx, "apiextensions.k8s.io/v1", "CustomResourceDefinition", []string{"applications.argoproj.io"}, time.Minute); err != nil {
+		return fmt.Errorf("waiting for ArgoCD Application CRD: %w", err)
 	}
 
 	return nil
@@ -290,16 +319,18 @@ func (i *AppInstaller) SyncVaultSecret(ctx context.Context) error {
 
 // InstallPCApps creates or updates the pc-applications app-of-apps ArgoCD
 // Application using the chart version from the supplied installer BOM.
-func (i *AppInstaller) InstallPCApps(ctx context.Context, bomConfig *bom.Config) error {
-	values, err := i.getPcAppsValues(bomConfig)
+func (i *AppInstaller) InstallPCApps(ctx context.Context, bomConfig *bom.Config, cfg files.RootConfig) error {
+	i.cfg.Config = cfg
+
+	values, err := i.getPcAppsValues(ctx, bomConfig)
 	if err != nil {
 		return err
 	}
 
 	pcApps, err := installer.NewAppOfAppsFromBom(i.cfg.KubeClient, bomConfig, installer.AppOfAppsConfig{
-		Component:      pcAppsName,
-		Name:           pcAppsName,
-		ReleaseName:    pcAppsName,
+		Component:      PCAppsApplicationName,
+		Name:           PCAppsApplicationName,
+		ReleaseName:    PCAppsApplicationName,
 		Namespace:      DefaultNamespace,
 		ValuesFiles:    i.cfg.PCAppsValues,
 		ValuesOverride: values,
@@ -317,7 +348,7 @@ func (i *AppInstaller) InstallPCApps(ctx context.Context, bomConfig *bom.Config)
 
 // getPcAppsValues derives the pc-applications values from the config and the BOM (image pre-pull)
 // and merges its pcApps block over them. The --pc-apps-values files are applied on top at install.
-func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues, error) {
+func (i *AppInstaller) getPcAppsValues(ctx context.Context, bomConfig *bom.Config) (files.ChartValues, error) {
 	clusterConfigValues, err := pcapps.ClusterConfigPcAppsValues(&i.cfg.Config, i.cfg.Vault)
 	if err != nil {
 		return nil, fmt.Errorf("configuring cluster-config application: %w", err)
@@ -328,6 +359,11 @@ func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues
 		return nil, fmt.Errorf("configuring falco-deployment application: %w", err)
 	}
 
+	internalRookValues, err := pcapps.RookClusterPcAppsValues(ctx, i.cfg.Config, i.cfg.Vault, bomConfig)
+	if err != nil {
+		return nil, fmt.Errorf("configuring rook-ceph-cluster application: %w", err)
+	}
+
 	publicGatewayValues := pcapps.PublicGatewayPcAppsValues(&i.cfg.Config)
 	openFGAppValues := pcapps.OpenFgaPcAppsValues(&i.cfg.Config, i.cfg.Vault)
 	rookCephAppValues := pcapps.RookCephPcAppsValues(&i.cfg.Config)
@@ -336,6 +372,7 @@ func (i *AppInstaller) getPcAppsValues(bomConfig *bom.Config) (files.ChartValues
 	errorPageServerValues := pcapps.ErrorPageServerPcAppsValues(&i.cfg.Config)
 
 	values := util.DeepMergeMaps(openFGAppValues, rookCephAppValues)
+	values = util.DeepMergeMaps(values, internalRookValues)
 	values = util.DeepMergeMaps(values, sshWorkspaceProxyValues)
 	values = util.DeepMergeMaps(values, clusterConfigValues)
 	values = util.DeepMergeMaps(values, falcoValues)
