@@ -24,7 +24,7 @@ var _ = Describe("VaultSecretCreator", func() {
 	var (
 		ctx        context.Context
 		kubeClient ctrlclient.Client
-		creator    *VaultSecretCreator
+		creator    *SecretCreator
 	)
 
 	BeforeEach(func() {

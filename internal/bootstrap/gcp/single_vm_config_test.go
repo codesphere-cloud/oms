@@ -23,7 +23,7 @@ var _ = Describe("Single VM configuration", func() {
 		b              *Bootstrapper
 		manager        installer.InstallConfigManager
 		client         *MockClientManager
-		nodeClient     *node.MockNodeClient
+		nodeClient     *node.MockClient
 		fw             *util.MockFileIO
 		n              *node.Node
 		uploadedConfig files.RootConfig
@@ -37,7 +37,7 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		client = NewMockClientManager(GinkgoT())
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		n = &node.Node{NodeClient: nodeClient, ExternalIP: "192.0.2.13"}
 		b = &Bootstrapper{
@@ -83,7 +83,7 @@ var _ = Describe("Single VM configuration", func() {
 		expectConfigUpload()
 		Expect(b.provideSingleVMConfig()).To(Succeed())
 		manager.SetInstallConfig(&uploadedConfig)
-		Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+		Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 		issuer := uploadedConfig.Codesphere.CertIssuer
 		Expect(issuer).NotTo(BeNil())
@@ -224,7 +224,7 @@ var _ = Describe("Single VM configuration", func() {
 		config = files.NewRootConfig()
 		Expect(config.Unmarshal(data)).To(Succeed())
 		manager.SetInstallConfig(&config)
-		Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+		Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 		Expect(config.Codesphere.Domain).To(Equal("cs.example.com"))
 		Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.example.com"))
 		Expect(config.Codesphere.PublicIP).To(Equal("192.0.2.13"))

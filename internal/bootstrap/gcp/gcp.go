@@ -111,7 +111,7 @@ type Bootstrapper struct {
 	Env               *CodesphereEnvironment
 	vaultTransferCopy string
 	// SSH command runner
-	NodeClient         node.NodeClient
+	NodeClient         node.Client
 	PortalClient       portal.Portal
 	GitHubClient       github.Client
 	InstallVaultLoader InstallVaultLoader
@@ -308,7 +308,7 @@ func NewBootstrapper(
 	icg installer.InstallConfigManager,
 	gcpClient ClientManager,
 	fw util.FileIO,
-	sshRunner node.NodeClient,
+	sshRunner node.Client,
 	portalClient portal.Portal,
 	time util.Time,
 	gitHubClient github.Client,

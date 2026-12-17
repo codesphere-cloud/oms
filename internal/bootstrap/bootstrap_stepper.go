@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package bootstrap provides the step logger and defaults shared by the bootstrap flows.
 package bootstrap
 
 // Note: In this file we need to use fmt.Print for the line reset.
@@ -13,15 +14,17 @@ import (
 	"time"
 )
 
+// ANSI escape sequences used by the StepLogger to redraw lines and color its output.
 const (
-	LINE_RESET         = "\r\033[2K"
-	MOVE_UP            = "\033[1A"
-	MOVE_UP_CLEAR_LINE = "\033[1A\033[K"
-	RESET_TEXT         = "\033[0m"
-	RED_TEXT           = "\033[31m"
-	GREEN_TEXT         = "\033[32m"
+	LineReset       = "\r\033[2K"
+	MoveUp          = "\033[1A"
+	MoveUpClearLine = "\033[1A\033[K"
+	ResetText       = "\033[0m"
+	RedText         = "\033[31m"
+	GreenText       = "\033[32m"
 )
 
+// StepLogger runs named steps and substeps, logs their progress and optionally records their timings.
 type StepLogger struct {
 	config      StepLoggerConfig
 	subSteps    int
@@ -131,19 +134,19 @@ func (b *StepLogger) Step(name string, fn func() error) error {
 	b.subSteps = 0
 	b.currentStep = name
 
-	fmt.Printf("%s%s%s...", LINE_RESET, RESET_TEXT, name)
+	fmt.Printf("%s%s%s...", LineReset, ResetText, name)
 
 	start := time.Now()
 
 	err := b.runTimed(name, fn)
 	if err != nil {
-		fmt.Printf("%s%s%s failed: %v%s%s\n", LINE_RESET, RED_TEXT, name, err, b.elapsed(start), RESET_TEXT)
+		fmt.Printf("%s%s%s failed: %v%s%s\n", LineReset, RedText, name, err, b.elapsed(start), ResetText)
 	} else {
 		for i := 0; i < b.subSteps; i++ {
-			fmt.Printf("%s", MOVE_UP_CLEAR_LINE)
+			fmt.Printf("%s", MoveUpClearLine)
 		}
 
-		fmt.Printf("%s%s%s %s✓%s%s\n", LINE_RESET, RESET_TEXT, name, GREEN_TEXT, b.elapsed(start), RESET_TEXT)
+		fmt.Printf("%s%s%s %s✓%s%s\n", LineReset, ResetText, name, GreenText, b.elapsed(start), ResetText)
 	}
 
 	return err
@@ -192,18 +195,18 @@ func (b *StepLogger) Substep(name string, fn func() error) error {
 		return fn()
 	}
 
-	b.subSteps += 1
+	b.subSteps++
 	b.currentStep = name
 
-	fmt.Printf("%s%s   %s...", LINE_RESET, RESET_TEXT, name)
+	fmt.Printf("%s%s   %s...", LineReset, ResetText, name)
 
 	start := time.Now()
 
 	err := b.runTimed(name, fn)
 	if err != nil {
-		fmt.Printf("%s%s   %s failed: %v%s%s\n", LINE_RESET, RED_TEXT, name, err, b.elapsed(start), RESET_TEXT)
+		fmt.Printf("%s%s   %s failed: %v%s%s\n", LineReset, RedText, name, err, b.elapsed(start), ResetText)
 	} else {
-		fmt.Printf("%s%s   %s %s✓%s%s\n", LINE_RESET, RESET_TEXT, name, GREEN_TEXT, b.elapsed(start), RESET_TEXT)
+		fmt.Printf("%s%s   %s %s✓%s%s\n", LineReset, ResetText, name, GreenText, b.elapsed(start), ResetText)
 	}
 
 	return err
@@ -212,9 +215,9 @@ func (b *StepLogger) Substep(name string, fn func() error) error {
 // LogRetry prints a retry message for the current step.
 func (b *StepLogger) LogRetry() {
 	if b.subSteps > 0 {
-		fmt.Printf("%s%s   Retrying: %s...%s", LINE_RESET, RESET_TEXT, b.currentStep, RESET_TEXT)
+		fmt.Printf("%s%s   Retrying: %s...%s", LineReset, ResetText, b.currentStep, ResetText)
 	} else {
-		fmt.Printf("%s%sRetrying: %s...%s", LINE_RESET, RESET_TEXT, b.currentStep, RESET_TEXT)
+		fmt.Printf("%s%sRetrying: %s...%s", LineReset, ResetText, b.currentStep, ResetText)
 	}
 }
 
@@ -224,7 +227,7 @@ func (b *StepLogger) Logf(message string, args ...interface{}) {
 		return
 	}
 
-	b.subSteps += 1
+	b.subSteps++
 
-	fmt.Printf("%s%s      %s%s\n", LINE_RESET, RESET_TEXT, fmt.Sprintf(message, args...), RESET_TEXT)
+	fmt.Printf("%s%s      %s%s\n", LineReset, ResetText, fmt.Sprintf(message, args...), ResetText)
 }

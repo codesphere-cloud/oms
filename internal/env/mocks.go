@@ -88,12 +88,12 @@ func (_c *MockEnv_GetOmsCacheDir_Call) RunAndReturn(run func() (string, error)) 
 	return _c
 }
 
-// GetOmsPortalApi provides a mock function for the type MockEnv
-func (_mock *MockEnv) GetOmsPortalApi() string {
+// GetOmsPortalAPI provides a mock function for the type MockEnv
+func (_mock *MockEnv) GetOmsPortalAPI() string {
 	ret := _mock.Called()
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetOmsPortalApi")
+		panic("no return value specified for GetOmsPortalAPI")
 	}
 
 	var r0 string
@@ -105,39 +105,39 @@ func (_mock *MockEnv) GetOmsPortalApi() string {
 	return r0
 }
 
-// MockEnv_GetOmsPortalApi_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOmsPortalApi'
-type MockEnv_GetOmsPortalApi_Call struct {
+// MockEnv_GetOmsPortalAPI_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOmsPortalAPI'
+type MockEnv_GetOmsPortalAPI_Call struct {
 	*mock.Call
 }
 
-// GetOmsPortalApi is a helper method to define mock.On call
-func (_e *MockEnv_Expecter) GetOmsPortalApi() *MockEnv_GetOmsPortalApi_Call {
-	return &MockEnv_GetOmsPortalApi_Call{Call: _e.mock.On("GetOmsPortalApi")}
+// GetOmsPortalAPI is a helper method to define mock.On call
+func (_e *MockEnv_Expecter) GetOmsPortalAPI() *MockEnv_GetOmsPortalAPI_Call {
+	return &MockEnv_GetOmsPortalAPI_Call{Call: _e.mock.On("GetOmsPortalAPI")}
 }
 
-func (_c *MockEnv_GetOmsPortalApi_Call) Run(run func()) *MockEnv_GetOmsPortalApi_Call {
+func (_c *MockEnv_GetOmsPortalAPI_Call) Run(run func()) *MockEnv_GetOmsPortalAPI_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run()
 	})
 	return _c
 }
 
-func (_c *MockEnv_GetOmsPortalApi_Call) Return(s string) *MockEnv_GetOmsPortalApi_Call {
+func (_c *MockEnv_GetOmsPortalAPI_Call) Return(s string) *MockEnv_GetOmsPortalAPI_Call {
 	_c.Call.Return(s)
 	return _c
 }
 
-func (_c *MockEnv_GetOmsPortalApi_Call) RunAndReturn(run func() string) *MockEnv_GetOmsPortalApi_Call {
+func (_c *MockEnv_GetOmsPortalAPI_Call) RunAndReturn(run func() string) *MockEnv_GetOmsPortalAPI_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// GetOmsPortalApiKey provides a mock function for the type MockEnv
-func (_mock *MockEnv) GetOmsPortalApiKey() (string, error) {
+// GetOmsPortalAPIKey provides a mock function for the type MockEnv
+func (_mock *MockEnv) GetOmsPortalAPIKey() (string, error) {
 	ret := _mock.Called()
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetOmsPortalApiKey")
+		panic("no return value specified for GetOmsPortalAPIKey")
 	}
 
 	var r0 string
@@ -158,29 +158,29 @@ func (_mock *MockEnv) GetOmsPortalApiKey() (string, error) {
 	return r0, r1
 }
 
-// MockEnv_GetOmsPortalApiKey_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOmsPortalApiKey'
-type MockEnv_GetOmsPortalApiKey_Call struct {
+// MockEnv_GetOmsPortalAPIKey_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOmsPortalAPIKey'
+type MockEnv_GetOmsPortalAPIKey_Call struct {
 	*mock.Call
 }
 
-// GetOmsPortalApiKey is a helper method to define mock.On call
-func (_e *MockEnv_Expecter) GetOmsPortalApiKey() *MockEnv_GetOmsPortalApiKey_Call {
-	return &MockEnv_GetOmsPortalApiKey_Call{Call: _e.mock.On("GetOmsPortalApiKey")}
+// GetOmsPortalAPIKey is a helper method to define mock.On call
+func (_e *MockEnv_Expecter) GetOmsPortalAPIKey() *MockEnv_GetOmsPortalAPIKey_Call {
+	return &MockEnv_GetOmsPortalAPIKey_Call{Call: _e.mock.On("GetOmsPortalAPIKey")}
 }
 
-func (_c *MockEnv_GetOmsPortalApiKey_Call) Run(run func()) *MockEnv_GetOmsPortalApiKey_Call {
+func (_c *MockEnv_GetOmsPortalAPIKey_Call) Run(run func()) *MockEnv_GetOmsPortalAPIKey_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run()
 	})
 	return _c
 }
 
-func (_c *MockEnv_GetOmsPortalApiKey_Call) Return(s string, err error) *MockEnv_GetOmsPortalApiKey_Call {
+func (_c *MockEnv_GetOmsPortalAPIKey_Call) Return(s string, err error) *MockEnv_GetOmsPortalAPIKey_Call {
 	_c.Call.Return(s, err)
 	return _c
 }
 
-func (_c *MockEnv_GetOmsPortalApiKey_Call) RunAndReturn(run func() (string, error)) *MockEnv_GetOmsPortalApiKey_Call {
+func (_c *MockEnv_GetOmsPortalAPIKey_Call) RunAndReturn(run func() (string, error)) *MockEnv_GetOmsPortalAPIKey_Call {
 	_c.Call.Return(run)
 	return _c
 }

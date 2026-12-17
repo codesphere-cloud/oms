@@ -105,7 +105,7 @@ func (f *recordingFileIO) Remove(path string) error {
 
 var _ = Describe("Multi-DC bootstrap", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		gc         *gcp.MockClientManager
 		fw         *util.MockFileIO
@@ -116,7 +116,7 @@ var _ = Describe("Multi-DC bootstrap", func() {
 	)
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		expectLocalVaults(fw, map[string][]byte{"prod.vault.yaml": nil, "prod-dc2.vault.yaml": nil})

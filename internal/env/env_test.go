@@ -15,7 +15,7 @@ import (
 )
 
 var _ = Describe("Environment", func() {
-	Describe("GetOmsPortalApiKey", func() {
+	Describe("GetOmsPortalAPIKey", func() {
 		var e *env.Environment
 
 		BeforeEach(func() {
@@ -26,7 +26,7 @@ var _ = Describe("Environment", func() {
 			newKey := "new-long-api-key-format-very-long-string"
 			GinkgoT().Setenv("OMS_PORTAL_API_KEY", newKey)
 
-			apiKey, err := e.GetOmsPortalApiKey()
+			apiKey, err := e.GetOmsPortalAPIKey()
 			Expect(err).NotTo(HaveOccurred())
 			Expect(apiKey).To(Equal(newKey))
 		})
@@ -34,14 +34,14 @@ var _ = Describe("Environment", func() {
 		It("returns an error if the API key is not set", func() {
 			GinkgoT().Setenv("OMS_PORTAL_API_KEY", "")
 
-			_, err := e.GetOmsPortalApiKey()
+			_, err := e.GetOmsPortalAPIKey()
 			Expect(err).To(MatchError(ContainSubstring("not set")))
 		})
 
 		It("returns an error if the API key uses the old format", func() {
 			GinkgoT().Setenv("OMS_PORTAL_API_KEY", strings.Repeat("a", 25))
 
-			_, err := e.GetOmsPortalApiKey()
+			_, err := e.GetOmsPortalAPIKey()
 			Expect(err).To(MatchError(env.ErrLegacyAPIKey))
 		})
 	})

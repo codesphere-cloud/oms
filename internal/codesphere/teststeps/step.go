@@ -18,11 +18,13 @@ const (
 	colorReset = "\033[0m"
 )
 
+// SmokeTestStep is one step of the Codesphere smoke test.
 type SmokeTestStep interface {
 	Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error
 	Name() string
 }
 
+// SmoketestCodesphereOpts holds the client and options shared by the smoke test steps.
 type SmoketestCodesphereOpts struct {
 	Client codesphere.Client
 	// Configuration options

@@ -503,23 +503,23 @@ func (_c *MockPortal_GetBuild_Call) RunAndReturn(run func(product Product, versi
 }
 
 // ListAPIKeys provides a mock function for the type MockPortal
-func (_mock *MockPortal) ListAPIKeys() ([]ApiKey, error) {
+func (_mock *MockPortal) ListAPIKeys() ([]APIKey, error) {
 	ret := _mock.Called()
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListAPIKeys")
 	}
 
-	var r0 []ApiKey
+	var r0 []APIKey
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func() ([]ApiKey, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func() ([]APIKey, error)); ok {
 		return returnFunc()
 	}
-	if returnFunc, ok := ret.Get(0).(func() []ApiKey); ok {
+	if returnFunc, ok := ret.Get(0).(func() []APIKey); ok {
 		r0 = returnFunc()
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]ApiKey)
+			r0 = ret.Get(0).([]APIKey)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func() error); ok {
@@ -547,12 +547,12 @@ func (_c *MockPortal_ListAPIKeys_Call) Run(run func()) *MockPortal_ListAPIKeys_C
 	return _c
 }
 
-func (_c *MockPortal_ListAPIKeys_Call) Return(apiKeys []ApiKey, err error) *MockPortal_ListAPIKeys_Call {
-	_c.Call.Return(apiKeys, err)
+func (_c *MockPortal_ListAPIKeys_Call) Return(aPIKeys []APIKey, err error) *MockPortal_ListAPIKeys_Call {
+	_c.Call.Return(aPIKeys, err)
 	return _c
 }
 
-func (_c *MockPortal_ListAPIKeys_Call) RunAndReturn(run func() ([]ApiKey, error)) *MockPortal_ListAPIKeys_Call {
+func (_c *MockPortal_ListAPIKeys_Call) RunAndReturn(run func() ([]APIKey, error)) *MockPortal_ListAPIKeys_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -624,23 +624,23 @@ func (_c *MockPortal_ListBuilds_Call) RunAndReturn(run func(product Product, sor
 }
 
 // RegisterAPIKey provides a mock function for the type MockPortal
-func (_mock *MockPortal) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error) {
+func (_mock *MockPortal) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*APIKey, error) {
 	ret := _mock.Called(owner, organization, role, expiresAt)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RegisterAPIKey")
 	}
 
-	var r0 *ApiKey
+	var r0 *APIKey
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string, string, string, time.Time) (*ApiKey, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, string, string, time.Time) (*APIKey, error)); ok {
 		return returnFunc(owner, organization, role, expiresAt)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string, string, string, time.Time) *ApiKey); ok {
+	if returnFunc, ok := ret.Get(0).(func(string, string, string, time.Time) *APIKey); ok {
 		r0 = returnFunc(owner, organization, role, expiresAt)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*ApiKey)
+			r0 = ret.Get(0).(*APIKey)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(string, string, string, time.Time) error); ok {
@@ -693,12 +693,12 @@ func (_c *MockPortal_RegisterAPIKey_Call) Run(run func(owner string, organizatio
 	return _c
 }
 
-func (_c *MockPortal_RegisterAPIKey_Call) Return(apiKey *ApiKey, err error) *MockPortal_RegisterAPIKey_Call {
-	_c.Call.Return(apiKey, err)
+func (_c *MockPortal_RegisterAPIKey_Call) Return(aPIKey *APIKey, err error) *MockPortal_RegisterAPIKey_Call {
+	_c.Call.Return(aPIKey, err)
 	return _c
 }
 
-func (_c *MockPortal_RegisterAPIKey_Call) RunAndReturn(run func(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error)) *MockPortal_RegisterAPIKey_Call {
+func (_c *MockPortal_RegisterAPIKey_Call) RunAndReturn(run func(owner string, organization string, role string, expiresAt time.Time) (*APIKey, error)) *MockPortal_RegisterAPIKey_Call {
 	_c.Call.Return(run)
 	return _c
 }

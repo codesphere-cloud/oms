@@ -22,7 +22,7 @@ import (
 
 var _ = Describe("Infrafile", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		ctx        context.Context
 		e          env.Env
@@ -57,7 +57,7 @@ var _ = Describe("Infrafile", func() {
 	})
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())

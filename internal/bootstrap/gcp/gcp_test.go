@@ -38,7 +38,7 @@ func jumpboxMatcher(node *node.Node) bool {
 
 var _ = Describe("GCP Bootstrapper", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		ctx        context.Context
 		e          env.Env
@@ -75,7 +75,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	})
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
@@ -3340,7 +3340,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	})
 })
 
-func fakeNode(name string, commandRunner node.NodeClient) *node.Node {
+func fakeNode(name string, commandRunner node.Client) *node.Node {
 	return &node.Node{
 		Name:       name,
 		ExternalIP: "1.2.3.4",

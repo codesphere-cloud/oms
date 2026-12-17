@@ -111,7 +111,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve existing MetalLB pools as prompt defaults", func() {
-			err := manager.ApplyProfile(installer.PROFILE_DEV)
+			err := manager.ApplyProfile(installer.ProfileDev)
 			Expect(err).ToNot(HaveOccurred())
 
 			config := manager.GetInstallConfig()
@@ -144,7 +144,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should default the SSH workspace proxy service to a LoadBalancer", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 			// An empty stdin resolves every prompt to its default value.
 			stdin, err := os.Open(os.DevNull)
@@ -160,7 +160,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve an existing SSH workspace proxy load balancer IP as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			// The node port only applies to NodePort services and is dropped for a LoadBalancer.
 			manager.GetInstallConfig().Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{
 				Service: &files.SSHWorkspaceProxyServiceConfig{Type: "LoadBalancer", NodePort: 31022, LoadBalancerIP: "203.0.113.22"},
@@ -180,7 +180,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve an existing SSH workspace proxy node port as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			manager.GetInstallConfig().Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{
 				Service: &files.SSHWorkspaceProxyServiceConfig{Type: "NodePort", NodePort: 31022},
 			}
@@ -199,7 +199,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve the existing Codesphere public IP as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			manager.GetInstallConfig().Codesphere.PublicIP = "203.0.113.10"
 
 			// An empty stdin resolves every prompt to its default value.

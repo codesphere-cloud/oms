@@ -71,8 +71,8 @@ var _ = Describe("Generated install config round-trip", func() {
 			Expect(reloaded.ValidateVault()).To(BeEmpty(),
 				"vault for profile %s is invalid: %v", profile, reloaded.ValidateVault())
 		},
-		Entry("dev profile", installer.PROFILE_DEV),
-		Entry("minimal profile", installer.PROFILE_MINIMAL),
-		Entry("production profile", installer.PROFILE_PROD),
+		Entry("dev profile", installer.ProfileDev),
+		Entry("minimal profile", installer.ProfileMinimal),
+		Entry("production profile", installer.ProfileProd),
 	)
 })

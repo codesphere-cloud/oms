@@ -51,7 +51,7 @@ func expectLocalVaults(fw *util.MockFileIO, vaults map[string][]byte) {
 
 var _ = Describe("Installconfig & Secrets", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		ctx        context.Context
 		e          env.Env
@@ -88,7 +88,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 	})
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())

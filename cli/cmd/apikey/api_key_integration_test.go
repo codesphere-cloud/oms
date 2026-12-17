@@ -69,10 +69,10 @@ var _ = Describe("API Key Integration Tests", func() {
 			Expect(newKey.Owner).To(Equal(registerCmd.Opts.Owner))
 			Expect(newKey.Organization).To(Equal(registerCmd.Opts.Organization))
 			Expect(newKey.Role).To(Equal(registerCmd.Opts.Role))
-			Expect(newKey.ApiKey).NotTo(BeEmpty(), "Created API key must include secret value")
+			Expect(newKey.APIKey).NotTo(BeEmpty(), "Created API key must include secret value")
 
 			client := portal.NewPortalClient(context.Background())
-			client.Env = NewTestEnv(newKey.ApiKey, os.Getenv("OMS_PORTAL_API"), "")
+			client.Env = NewTestEnv(newKey.APIKey, os.Getenv("OMS_PORTAL_API"), "")
 
 			builds, err := client.ListBuilds(portal.CodesphereProduct, portal.SortSemver)
 			Expect(err).To(BeNil(), "Listing builds with created key should succeed")
@@ -105,11 +105,11 @@ var _ = Describe("API Key Integration Tests", func() {
 			Expect(newKey.Role).To(Equal(testRole))
 
 			By("Ensuring the customer can see builds")
-			Expect(newKey.ApiKey).NotTo(BeEmpty(), "Registered key must include the API key value")
+			Expect(newKey.APIKey).NotTo(BeEmpty(), "Registered key must include the API key value")
 
 			p := portal.NewPortalClient(context.Background())
 			// switch to the new key
-			p.Env = NewTestEnv(newKey.ApiKey, os.Getenv("OMS_PORTAL_API"), "")
+			p.Env = NewTestEnv(newKey.APIKey, os.Getenv("OMS_PORTAL_API"), "")
 
 			builds, err := p.ListBuilds(portal.CodesphereProduct, portal.SortSemver)
 			Expect(err).To(BeNil(), "Listing builds with new key should succeed")
@@ -133,7 +133,7 @@ var _ = Describe("API Key Integration Tests", func() {
 			Expect(err).To(BeNil(), "Listing API keys should succeed")
 
 			// Find the updated key
-			var updatedKey *portal.ApiKey
+			var updatedKey *portal.APIKey
 			for i := range keys {
 				if keys[i].KeyID == newKey.KeyID {
 					updatedKey = &keys[i]

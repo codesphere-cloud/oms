@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package teststeps implements the steps of the Codesphere smoke test, which create, use and delete a workspace through the Codesphere API.
 package teststeps
 
 import (
@@ -57,7 +58,7 @@ run:
     env: {}
 `
 
-	indexHtmlContent = `<!DOCTYPE html>
+	indexHTMLContent = `<!DOCTYPE html>
 <html>
 <head>
     <title>Smoketest</title>
@@ -123,10 +124,13 @@ func getPlanID(c *SmoketestCodesphereOpts) (int, error) {
 	return plans[0].Id, nil
 }
 
+// CreateWorkspaceStep creates the empty workspace the other smoke test steps run in.
 type CreateWorkspaceStep struct{}
 
+// Name returns the name of the step.
 func (s *CreateWorkspaceStep) Name() string { return stepNameCreateWorkspace }
 
+// Run creates the workspace in the configured team and plan and stores its ID in workspaceID.
 func (s *CreateWorkspaceStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	teamID, parseErr := getTeamID(c)
 	if parseErr != nil {
@@ -214,11 +218,14 @@ func workspaceNotRunningError(cause error, workspaceID int, lastErr error) error
 	return fmt.Errorf("stopped waiting for workspace %d to be running: %w", workspaceID, cause)
 }
 
+// SetEnvVarStep sets the smoke test environment variable on the workspace.
 type SetEnvVarStep struct{}
 
+// Name returns the name of the step.
 func (s *SetEnvVarStep) Name() string { return stepNameSetEnvVar }
 
-func (s *SetEnvVarStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
+// Run sets the smoke test environment variable on the workspace.
+func (s *SetEnvVarStep) Run(_ context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	c.logStep(fmt.Sprintf("Setting environment variable %s=%s", smoketestEnvVarKey, smoketestEnvVarValue))
 
 	if err := c.Client.SetEnvVar(*workspaceID, smoketestEnvVarKey, smoketestEnvVarValue); err != nil {
@@ -231,11 +238,14 @@ func (s *SetEnvVarStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, wor
 	return nil
 }
 
+// CreateFilesStep writes the ci.yml and index.html files the smoke test deploys into the workspace.
 type CreateFilesStep struct{}
 
+// Name returns the name of the step.
 func (s *CreateFilesStep) Name() string { return stepNameCreateFiles }
 
-func (s *CreateFilesStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
+// Run writes the ci.yml and index.html files into the workspace.
+func (s *CreateFilesStep) Run(_ context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	c.logStep("Creating ci.yml file")
 
 	ciYmlCmd := fmt.Sprintf(`echo '%s' > ci.yml`, ciYmlContent)
@@ -250,9 +260,9 @@ func (s *CreateFilesStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, w
 
 	c.logStep("Creating index.html file")
 
-	indexHtmlCmd := fmt.Sprintf(`echo '%s' > index.html`, indexHtmlContent)
+	indexHTMLCmd := fmt.Sprintf(`echo '%s' > index.html`, indexHTMLContent)
 
-	err = c.Client.ExecuteCommand(*workspaceID, indexHtmlCmd)
+	err = c.Client.ExecuteCommand(*workspaceID, indexHTMLCmd)
 	if err != nil {
 		c.logFailure()
 		return fmt.Errorf("failed to create index.html: %w", err)
@@ -263,11 +273,14 @@ func (s *CreateFilesStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, w
 	return nil
 }
 
+// SyncLandscapeStep syncs the workspace landscape with the configured profile.
 type SyncLandscapeStep struct{}
 
+// Name returns the name of the step.
 func (s *SyncLandscapeStep) Name() string { return stepNameSyncLandscape }
 
-func (s *SyncLandscapeStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
+// Run syncs the workspace landscape with the configured profile.
+func (s *SyncLandscapeStep) Run(_ context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	c.logStep(fmt.Sprintf("Syncing landscape with profile '%s'", c.Profile))
 
 	if err := c.Client.SyncLandscape(*workspaceID, c.Profile); err != nil {
@@ -280,10 +293,13 @@ func (s *SyncLandscapeStep) Run(ctx context.Context, c *SmoketestCodesphereOpts,
 	return nil
 }
 
+// ExecuteRunStageStep runs the run stage of the workspace pipeline and waits for it.
 type ExecuteRunStageStep struct{}
 
+// Name returns the name of the step.
 func (s *ExecuteRunStageStep) Name() string { return stepNameExecuteRunStage }
 
+// Run starts the run stage of the workspace pipeline and waits until it succeeds, fails or ctx is done.
 func (s *ExecuteRunStageStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	c.logStep(fmt.Sprintf("Executing '%s' pipeline stage", smoketestPipelineStage))
 
@@ -358,11 +374,14 @@ func (s *ExecuteRunStageStep) Run(ctx context.Context, c *SmoketestCodesphereOpt
 	}
 }
 
+// DeleteWorkspaceStep deletes the smoke test workspace.
 type DeleteWorkspaceStep struct{}
 
+// Name returns the name of the step.
 func (s *DeleteWorkspaceStep) Name() string { return stepNameDeleteWorkspace }
 
-func (s *DeleteWorkspaceStep) Run(ctx context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
+// Run deletes the workspace.
+func (s *DeleteWorkspaceStep) Run(_ context.Context, c *SmoketestCodesphereOpts, workspaceID *int) error {
 	c.logStep(fmt.Sprintf("\nDeleting workspace %d", *workspaceID))
 
 	deleteErr := c.Client.DeleteWorkspace(*workspaceID)

@@ -20,6 +20,8 @@ import (
 const DepsDir = "deps"
 const depsTar = "deps.tar.gz"
 
+// PackageManager extracts an installer package and reads its dependencies, images and version.
+//
 //mockery:generate: true
 type PackageManager interface {
 	FileIO() util.FileIO
@@ -33,12 +35,14 @@ type PackageManager interface {
 	GetCodesphereVersion() (string, error)
 }
 
+// Package is the PackageManager for an installer package file in the OMS workdir.
 type Package struct {
 	OmsWorkdir string
 	Filename   string
 	fileIO     util.FileIO
 }
 
+// NewPackage returns a PackageManager for the package file filename in omsWorkdir.
 func NewPackage(omsWorkdir, filename string) PackageManager {
 	return &Package{
 		Filename:   filename,
@@ -159,6 +163,7 @@ func (p *Package) ExtractOciImageIndex(imagefile string, verbose bool) (files.OC
 	return ociImageIndex, nil
 }
 
+// GetFullImageTag returns the full image tag of the given workspace base image.
 func (p *Package) GetFullImageTag(baseimage string) (string, error) {
 	return ReadPackageBaseImage(p, baseimage)
 }
@@ -212,6 +217,7 @@ func (p *Package) GetBaseimagePath(baseimage string, force bool, verbose bool) (
 	return baseimagePath, nil
 }
 
+// GetCodesphereVersion returns the Codesphere version, read from the codesphere image tag in the package BOM.
 func (p *Package) GetCodesphereVersion() (string, error) {
 	bomJSON, err := bom.Parse(p.GetDependencyPath(bom.Filename))
 	if err != nil {
