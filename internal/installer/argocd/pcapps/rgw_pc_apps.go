@@ -11,9 +11,7 @@ import (
 // rgwInstalled reports whether the config deploys the opt-in standalone rgw. Mirrors setUpCluster in
 // codesphere-monorepo packages/script-lib/src/ts/private-cloud/cluster.ts.
 func rgwInstalled(config *files.RootConfig) bool {
-	rgw := config.Cluster.Rgw
-
-	return hasCeph(config) && rgw != nil && enabled(rgw.Enabled)
+	return config.StandaloneRgwDeployed()
 }
 
 // rgwValues is the override of cluster.rgw; the chart reads its credentials from its ExternalSecret.

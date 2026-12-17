@@ -1,17 +1,19 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package codesphere implements the OMS commands to install and smoke test Codesphere.
 package codesphere
 
 import (
 	"context"
 	"fmt"
-	"github.com/codesphere-cloud/oms/internal/installer/argocd"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/codesphere-cloud/oms/internal/installer/argocd"
 
 	"github.com/codesphere-cloud/cs-go/pkg/io"
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
@@ -40,6 +42,7 @@ type InstallCodesphereCmd struct {
 	Env  env.Env
 }
 
+// InstallCodesphereOpts holds the flags of the install codesphere command.
 type InstallCodesphereOpts struct {
 	*util.GlobalOptions
 	Package          string
@@ -131,6 +134,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	return installCodespherePlatform(ctx, laterOpts, cfg, c.Env)
 }
 
+// AddInstallCmd registers the codesphere subcommand under install.
 func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	codesphere := InstallCodesphereCmd{
 		cmd: &cobra.Command{
@@ -375,6 +379,12 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 	if err != nil {
 		cleanup()
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("validate deployment config: %w", err)
+	}
+
+	err = cfg.ValidateCephEncryption()
+	if err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("validate ceph config: %w", err)
 	}
 
 	if cfg.InCluster() {

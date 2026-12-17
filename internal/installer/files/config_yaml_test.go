@@ -397,6 +397,84 @@ codesphere:
 		})
 	})
 
+	Describe("Ceph encryption", func() {
+		strictConfig := func() files.RootConfig {
+			return files.RootConfig{
+				Ceph: files.CephConfig{
+					Encryption: files.CephEncryptionStrict,
+					Hosts:      []files.CephHost{{Hostname: "ceph-0", IPAddress: "10.0.0.1", IsMaster: true}},
+				},
+				Cluster: files.ClusterConfig{Rgw: &files.RgwConfig{}},
+			}
+		}
+
+		It("config with ceph.encryption -> keeps it through unmarshal and marshal", func() {
+			var cfg files.RootConfig
+			Expect(cfg.Unmarshal([]byte("ceph:\n  encryption: strict\n"))).To(Succeed())
+			Expect(cfg.Ceph.Encryption).To(Equal(files.CephEncryptionStrict))
+
+			data, err := cfg.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+
+			var raw map[string]interface{}
+			Expect(yaml.Unmarshal(data, &raw)).To(Succeed())
+			Expect(raw["ceph"]).To(HaveKeyWithValue("encryption", "strict"))
+		})
+
+		It("config without ceph.encryption -> marshals without the key", func() {
+			cfg := files.RootConfig{}
+
+			data, err := cfg.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+
+			var raw map[string]interface{}
+			Expect(yaml.Unmarshal(data, &raw)).To(Succeed())
+			Expect(raw["ceph"]).NotTo(HaveKey("encryption"))
+		})
+
+		It("unset encryption -> validates", func() {
+			Expect(files.RootConfig{}.ValidateCephEncryption()).To(Succeed())
+		})
+
+		It("encryption none -> validates", func() {
+			cfg := files.RootConfig{Ceph: files.CephConfig{Encryption: files.CephEncryptionNone}}
+			Expect(cfg.ValidateCephEncryption()).To(Succeed())
+		})
+
+		It("unknown encryption mode -> fails naming the allowed modes", func() {
+			cfg := files.RootConfig{Ceph: files.CephConfig{Encryption: "secure"}}
+			Expect(cfg.ValidateCephEncryption()).To(MatchError(ContainSubstring(`must be "none" or "strict"`)))
+		})
+
+		It("strict with the in-cluster rgw -> validates", func() {
+			Expect(strictConfig().ValidateCephEncryption()).To(Succeed())
+		})
+
+		It("strict without cluster.rgw -> fails because S3 would reach the Ceph hosts over HTTP", func() {
+			cfg := strictConfig()
+			cfg.Cluster.Rgw = nil
+			Expect(cfg.ValidateCephEncryption()).To(MatchError(ContainSubstring("requires the standalone rgw")))
+		})
+
+		It("strict with cluster.rgw disabled -> fails because S3 would reach the Ceph hosts over HTTP", func() {
+			cfg := strictConfig()
+			cfg.Cluster.Rgw.Enabled = new(false)
+			Expect(cfg.ValidateCephEncryption()).To(MatchError(ContainSubstring("requires the standalone rgw")))
+		})
+
+		It("strict without Ceph hosts -> fails because no standalone rgw is deployed", func() {
+			cfg := strictConfig()
+			cfg.Ceph.Hosts = nil
+			Expect(cfg.ValidateCephEncryption()).To(MatchError(ContainSubstring("requires the standalone rgw")))
+		})
+
+		It("strict in a Kubernetes-only install -> fails as unsupported", func() {
+			cfg := strictConfig()
+			cfg.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+			Expect(cfg.ValidateCephEncryption()).To(MatchError(ContainSubstring("not supported with deployment.mode")))
+		})
+	})
+
 	Describe("ACME config structure", func() {
 		// Verifies the marshaled YAML matches the structure documented at:
 		// https://docs.codesphere.com/private-cloud/cluster-ingress-ca-options

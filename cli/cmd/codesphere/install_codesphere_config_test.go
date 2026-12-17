@@ -14,6 +14,9 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
@@ -26,8 +29,6 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
-	"net/http"
-	"net/http/httptest"
 )
 
 var _ = Describe("prepareInstallConfig", func() {
@@ -143,6 +144,16 @@ secrets:
 		Expect(opts.LocalComponents).To(BeTrue())
 		Expect(opts.LocalConfigDir).NotTo(BeEmpty())
 		Expect(opts.Vault).To(Equal("/cluster/secrets/prod.vault.yaml"))
+	})
+
+	It("rejects strict ceph encryption without the in-cluster rgw before installing", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "strict.yaml")
+		Expect(os.WriteFile(configPath, []byte("ceph:\n  encryption: strict\n"), 0600)).To(Succeed())
+
+		_, _, cleanup, err := prepareInstallConfig(&InstallCodesphereOpts{Configs: []string{configPath}}, installer.NewConfig())
+		defer cleanup()
+
+		Expect(err).To(MatchError(ContainSubstring("requires the standalone rgw")))
 	})
 
 	It("leaves packaged database setup enabled and drops the host migration override", func() {
@@ -680,6 +691,7 @@ codesphere:
 		Expect(cfg.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
 		Expect(cfg.Postgres.K8sManagedConfig.Instances).To(Equal(3))
 		Expect(shouldProvisionMasterdata(cfg)).To(BeTrue())
+
 		raw, err := os.ReadFile(opts.ConfigPath)
 		Expect(err).NotTo(HaveOccurred())
 
