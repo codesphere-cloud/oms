@@ -99,7 +99,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --public-ip string                               Public IP that custom domains' A records point to (public gateway IP)
       --registry-server string                         Server for container registry
       --rook-device-path-filter string                 Regular expression matching the dedicated Rook OSD device paths
-      --rwo-storage-class string                       Default RWO StorageClass for PostgreSQL, Prometheus, and workspace OpenSearch
+      --rwo-storage-class string                       Default RWO StorageClass for PostgreSQL, Prometheus, workspace OpenSearch, and managed Valkey, RabbitMQ, and ClickHouse
       --secrets-dir string                             Secrets base directory (default "/root/secrets")
       --ssh-key-type string                            Type of the generated SSH keys (ecdsa for ECDSA P-384, rsa for RSA-4096) (default "ecdsa")
       --ssh-proxy-load-balancer-ip string              Fixed IP of the SSH workspace proxy load balancer (only for service type LoadBalancer)

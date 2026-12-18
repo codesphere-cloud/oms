@@ -220,7 +220,63 @@ postgres: {mode: external, serverAddress: masterdata-rw.codesphere.svc.cluster.l
 		Expect(shouldProvisionMasterdata(config)).To(BeTrue())
 	})
 
-	It("defaults the managed Postgres backend to the resolved PostgreSQL StorageClass", func() {
+	It("uses RWO storage for Valkey, RabbitMQ and ClickHouse without changing chart enablement", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+pcApps:
+  applications:
+    ms-backend-clickhouse:
+      enabled: false
+      valuesObject:
+        workload: {imagePullSecret: custom-registry}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{RWOStorageClass: "customer-rwo", PostgresStorageClass: "customer-postgres"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps["applications"]).To(And(
+			HaveKeyWithValue(pcapps.MsBackendK8s, Equal(map[string]any{
+				"valuesObject": map[string]any{"storageClass": "customer-rwo"},
+			})),
+			HaveKeyWithValue(pcapps.MsBackendClickHouse, Equal(map[string]any{
+				"enabled":      false,
+				"valuesObject": map[string]any{"workload": map[string]any{"storageClass": "customer-rwo", "imagePullSecret": "custom-registry"}},
+			})),
+		))
+	})
+
+	It("preserves explicit Kubernetes and ClickHouse backend storage classes", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster}
+pcApps:
+  applications:
+    ms-backend-k8s:
+      valuesObject: {storageClass: custom-k8s}
+    ms-backend-clickhouse:
+      valuesObject:
+        workload: {storageClass: custom-clickhouse}
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+
+		storage := files.DeploymentStorageConfig{RWOStorageClass: "customer-rwo"}
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+		Expect(config.PcApps["applications"]).To(And(
+			HaveKeyWithValue(pcapps.MsBackendK8s, HaveKeyWithValue("valuesObject",
+				HaveKeyWithValue("storageClass", "custom-k8s"))),
+			HaveKeyWithValue(pcapps.MsBackendClickHouse, HaveKeyWithValue("valuesObject",
+				HaveKeyWithValue("workload", HaveKeyWithValue("storageClass", "custom-clickhouse")))),
+		))
+	})
+
+	It("defaults managed backends to the resolved PostgreSQL StorageClass when RWO is omitted", func() {
 		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
 		input := []byte(`
 deployment: {mode: in-cluster}
@@ -238,7 +294,11 @@ pcApps:
 
 		storage := files.DeploymentStorageConfig{PostgresStorageClass: "customer-postgres"}
 		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
-		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+		Expect(config.PcApps["applications"]).To(And(
+			HaveKeyWithValue(pcapps.MsBackendK8s, HaveKeyWithValue("valuesObject",
+				HaveKeyWithValue("storageClass", "customer-postgres"))),
+			HaveKeyWithValue(pcapps.MsBackendClickHouse, HaveKeyWithValue("valuesObject",
+				HaveKeyWithValue("workload", HaveKeyWithValue("storageClass", "customer-postgres")))),
 			HaveKeyWithValue(pcapps.MsBackendPostgres, Equal(map[string]any{
 				"valuesObject": map[string]any{
 					"storageClass": "customer-postgres",
