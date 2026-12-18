@@ -24,6 +24,7 @@ import (
 	"golang.org/x/term"
 )
 
+// Node is a machine that OMS manages via SSH, optionally reached through a jumpbox.
 type Node struct {
 	FileIO util.FileIO `json:"-"`
 	// If connecting via the Jumpbox
@@ -43,6 +44,8 @@ type Node struct {
 	clientMu    sync.Mutex
 }
 
+// NodeClient runs commands on and transfers files to and from nodes.
+//
 //mockery:generate: true
 type NodeClient interface {
 	RunCommand(n *Node, username string, command string) error
@@ -52,6 +55,7 @@ type NodeClient interface {
 	HasFile(n *Node, filePath string) bool
 }
 
+// SSHNodeClient is the NodeClient that accesses nodes via SSH and SFTP.
 type SSHNodeClient struct {
 	Quiet            bool
 	RegistryPassword string
@@ -77,6 +81,7 @@ func NewSSHNodeClient(ctx context.Context, quiet bool) *SSHNodeClient {
 	}
 }
 
+// RunCommand runs command on the node as username and returns its error, including stderr.
 func (r *SSHNodeClient) RunCommand(n *Node, username string, command string) error {
 	if err := r.context().Err(); err != nil {
 		return fmt.Errorf("not running remote command: %w", err)
@@ -187,7 +192,6 @@ func WaitForSession(ctx context.Context, session RemoteSession) error {
 
 const jumpboxUser = "ubuntu"
 
-// NewNode creates a new Node with the given File
 // CreateSubNode creates a Node object representing a node behind a jumpbox
 func (n *Node) CreateSubNode(name string, externalIP string, internalIP string) *Node {
 	return &Node{
@@ -228,19 +232,20 @@ func (n *Node) GetName() string {
 	return n.Name
 }
 
-func (c *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
+// WaitReady waits until the node accepts SSH commands or the timeout expires.
+func (r *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
 	start := time.Now()
 	jumpboxIP := ""
 
-	nodeIp := node.ExternalIP
+	nodeIP := node.ExternalIP
 	if node.Jumpbox != nil {
 		jumpboxIP = node.Jumpbox.ExternalIP
-		nodeIp = node.InternalIP
+		nodeIP = node.InternalIP
 	}
 
 	for {
 		// Try to get or create a cached client
-		_, err := node.getOrCreateClient(jumpboxIP, nodeIp, jumpboxUser)
+		_, err := node.getOrCreateClient(jumpboxIP, nodeIP, jumpboxUser)
 		if err == nil {
 			// Connection successful and cached
 			return nil
@@ -258,7 +263,8 @@ func (c *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
 // If quiet is true, command output is not printed to stdout/stderr.
 // The SSH client connection is cached and reused for subsequent commands.
 func (n *Node) RunSSHCommand(username string, command string) error {
-	return n.NodeClient.RunCommand(n, username, command)
+	// Callers add the context of the step that failed.
+	return n.NodeClient.RunCommand(n, username, command) //nolint:wrapcheck // thin delegation to the node client
 }
 
 // HasCommand checks if a command exists on the remote node via SSH
@@ -393,6 +399,7 @@ func (n *Node) EnableRootLogin() error {
 	return nil
 }
 
+// HasInotifyWatchesConfigured reports whether the inotify limits are persisted and active.
 func (n *Node) HasInotifyWatchesConfigured() bool {
 	return n.hasSysctlLine("fs.inotify.max_user_watches=1048576") &&
 		n.isSysctlActive("fs.inotify.max_user_watches", "1048576") &&
@@ -400,6 +407,7 @@ func (n *Node) HasInotifyWatchesConfigured() bool {
 		n.isSysctlActive("fs.inotify.max_user_instances", "8192")
 }
 
+// ConfigureInotifyWatches persists and applies the inotify limits.
 func (n *Node) ConfigureInotifyWatches() error {
 	lines := []string{
 		"fs.inotify.max_user_watches=1048576",
@@ -409,10 +417,12 @@ func (n *Node) ConfigureInotifyWatches() error {
 	return n.configureSysctlLines(lines)
 }
 
+// HasMemoryMapConfigured reports whether vm.max_map_count is persisted and active.
 func (n *Node) HasMemoryMapConfigured() bool {
 	return n.hasSysctlLine("vm.max_map_count=262144") && n.isSysctlActive("vm.max_map_count", "262144")
 }
 
+// ConfigureMemoryMap persists and applies vm.max_map_count.
 func (n *Node) ConfigureMemoryMap() error {
 	return n.configureSysctlLines([]string{"vm.max_map_count=262144"})
 }
@@ -432,7 +442,7 @@ func (n *Node) ConfigureUnprivilegedGatewayPorts() error {
 }
 
 // HasFile checks if a file exists on the remote node via SSH
-func (c *SSHNodeClient) HasFile(n *Node, filePath string) bool {
+func (r *SSHNodeClient) HasFile(n *Node, filePath string) bool {
 	checkCommand := fmt.Sprintf("test -f '%s'", filePath)
 
 	err := n.RunSSHCommand("ubuntu", checkCommand)
@@ -445,7 +455,7 @@ func (c *SSHNodeClient) HasFile(n *Node, filePath string) bool {
 }
 
 // CopyFile copies a file from the local system to the remote node via SFTP
-func (c *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
+func (r *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
 	jumpBoxIP := ""
 
 	nodeIP := n.ExternalIP
@@ -463,7 +473,7 @@ func (c *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
 }
 
 // DownloadFile downloads a file from the remote node to the local system via SFTP
-func (c *SSHNodeClient) DownloadFile(n *Node, src, dst string) error {
+func (r *SSHNodeClient) DownloadFile(n *Node, src, dst string) error {
 	jumpBoxIP := ""
 
 	nodeIP := n.ExternalIP
@@ -706,13 +716,12 @@ func (n *Node) downloadFile(jumpboxIP, ip, username, src, dst string) error {
 	return nil
 }
 
-// getAuthMethods constructs a slice of ssh.AuthMethod, prioritizing the SSH agent.
+// getAuthMethods constructs a slice of ssh.AuthMethod from the key at KeyPath and the SSH agent.
 // The agent signers sign during the SSH handshake, so the caller must keep the agent
 // connection open until the handshake is done and then call the returned close function.
 func (n *Node) getAuthMethods() ([]ssh.AuthMethod, func(), error) {
-	var signers []ssh.Signer
+	var agentSigners []ssh.Signer
 
-	// 1. Get Agent Signers
 	localAgent, closeAgent, err := dialLocalAgent()
 	if err != nil {
 		log.Printf("Warning: failed to connect to SSH agent: %v", err)
@@ -720,35 +729,11 @@ func (n *Node) getAuthMethods() ([]ssh.AuthMethod, func(), error) {
 
 	if localAgent != nil {
 		if s, err := localAgent.Signers(); err == nil {
-			signers = append(signers, s...)
+			agentSigners = s
 		}
 	}
 
-	// 2. Add Private Key (File) if needed
-	if n.KeyPath != "" {
-		shouldLoad := true
-
-		// Use cached signer if available
-		if n.cachedSigner != nil {
-			signers = append(signers, n.cachedSigner)
-			shouldLoad = false
-		}
-
-		// Check if key is already in agent (requires .pub file)
-		if shouldLoad && localAgent != nil && agentHoldsKey(localAgent, n.KeyPath, n.FileIO) {
-			shouldLoad = false
-		}
-
-		// Else load from file with passphrase prompt if needed
-		if shouldLoad {
-			if _, signer, err := n.loadKey(); err == nil {
-				signers = append(signers, signer)
-			} else {
-				log.Printf("Warning: failed to load private key: %v\n", err)
-			}
-		}
-	}
-
+	signers := n.keyPathFirst(agentSigners)
 	if len(signers) == 0 {
 		closeAgent()
 
@@ -756,6 +741,83 @@ func (n *Node) getAuthMethods() ([]ssh.AuthMethod, func(), error) {
 	}
 
 	return []ssh.AuthMethod{ssh.PublicKeys(signers...)}, closeAgent, nil
+}
+
+// keyPathFirst returns the signers to offer to the server: the key at KeyPath first, followed by
+// the other agent keys. sshd disconnects a client after MaxAuthTries (6 by default) rejected
+// keys with "Too many authentication failures", so with many keys in the agent the key at
+// KeyPath must not be offered last. OpenSSH also offers an -i key before the agent keys.
+//
+// The key is taken from the agent when the agent holds it (found via the .pub file), so an
+// encrypted key needs no passphrase; otherwise it is loaded from KeyPath. If it cannot be
+// loaded, only the agent keys are offered.
+func (n *Node) keyPathFirst(agentSigners []ssh.Signer) []ssh.Signer {
+	if n.KeyPath == "" {
+		return agentSigners
+	}
+
+	keySigner := n.cachedSigner
+	if keySigner == nil {
+		keySigner = agentSignerFor(agentSigners, n.KeyPath, n.FileIO)
+	}
+
+	if keySigner == nil {
+		_, signer, err := n.loadKey()
+		if err != nil {
+			log.Printf("Warning: failed to load private key: %v", err)
+
+			return agentSigners
+		}
+
+		keySigner = signer
+	}
+
+	keyBlob := keySigner.PublicKey().Marshal()
+	signers := []ssh.Signer{keySigner}
+
+	for _, s := range agentSigners {
+		if !bytes.Equal(s.PublicKey().Marshal(), keyBlob) {
+			signers = append(signers, s)
+		}
+	}
+
+	return signers
+}
+
+// agentSignerFor returns the agent signer of the key at keyPath, identified by its .pub file, or
+// nil if the agent does not hold it or the .pub file cannot be read.
+func agentSignerFor(agentSigners []ssh.Signer, keyPath string, fileIO util.FileIO) ssh.Signer {
+	if len(agentSigners) == 0 {
+		return nil
+	}
+
+	pub, err := readPublicKey(keyPath, fileIO)
+	if err != nil {
+		return nil
+	}
+
+	for _, s := range agentSigners {
+		if bytes.Equal(s.PublicKey().Marshal(), pub.Marshal()) {
+			return s
+		}
+	}
+
+	return nil
+}
+
+// readPublicKey reads the public key next to the private key at keyPath.
+func readPublicKey(keyPath string, fileIO util.FileIO) (ssh.PublicKey, error) {
+	pubBytes, err := fileIO.ReadFile(keyPath + ".pub")
+	if err != nil {
+		return nil, fmt.Errorf("failed to read public key file %s.pub: %w", keyPath, err)
+	}
+
+	pub, _, _, _, err := ssh.ParseAuthorizedKey(pubBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse public key file %s.pub: %w", keyPath, err)
+	}
+
+	return pub, nil
 }
 
 // dialLocalAgent connects to the SSH agent at SSH_AUTH_SOCK. Without an agent it returns a
@@ -907,12 +969,7 @@ func (n *Node) forwardedAgent(localAgent agent.ExtendedAgent) (agent.Agent, erro
 // agentHoldsKey reports whether the agent holds the private key whose public key is stored next
 // to keyPath.
 func agentHoldsKey(a agent.Agent, keyPath string, fileIO util.FileIO) bool {
-	pubBytes, err := fileIO.ReadFile(keyPath + ".pub")
-	if err != nil {
-		return false
-	}
-
-	pub, _, _, _, err := ssh.ParseAuthorizedKey(pubBytes)
+	pub, err := readPublicKey(keyPath, fileIO)
 	if err != nil {
 		return false
 	}

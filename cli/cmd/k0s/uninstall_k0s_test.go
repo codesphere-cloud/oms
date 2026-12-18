@@ -22,9 +22,9 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 )
 
-var _ = Describe("CleanupK0sCmd", func() {
+var _ = Describe("UninstallK0sCmd", func() {
 	var (
-		c              k0s.CleanupK0sCmd
+		c              k0s.UninstallK0sCmd
 		mockNodeClient *node.MockNodeClient
 		nodes          []*node.Node
 	)
@@ -36,8 +36,8 @@ var _ = Describe("CleanupK0sCmd", func() {
 	BeforeEach(func() {
 		mockNodeClient = node.NewMockNodeClient(GinkgoT())
 		nodes = []*node.Node{newNode("10.0.0.1"), newNode("10.0.0.2")}
-		c = k0s.CleanupK0sCmd{
-			Opts:          k0s.CleanupK0sOpts{GlobalOptions: &util.GlobalOptions{}, Force: true},
+		c = k0s.UninstallK0sCmd{
+			Opts:          k0s.UninstallK0sOpts{GlobalOptions: &util.GlobalOptions{}, Force: true},
 			ConfirmReader: strings.NewReader(""),
 		}
 	})
@@ -48,7 +48,7 @@ var _ = Describe("CleanupK0sCmd", func() {
 		BeforeEach(func() {
 			var err error
 
-			tempDir, err = os.MkdirTemp("", "cleanup-k0s-test-*")
+			tempDir, err = os.MkdirTemp("", "uninstall-k0s-test-*")
 			Expect(err).NotTo(HaveOccurred())
 		})
 
@@ -77,80 +77,80 @@ var _ = Describe("CleanupK0sCmd", func() {
 		})
 	})
 
-	Context("CleanupK0s method", func() {
-		It("cleans up and reboots every node", func() {
+	Context("UninstallK0s method", func() {
+		It("uninstalls k0s and reboots every node", func() {
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.CleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.UninstallScript()).Return(nil).Once()
 				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.K0sRebootCommand).Return(nil).Once()
 			}
 
-			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
+			Expect(c.UninstallK0s(context.Background(), nodes)).To(Succeed())
 		})
 
 		It("does not reboot with --skip-reboot", func() {
 			c.Opts.SkipReboot = true
 
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.CleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.UninstallScript()).Return(nil).Once()
 			}
 
-			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
+			Expect(c.UninstallK0s(context.Background(), nodes)).To(Succeed())
 		})
 
 		It("continues with the remaining nodes and skips the reboot of failed ones", func() {
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.CleanupScript()).Return(errors.New("connection refused")).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.CleanupScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.UninstallScript()).Return(errors.New("connection refused")).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.UninstallScript()).Return(nil).Once()
 			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.K0sRebootCommand).Return(nil).Once()
 
-			err := c.CleanupK0s(context.Background(), nodes)
-			Expect(err).To(MatchError(ContainSubstring("failed to clean up k0s on 10.0.0.1")))
+			err := c.UninstallK0s(context.Background(), nodes)
+			Expect(err).To(MatchError(ContainSubstring("failed to uninstall k0s from 10.0.0.1")))
 			Expect(err).To(MatchError(ContainSubstring("connection refused")))
 		})
 
 		It("reports reboot failures", func() {
 			c.Opts.SkipReboot = false
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.CleanupScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.UninstallScript()).Return(nil).Once()
 			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.K0sRebootCommand).Return(errors.New("boom")).Once()
 
-			err := c.CleanupK0s(context.Background(), nodes[:1])
+			err := c.UninstallK0s(context.Background(), nodes[:1])
 			Expect(err).To(MatchError(ContainSubstring("failed to reboot 10.0.0.1")))
 		})
 
 		It("fails without nodes", func() {
-			err := c.CleanupK0s(context.Background(), nil)
+			err := c.UninstallK0s(context.Background(), nil)
 			Expect(err).To(MatchError(ContainSubstring("does not contain any Kubernetes nodes")))
 		})
 
-		It("runs after the cleanup is confirmed", func() {
+		It("runs after the uninstall is confirmed", func() {
 			c.Opts.Force = false
 			c.Opts.SkipReboot = true
 			c.ConfirmReader = strings.NewReader("yes\n")
 
 			for _, n := range nodes {
-				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.CleanupScript()).Return(nil).Once()
+				mockNodeClient.EXPECT().RunCommand(n, "root", k0sinstaller.UninstallScript()).Return(nil).Once()
 			}
 
-			Expect(c.CleanupK0s(context.Background(), nodes)).To(Succeed())
+			Expect(c.UninstallK0s(context.Background(), nodes)).To(Succeed())
 		})
 
-		It("aborts without touching any node when the cleanup is not confirmed", func() {
+		It("aborts without touching any node when the uninstall is not confirmed", func() {
 			c.Opts.Force = false
 			c.ConfirmReader = strings.NewReader("no\n")
 
-			err := c.CleanupK0s(context.Background(), nodes)
-			Expect(err).To(MatchError("cleanup not confirmed, aborting"))
+			err := c.UninstallK0s(context.Background(), nodes)
+			Expect(err).To(MatchError("uninstall not confirmed, aborting"))
 		})
 
-		It("stops cleaning up further nodes once cancelled", func() {
+		It("stops uninstalling from further nodes once cancelled", func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.CleanupScript()).
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.UninstallScript()).
 				Run(func(*node.Node, string, string) { cancel() }).Return(nil).Once()
 
-			err := c.CleanupK0s(ctx, nodes)
-			Expect(err).To(MatchError(ContainSubstring("k0s cleanup cancelled, remaining nodes were not touched")))
+			err := c.UninstallK0s(ctx, nodes)
+			Expect(err).To(MatchError(ContainSubstring("k0s uninstall cancelled, remaining nodes were not touched")))
 			Expect(err).To(MatchError(context.Canceled))
 		})
 
@@ -158,13 +158,13 @@ var _ = Describe("CleanupK0sCmd", func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.CleanupScript()).Return(nil).Once()
-			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.CleanupScript()).
+			mockNodeClient.EXPECT().RunCommand(nodes[0], "root", k0sinstaller.UninstallScript()).Return(nil).Once()
+			mockNodeClient.EXPECT().RunCommand(nodes[1], "root", k0sinstaller.UninstallScript()).
 				Run(func(*node.Node, string, string) { cancel() }).Return(errors.New("connection refused")).Once()
 
-			err := c.CleanupK0s(ctx, nodes)
+			err := c.UninstallK0s(ctx, nodes)
 			Expect(err).To(MatchError(context.Canceled))
-			Expect(err).To(MatchError(ContainSubstring("failed to clean up k0s on 10.0.0.2")))
+			Expect(err).To(MatchError(ContainSubstring("failed to uninstall k0s from 10.0.0.2")))
 		})
 
 		It("aborts without touching any node when cancelled at the confirmation", func() {
@@ -178,7 +178,7 @@ var _ = Describe("CleanupK0sCmd", func() {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 
-			err := c.CleanupK0s(ctx, nodes)
+			err := c.UninstallK0s(ctx, nodes)
 			Expect(err).To(MatchError(ContainSubstring("failed to read confirmation")))
 			Expect(err).To(MatchError(context.Canceled))
 		})
