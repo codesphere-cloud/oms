@@ -260,7 +260,7 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 	flags.StringVar(&storage.Engine, "storage-engine", "", "In-cluster storage engine (existing-csi, local, or rook-ceph)")
 	flags.StringVar(&storage.LocalPath, "storage-local-path", "", "Absolute directory to export with local NFS")
 	flags.StringVar(&storage.WorkspaceStorageClass, "workspace-storage-class", "", "StorageClass for workspace RWX volumes")
-	flags.StringVar(&storage.RWOStorageClass, "rwo-storage-class", "", "Default RWO StorageClass for PostgreSQL, Prometheus, and workspace OpenSearch")
+	flags.StringVar(&storage.RWOStorageClass, "rwo-storage-class", "", "Default RWO StorageClass for PostgreSQL, Prometheus, workspace OpenSearch, and managed Valkey, RabbitMQ, and ClickHouse")
 	flags.StringVar(&storage.PostgresStorageClass, "postgres-storage-class", "", "Optional PostgreSQL override for the shared RWO StorageClass")
 	flags.StringVar(&storage.PrometheusStorageClass, "prometheus-storage-class", "", "Optional Prometheus override for the shared RWO StorageClass")
 	flags.StringVar(&storage.RookDevicePathFilter, "rook-device-path-filter", "", "Regular expression matching the dedicated Rook OSD device paths")

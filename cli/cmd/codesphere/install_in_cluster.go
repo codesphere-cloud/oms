@@ -180,6 +180,8 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 		return err
 	}
 
+	rwoClass := cmp.Or(storage.RWOStorageClass, storage.PostgresStorageClass)
+
 	applications := map[string]any{
 		pcapps.Rgw:             map[string]any{"enabled": false},
 		pcapps.RgwLoadBalancer: map[string]any{"enabled": false},
@@ -202,7 +204,7 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 			"override": map[string]any{"global": map[string]any{
 				"ceph": map[string]any{"storageClass": storage.WorkspaceStorageClass},
 				"workspaceObservability": map[string]any{
-					"openSearchStorageClass": cmp.Or(storage.RWOStorageClass, storage.PostgresStorageClass),
+					"openSearchStorageClass": rwoClass,
 				},
 			}},
 		},
@@ -233,17 +235,8 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 		}
 	}
 
-	// Merge the managed Postgres default before the user's pc-applications settings.
-	var defaults map[string]any
-	if storage.PostgresStorageClass != "" {
-		defaults = map[string]any{
-			"pcApps": map[string]any{"applications": map[string]any{
-				pcapps.MsBackendPostgres: map[string]any{
-					"valuesObject": map[string]any{"storageClass": storage.PostgresStorageClass},
-				},
-			}},
-		}
-	}
+	// Merge storage defaults first so explicit pc-applications settings win.
+	defaults := managedBackendStorageDefaults(rwoClass, storage.PostgresStorageClass)
 
 	data, err := util.EditYAMLMapping(path, func(raw map[string]any) map[string]any {
 		delete(raw, "ceph")
@@ -272,6 +265,31 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 	*cfg = configured
 
 	return nil
+}
+
+func managedBackendStorageDefaults(rwoClass, postgresClass string) map[string]any {
+	apps := map[string]any{}
+	if postgresClass != "" {
+		apps[pcapps.MsBackendPostgres] = map[string]any{
+			"valuesObject": map[string]any{"storageClass": postgresClass},
+		}
+	}
+
+	if rwoClass != "" {
+		// Valkey v0 and RabbitMQ v0 share the Kubernetes backend.
+		apps[pcapps.MsBackendK8s] = map[string]any{
+			"valuesObject": map[string]any{"storageClass": rwoClass},
+		}
+		apps[pcapps.MsBackendClickHouse] = map[string]any{
+			"valuesObject": map[string]any{"workload": map[string]any{"storageClass": rwoClass}},
+		}
+	}
+
+	if len(apps) == 0 {
+		return nil
+	}
+
+	return map[string]any{"pcApps": map[string]any{"applications": apps}}
 }
 
 func validateInClusterStorage(cfg *files.RootConfig, storage files.DeploymentStorageConfig) error {
