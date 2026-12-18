@@ -620,15 +620,9 @@ deployment:
 
 With `existing-csi`, omitted class names use the cluster default. The
 workspace class must dynamically provision a `ReadWriteMany` filesystem.
-Use `rwoStorageClass` for PostgreSQL, Prometheus, workspace OpenSearch,
-and managed Valkey, RabbitMQ, and ClickHouse.
+Use `rwoStorageClass` for PostgreSQL, Prometheus, and workspace OpenSearch.
 Use `postgresStorageClass` or `prometheusStorageClass` to override the class
-for either component individually. Like workspace OpenSearch, the Kubernetes
-and ClickHouse backends fall back to the resolved PostgreSQL class when
-`rwoStorageClass` is omitted. Explicit `pcApps.applications` values for
-`ms-backend-k8s.valuesObject.storageClass` and
-`ms-backend-clickhouse.valuesObject.workload.storageClass` take precedence.
-Existing claims keep their storage class. Explicit StorageClass names must already
+for either component individually. Explicit StorageClass names must already
 exist unless the selected engine creates them. Managed `masterdata` uses the
 package's CNPG PostGIS image, defaulting to the newest packaged PostgreSQL 18
 minor. Set a PostgreSQL major or minor version,
