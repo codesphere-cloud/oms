@@ -25,8 +25,5 @@ jobs:
         with:
           go-version-file: 'go.mod'
 
-      - name: lint-changed
-        run: make lint-changed
-
       - name: lint
         run: make lint
