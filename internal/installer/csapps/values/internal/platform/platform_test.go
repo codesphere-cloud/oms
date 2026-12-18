@@ -28,6 +28,7 @@ func fullImages() map[string]string {
 		"payment-service":       namePrefix + "payment-service:v1.0.6",
 		"public-api-service":    namePrefix + "public-api-service:v1.0.7",
 		"team-service":          namePrefix + "team-service:v1.0.8",
+		"vm-vnc-proxy":          namePrefix + "vm-vnc-proxy:v1.0.11",
 		"workspace-proxy":       namePrefix + "workspace-proxy:v1.0.9",
 		"workspace-service":     namePrefix + "workspace-service:v1.0.10",
 		"nginx":                 namePrefix + "nginx:1.31.5-alpine-otel",
@@ -36,6 +37,7 @@ func fullImages() map[string]string {
 		"kubectl":               namePrefix + "kubectl:1.34.0",
 		"observabilityOtel":     namePrefix + "otel-collector:0.120.0",
 		"observabilityOtelInit": namePrefix + "curl:8.12.1",
+		"otelProxy":             namePrefix + "envoy:distroless-v1.39.1@" + digest,
 	}
 }
 
@@ -73,10 +75,14 @@ var _ = Describe("Values", func() {
 					"error_page_server":  {Image: namePrefix + "error-page-server"},
 					"ide_frontend":       {Image: namePrefix + "ide-frontend"},
 					"ide_service":        {Image: namePrefix + "ide-service"},
-					"marketplace":        {Image: namePrefix + "marketplace"},
+					"marketplace": {
+						Image:     namePrefix + "marketplace",
+						OtelProxy: &platform.OtelProxy{Image: namePrefix + "envoy:distroless-v1.39.1@" + digest},
+					},
 					"payment_service":    {Image: namePrefix + "payment-service"},
 					"public_api_service": {Image: namePrefix + "public-api-service"},
 					"team_service":       {Image: namePrefix + "team-service"},
+					"vm_vnc_proxy":       {Image: namePrefix + "vm-vnc-proxy"},
 					"workspace_proxy":    {Image: namePrefix + "workspace-proxy"},
 					"workspace_service":  {Image: namePrefix + "workspace-service"},
 				},
@@ -107,6 +113,25 @@ var _ = Describe("Values", func() {
 
 		Expect(values.Services.Images).NotTo(HaveKey("error_page_server"))
 		Expect(values.Services.Images).To(HaveKey("team_service"))
+	})
+
+	It("vm-vnc-proxy image missing from the BOM -> no vm_vnc_proxy service", func() {
+		values, err := platform.Values(testImages(withImage("vm-vnc-proxy", "")))
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(values.Services.Images).NotTo(HaveKey("vm_vnc_proxy"))
+	})
+
+	It("marketplace OTel proxy image missing from the BOM -> marketplace without otelProxy", func() {
+		values, err := platform.Values(testImages(withImage("otelProxy", "")))
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(values.Services.Images).To(HaveKeyWithValue("marketplace", platform.ServiceImage{Image: namePrefix + "marketplace"}))
+	})
+
+	It("marketplace OTel proxy image without tag or digest -> error", func() {
+		_, err := platform.Values(testImages(withImage("otelProxy", namePrefix+"envoy")))
+		Expect(err).To(MatchError(ContainSubstring("marketplace OTel proxy image")))
 	})
 
 	It("router image missing from the BOM -> error", func() {

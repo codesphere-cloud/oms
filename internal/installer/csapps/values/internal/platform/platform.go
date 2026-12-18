@@ -31,6 +31,7 @@ var serviceImages = map[string]string{
 	"payment_service":    "payment-service",
 	"public_api_service": "public-api-service",
 	"team_service":       "team-service",
+	"vm_vnc_proxy":       "vm-vnc-proxy",
 	"workspace_proxy":    "workspace-proxy",
 	"workspace_service":  "workspace-service",
 }
@@ -38,9 +39,18 @@ var serviceImages = map[string]string{
 // optionalServices may be missing from the BOM.
 // error-page-server moved to pc-applications,
 // and a package whose chart no longer deploys it leaves out its image.
+// vm-vnc-proxy is only resolved where the BOM lists it; elsewhere the chart default stays.
 var optionalServices = map[string]bool{
 	"error_page_server": true,
+	"vm_vnc_proxy":      true,
 }
+
+const (
+	// marketplaceService is the marketplace's key in the chart's services.
+	marketplaceService = "marketplace"
+	// marketplaceOtelProxyImage is the BOM key of the marketplace's Envoy OTel proxy sidecar.
+	marketplaceOtelProxyImage = "otelProxy"
+)
 
 // Platform are the images of the services and platform components.
 type Platform struct {
@@ -57,6 +67,13 @@ type Services struct {
 
 // ServiceImage is a service's image name; the chart adds the release's tag.
 type ServiceImage struct {
+	Image     string     `yaml:"image"`
+	OtelProxy *OtelProxy `yaml:"otelProxy,omitempty"`
+}
+
+// OtelProxy is the marketplace's Envoy sidecar that exports its OTel events.
+type OtelProxy struct {
+	// Image is the full reference, with tag and digest, as the chart takes it.
 	Image string `yaml:"image"`
 }
 
@@ -113,11 +130,34 @@ func servicesValues(imgs images.Images) (Services, error) {
 		serviceImageNames[service] = ServiceImage{Image: image}
 	}
 
+	if err := addMarketplaceOtelProxy(serviceImageNames, imgs); err != nil {
+		errs = append(errs, err)
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Services{}, err
 	}
 
 	return Services{PriorityClass: PriorityClass, Images: serviceImageNames}, nil
+}
+
+// addMarketplaceOtelProxy sets the marketplace's OTel proxy sidecar image from the BOM, so an
+// airgapped install pulls it from its own registry. Without it in the BOM the chart default stays.
+func addMarketplaceOtelProxy(services map[string]ServiceImage, imgs images.Images) error {
+	marketplace, ok := services[marketplaceService]
+	if !ok || !imgs.Has(marketplaceOtelProxyImage) {
+		return nil
+	}
+
+	image, err := imgs.Reference(marketplaceOtelProxyImage)
+	if err != nil {
+		return fmt.Errorf("failed to resolve the marketplace OTel proxy image: %w", err)
+	}
+
+	marketplace.OtelProxy = &OtelProxy{Image: image}
+	services[marketplaceService] = marketplace
+
+	return nil
 }
 
 func workspaceRouterValues(imgs images.Images) (WorkspaceRouter, error) {

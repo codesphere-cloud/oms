@@ -387,6 +387,9 @@
       "team_service": {
         "image": "ghcr.io/codesphere-cloud/codesphere-monorepo/team-service"
       },
+      "vm_vnc_proxy": {
+        "image": "ghcr.io/codesphere-cloud/codesphere-monorepo/vm-vnc-proxy"
+      },
       "workspace_proxy": {
         "image": "ghcr.io/codesphere-cloud/codesphere-monorepo/workspace-proxy"
       },

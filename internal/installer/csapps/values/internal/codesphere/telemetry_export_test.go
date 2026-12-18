@@ -65,4 +65,31 @@ var _ = Describe("Telemetry export", func() {
 		Expect(values.Otel.CentralOtelExport.Enabled).To(BeTrue())
 		Expect(values.Otel.CentralOtelExport.OTLPHTTPEndpoint).To(Equal("https://otel.tools.codesphere.com"))
 	})
+
+	It("OTel collector image in the BOM -> collector image from the BOM", func() {
+		otelImage := "registry.example.com/codesphere-cloud/docker/otel/opentelemetry-collector-contrib:0.160.0"
+		in := defaultTestInputs()
+		in.Images = testImagesWith(map[string]string{"otel": otelImage})
+
+		values, err := codesphere.Values(files.CodesphereConfig{}, in)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(values.Otel.Image).To(Equal(otelImage))
+	})
+
+	It("OTel collector image missing from the BOM -> chart default kept", func() {
+		values, err := codesphere.Values(files.CodesphereConfig{}, defaultTestInputs())
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(values.Otel.Image).To(BeEmpty())
+	})
+
+	It("OTel collector image without tag or digest -> error", func() {
+		in := defaultTestInputs()
+		in.Images = testImagesWith(map[string]string{"otel": imagePrefix + "otel"})
+
+		_, err := codesphere.Values(files.CodesphereConfig{}, in)
+
+		Expect(err).To(MatchError(ContainSubstring("failed to resolve the OTel collector image")))
+	})
 })

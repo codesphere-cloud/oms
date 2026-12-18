@@ -103,6 +103,11 @@ func Values(conf files.CodesphereConfig, in Inputs) (Codesphere, error) {
 		return Codesphere{}, err
 	}
 
+	otel, err := otelValues(conf.TelemetryExport, in.Images)
+	if err != nil {
+		return Codesphere{}, err
+	}
+
 	return Codesphere{
 		PublicIP:                      conf.PublicIP,
 		CertIssuer:                    certIssuer,
@@ -118,7 +123,7 @@ func Values(conf files.CodesphereConfig, in Inputs) (Codesphere, error) {
 		OAuth:                         oauthValues(conf.OAuth),
 		SignUp:                        signUpValues(conf.SignUp),
 		ManagedServiceWorkspacePlanID: ptr.Deref(conf.ManagedServiceWorkspacePlanID, defaultManagedServicePlanID),
-		Otel:                          otelValues(conf.TelemetryExport),
+		Otel:                          otel,
 		DeployConfig:                  deployConfig,
 		WorkspaceImages:               workspaceImages,
 		FrontendGateway:               frontendGateway,
