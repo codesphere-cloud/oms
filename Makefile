@@ -18,7 +18,7 @@ format:
 	go fmt ./...
 
 lint: install-build-deps
-	go tool golangci-lint run -c .golangci.yml
+	go tool golangci-lint run -c .golangci.yml ./...
 
 install-build-deps:
 ifeq (, $(shell which copywrite))
