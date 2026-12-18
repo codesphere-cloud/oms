@@ -21,6 +21,7 @@ var _ = Describe("K0sctl", func() {
 		mockEnv        *env.MockEnv
 		mockHTTP       *portal.MockHTTP
 		mockFileWriter *util.MockFileIO
+		versionCommand *k0s.MockVersionCommand
 		cacheDir       string
 		cachedPath     string
 		k0sctl         *k0s.K0sctl
@@ -30,26 +31,28 @@ var _ = Describe("K0sctl", func() {
 		mockEnv = env.NewMockEnv(GinkgoT())
 		mockHTTP = portal.NewMockHTTP(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
-		cacheDir = GinkgoT().TempDir()
+		cacheDir = "oms-cache"
 		cachedPath = filepath.Join(cacheDir, "k0sctl-v0.32.1")
 
 		mockEnv.EXPECT().GetOmsCacheDir().Return(cacheDir, nil)
 		mockFileWriter.EXPECT().MkdirAll(cacheDir, os.FileMode(0755)).Return(nil)
 
 		k0sctl = k0s.NewK0sctl(context.Background(), mockHTTP, mockEnv, mockFileWriter)
+		versionCommand = k0s.NewMockVersionCommand(GinkgoT())
+		k0sctl.VersionCommand = versionCommand
 		k0sctl.Goos = "linux"
 		k0sctl.Goarch = "amd64"
 	})
 
-	writeCachedVersion := func(version string) {
-		script := "#!/bin/sh\nprintf 'version: " + version + "\\ncommit: test\\n'\n"
-		Expect(os.WriteFile(cachedPath, []byte(script), 0755)).To(Succeed())
+	expectCachedVersion := func(version string) {
+		versionCommand.EXPECT().Output(context.Background(), cachedPath).
+			Return("version: "+version+"\ncommit: test\n", nil).Once()
 	}
 
 	expectDownload := func(version string) {
 		url := "https://github.com/k0sproject/k0sctl/releases/download/" + version + "/k0sctl-linux-amd64"
-		downloadFile, err := os.CreateTemp(cacheDir, "k0sctl-download")
-		Expect(err).NotTo(HaveOccurred())
+		downloadFile := downloadSink()
+
 		mockFileWriter.EXPECT().CreateTemp(filepath.Dir(cachedPath), filepath.Base(cachedPath)+".*.partial").Return(cachedPath+".partial", nil)
 		mockFileWriter.EXPECT().Create(cachedPath+".partial").Return(downloadFile, nil)
 		mockHTTP.EXPECT().Download(url, downloadFile, false).Return(nil)
@@ -58,7 +61,7 @@ var _ = Describe("K0sctl", func() {
 	}
 
 	It("reuses a cached binary with the requested version", func() {
-		writeCachedVersion("v0.32.1")
+		expectCachedVersion("v0.32.1")
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 
 		result, err := k0sctl.Download("v0.32.1", k0s.DownloadOptions{})
@@ -68,7 +71,7 @@ var _ = Describe("K0sctl", func() {
 	})
 
 	It("replaces a cached binary with a different version without force", func() {
-		writeCachedVersion("v0.31.0")
+		expectCachedVersion("v0.31.0")
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)
 		expectDownload("v0.32.1")
 
@@ -79,7 +82,7 @@ var _ = Describe("K0sctl", func() {
 	})
 
 	It("resolves an unpinned version and reuses the matching binary", func() {
-		writeCachedVersion("v0.32.1")
+		expectCachedVersion("v0.32.1")
 		mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0sctl/releases/latest").
 			Return([]byte(`{"tag_name":"v0.32.1"}`), nil)
 		mockFileWriter.EXPECT().Exists(cachedPath).Return(true)

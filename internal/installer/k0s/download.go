@@ -86,11 +86,29 @@ func ensureCacheDir(fw util.FileIO, environment env.Env) (string, error) {
 	return cacheDir, nil
 }
 
+// VersionCommand reads the raw output of a cached binary's version command.
+//
+//mockery:generate: true
+type VersionCommand interface {
+	Output(ctx context.Context, binaryPath string) (string, error)
+}
+
+type localVersionCommand struct{}
+
+func (localVersionCommand) Output(ctx context.Context, binaryPath string) (string, error) {
+	output, err := util.RunCommandWithOutput(ctx, binaryPath, []string{"version"}, "")
+	if err != nil {
+		return "", fmt.Errorf("run version command: %w", err)
+	}
+
+	return output, nil
+}
+
 // reuseCachedBinary reports whether the cached binary at cachePath exists, matches
 // requestedVersion and opts do not force a fresh download. A host that cannot run the
 // binary cannot ask it for its version, so there the version in the cache file name is
 // trusted.
-func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requestedVersion, name string, canRun bool, opts DownloadOptions) bool {
+func reuseCachedBinary(ctx context.Context, fw util.FileIO, command VersionCommand, cachePath, requestedVersion, name string, canRun bool, opts DownloadOptions) bool {
 	if !fw.Exists(cachePath) || opts.Force {
 		return false
 	}
@@ -101,7 +119,7 @@ func reuseCachedBinary(ctx context.Context, fw util.FileIO, cachePath, requested
 		return true
 	}
 
-	cachedVersion, versionErr := localBinaryVersion(ctx, cachePath)
+	cachedVersion, versionErr := localBinaryVersion(ctx, command, cachePath)
 	if versionErr == nil && cachedVersion == requestedVersion {
 		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", name, requestedVersion, cachePath)
 
@@ -165,8 +183,12 @@ func downloadToPath(fw util.FileIO, http portal.HTTP, path, downloadURL string, 
 	return nil
 }
 
-func localBinaryVersion(ctx context.Context, binaryPath string) (string, error) {
-	output, err := util.RunCommandWithOutput(ctx, binaryPath, []string{"version"}, "")
+func localBinaryVersion(ctx context.Context, command VersionCommand, binaryPath string) (string, error) {
+	if command == nil {
+		command = localVersionCommand{}
+	}
+
+	output, err := command.Output(ctx, binaryPath)
 	if err != nil {
 		return "", fmt.Errorf("failed to get version of application %s: %w", binaryPath, err)
 	}

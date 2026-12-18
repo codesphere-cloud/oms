@@ -19,6 +19,17 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// FileIO.Create returns *os.File. A pipe gives the downloader a closable
+// destination without creating a file on disk.
+func downloadSink() *os.File {
+	reader, writer, err := os.Pipe()
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(util.CloseFileIgnoreError, reader)
+	DeferCleanup(util.CloseFileIgnoreError, writer)
+
+	return writer
+}
+
 var _ = Describe("K0s", func() {
 	var (
 		k0sManager     k0s.Manager
@@ -26,7 +37,7 @@ var _ = Describe("K0s", func() {
 		mockEnv        *env.MockEnv
 		mockHTTP       *portal.MockHTTP
 		mockFileWriter *util.MockFileIO
-		tempDir        string
+		versionCommand *k0s.MockVersionCommand
 		workDir        string
 		k0sPath        string
 	)
@@ -36,12 +47,13 @@ var _ = Describe("K0s", func() {
 		mockHTTP = portal.NewMockHTTP(GinkgoT())
 		mockFileWriter = util.NewMockFileIO(GinkgoT())
 
-		tempDir = GinkgoT().TempDir()
-		workDir = filepath.Join(tempDir, "oms-workdir")
+		workDir = "oms-workdir"
 		k0sPath = filepath.Join(workDir, "k0s-v1.29.1+k0s.0-amd64")
 
 		k0sManager = k0s.NewK0s(context.Background(), mockHTTP, mockEnv, mockFileWriter)
 		k0sImpl = k0sManager.(*k0s.K0s)
+		versionCommand = k0s.NewMockVersionCommand(GinkgoT())
+		k0sImpl.VersionCommand = versionCommand
 	})
 
 	Describe("NewK0s", func() {
@@ -120,15 +132,12 @@ var _ = Describe("K0s", func() {
 			})
 
 			It("downloads the Linux amd64 binary on other platforms", func() {
-				Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
-				realFile, err := os.Create(filepath.Join(workDir, "download"))
-				Expect(err).ToNot(HaveOccurred())
-				DeferCleanup(util.CloseFileIgnoreError, realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -138,15 +147,12 @@ var _ = Describe("K0s", func() {
 			})
 
 			It("hides the download progress with NoProgress but not with Quiet", func() {
-				Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
-				realFile, err := os.Create(filepath.Join(workDir, "download"))
-				Expect(err).ToNot(HaveOccurred())
-				DeferCleanup(util.CloseFileIgnoreError, realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, true).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, true).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -176,20 +182,12 @@ var _ = Describe("K0s", func() {
 				mockFileWriter.EXPECT().MkdirAll(workDir, os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(false)
 
-				// Create the workdir first
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-
-				// Create a real file for the test
-				realFile, err := os.Create(k0sPath)
-				Expect(err).ToNot(HaveOccurred())
-
-				defer util.CloseFileIgnoreError(realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -209,10 +207,7 @@ var _ = Describe("K0s", func() {
 			})
 
 			It("should reuse a cached k0s binary with the requested version", func() {
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-				err = os.WriteFile(k0sPath, []byte("#!/bin/sh\nprintf 'v1.29.1+k0s.0\\n'\n"), 0755)
-				Expect(err).ToNot(HaveOccurred())
+				versionCommand.EXPECT().Output(context.Background(), k0sPath).Return("v1.29.1+k0s.0\n", nil).Once()
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
 				result, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
@@ -221,21 +216,15 @@ var _ = Describe("K0s", func() {
 			})
 
 			It("should replace a cached k0s binary with a different version", func() {
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-				err = os.WriteFile(k0sPath, []byte("#!/bin/sh\nprintf 'v1.28.0+k0s.0\\n'\n"), 0755)
-				Expect(err).ToNot(HaveOccurred())
+				versionCommand.EXPECT().Output(context.Background(), k0sPath).Return("v1.28.0+k0s.0\n", nil).Once()
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
-				realFile, err := os.Create(k0sPath)
-				Expect(err).ToNot(HaveOccurred())
-
-				defer util.CloseFileIgnoreError(realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -254,20 +243,12 @@ var _ = Describe("K0s", func() {
 			It("should proceed when k0s binary exists and force is true", func() {
 				mockFileWriter.EXPECT().Exists(k0sPath).Return(true)
 
-				// Create the workdir first
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-
-				// Create a real file for the test
-				realFile, err := os.Create(k0sPath)
-				Expect(err).ToNot(HaveOccurred())
-
-				defer util.CloseFileIgnoreError(realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -297,14 +278,7 @@ var _ = Describe("K0s", func() {
 			})
 
 			It("should fail when download fails", func() {
-				// Create a mock file for the test
-				mockFile, err := os.CreateTemp("", "k0s-test")
-				Expect(err).ToNot(HaveOccurred())
-
-				defer func() {
-					_ = os.Remove(mockFile.Name())
-				}()
-				defer util.CloseFileIgnoreError(mockFile)
+				mockFile := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
@@ -313,26 +287,19 @@ var _ = Describe("K0s", func() {
 				// The truncated destination must not stay behind as a reusable cache entry.
 				mockFileWriter.EXPECT().Remove(k0sPath + ".partial").Return(nil)
 
-				_, err = k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
+				_, err := k0sManager.Download("v1.29.1+k0s.0", k0s.DownloadOptions{})
 				Expect(err).To(HaveOccurred())
 				Expect(err.Error()).To(ContainSubstring("failed to download https://github.com/k0sproject/k0s/releases/download/"))
 				Expect(err.Error()).To(ContainSubstring("download failed"))
 			})
 
 			It("should succeed with default options", func() {
-				// Create a real file in temp directory for mock Create to return
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-
-				realFile, err := os.Create(k0sPath)
-				Expect(err).ToNot(HaveOccurred())
-
-				defer util.CloseFileIgnoreError(realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -355,20 +322,12 @@ var _ = Describe("K0s", func() {
 
 				mockFileWriter.EXPECT().MkdirAll(workDir, os.FileMode(0755)).Return(nil)
 
-				// Create the workdir first
-				err := os.MkdirAll(workDir, 0755)
-				Expect(err).ToNot(HaveOccurred())
-
-				// Create a real file for the test
-				realFile, err := os.Create(k0sPath)
-				Expect(err).ToNot(HaveOccurred())
-
-				defer util.CloseFileIgnoreError(realFile)
+				sink := downloadSink()
 
 				mockFileWriter.EXPECT().CreateTemp(filepath.Dir(k0sPath), filepath.Base(k0sPath)+".*.partial").Return(k0sPath+".partial", nil)
 
-				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(realFile, nil)
-				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", realFile, false).Return(nil)
+				mockFileWriter.EXPECT().Create(k0sPath+".partial").Return(sink, nil)
+				mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/v1.29.1+k0s.0/k0s-v1.29.1+k0s.0-amd64", sink, false).Return(nil)
 				mockFileWriter.EXPECT().Chmod(k0sPath+".partial", os.FileMode(0755)).Return(nil)
 				mockFileWriter.EXPECT().Rename(k0sPath+".partial", k0sPath).Return(nil)
 
@@ -403,19 +362,13 @@ var _ = Describe("K0s", func() {
 			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
 				Return(releaseJSON(append(otherAssets, assetName)...), nil)
 
-			Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
-
-			realFile, err := os.Create(path)
-			Expect(err).ToNot(HaveOccurred())
-
-			// The file is closed by the code under test; this only covers early failures.
-			DeferCleanup(util.CloseFileIgnoreError, realFile)
+			sink := downloadSink()
 
 			mockFileWriter.EXPECT().CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.partial").Return(path+".partial", nil)
 
-			mockFileWriter.EXPECT().Create(path+".partial").Return(realFile, nil)
+			mockFileWriter.EXPECT().Create(path+".partial").Return(sink, nil)
 			mockHTTP.EXPECT().Download(
-				"https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, realFile, false,
+				"https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, sink, false,
 			).Return(downloadErr)
 
 			if downloadErr != nil {
@@ -546,18 +499,15 @@ var _ = Describe("K0s", func() {
 		It("downloads the bundle to the given path instead of the OMS cache", func() {
 			assetName := "k0s-airgap-bundle-" + version + "-linux-amd64.tar"
 
-			Expect(os.MkdirAll(workDir, 0755)).To(Succeed())
-			realFile, err := os.Create(filepath.Join(workDir, "download"))
-			Expect(err).ToNot(HaveOccurred())
-			DeferCleanup(util.CloseFileIgnoreError, realFile)
+			sink := downloadSink()
 
 			mockFileWriter.EXPECT().MkdirAll(bundleDir, os.FileMode(0755)).Return(nil)
 			mockFileWriter.EXPECT().Exists(bundlePath).Return(false)
 			mockHTTP.EXPECT().Get("https://api.github.com/repos/k0sproject/k0s/releases/tags/"+version).
 				Return(releaseJSON(assetName), nil)
 			mockFileWriter.EXPECT().CreateTemp(bundleDir, "bundle.tar.*.partial").Return(bundlePath+".partial", nil)
-			mockFileWriter.EXPECT().Create(bundlePath+".partial").Return(realFile, nil)
-			mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, realFile, false).Return(nil)
+			mockFileWriter.EXPECT().Create(bundlePath+".partial").Return(sink, nil)
+			mockHTTP.EXPECT().Download("https://github.com/k0sproject/k0s/releases/download/"+version+"/"+assetName, sink, false).Return(nil)
 			mockFileWriter.EXPECT().Chmod(bundlePath+".partial", os.FileMode(0644)).Return(nil)
 			mockFileWriter.EXPECT().Rename(bundlePath+".partial", bundlePath).Return(nil)
 
