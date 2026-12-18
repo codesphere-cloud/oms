@@ -1,8 +1,10 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// package installer
 // This file provides functions to read an ansible inventory during config init to fetch host information.
+
+// Package installer installs Codesphere: it manages the install config and vault, the installer
+// package and its dependencies, and the components deployed to the nodes and the cluster.
 package installer
 
 import (

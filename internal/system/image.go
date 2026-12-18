@@ -10,10 +10,13 @@ import (
 	"os/exec"
 )
 
+// Image loads, builds and pushes container images with the docker CLI, or podman when docker is not available.
 type Image struct {
 	ctx context.Context
 }
 
+// ImageManager loads, builds and pushes container images.
+//
 //mockery:generate: true
 type ImageManager interface {
 	LoadImage(imageTarPath string) error
@@ -21,6 +24,7 @@ type ImageManager interface {
 	PushImage(tag string) error
 }
 
+// NewImage returns an Image whose commands run with ctx.
 func NewImage(ctx context.Context) *Image {
 	return &Image{
 		ctx: ctx,
@@ -36,6 +40,7 @@ func isCommandAvailable(name string) bool {
 	return true
 }
 
+// LoadImage loads the image archive at imageTarPath.
 func (i *Image) LoadImage(imageTarPath string) error {
 	err := i.runCommand("", "load", "-i", imageTarPath)
 	if err != nil {
@@ -45,6 +50,7 @@ func (i *Image) LoadImage(imageTarPath string) error {
 	return nil
 }
 
+// BuildImage builds dockerfile in buildContext and tags the image with tag.
 func (i *Image) BuildImage(dockerfile string, tag string, buildContext string) error {
 	err := i.runCommand(buildContext, "build", "-f", dockerfile, "-t", tag, ".")
 	if err != nil {
@@ -54,6 +60,7 @@ func (i *Image) BuildImage(dockerfile string, tag string, buildContext string) e
 	return nil
 }
 
+// PushImage pushes the image tagged tag.
 func (i *Image) PushImage(tag string) error {
 	err := i.runCommand("", "push", tag)
 	if err != nil {

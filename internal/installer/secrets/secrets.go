@@ -523,6 +523,7 @@ func EnsurePostgresSecrets(vault *files.InstallVault, postgres *files.PostgresCo
 	return nil
 }
 
+// EnsurePostgresUsers adds a username and a generated password to the vault for each Postgres service that has none yet.
 func EnsurePostgresUsers(vault *files.InstallVault) error {
 	for _, svc := range codesphere.PostgresServices {
 		svcPwd, err := GeneratePassword(32)

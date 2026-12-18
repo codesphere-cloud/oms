@@ -10,15 +10,19 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// Config parses the installer config.yaml.
 type Config struct {
 	FileIO util.FileIO
 }
 
+// ConfigManager parses the installer config.yaml.
+//
 //mockery:generate: true
 type ConfigManager interface {
 	ParseConfigYaml(configPath string) (files.RootConfig, error)
 }
 
+// NewConfig returns a Config that reads from the local filesystem.
 func NewConfig() *Config {
 	return &Config{
 		FileIO: &util.FilesystemWriter{},

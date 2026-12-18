@@ -135,7 +135,7 @@ func newTestBootstrapperAll(csEnv *gcp.CodesphereEnvironment, gc gcp.ClientManag
 		installer.NewMockInstallConfigManager(GinkgoT()),
 		gc,
 		fw,
-		node.NewMockNodeClient(GinkgoT()),
+		node.NewMockClient(GinkgoT()),
 		portal.NewMockPortal(GinkgoT()),
 		util.NewFakeTime(),
 		ghClient,

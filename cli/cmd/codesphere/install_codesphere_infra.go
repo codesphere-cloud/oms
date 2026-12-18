@@ -74,6 +74,7 @@ func installCodesphereInfra(ctx context.Context, opts *InstallCodesphereOpts, en
 	return nil
 }
 
+// AddInstallCodesphereInfraCmd adds the infra subcommand (Phase 1) to the given install codesphere command.
 func AddInstallCodesphereInfraCmd(codesphere *cobra.Command, opts *InstallCodesphereOpts) {
 	infra := InstallCodesphereInfraCmd{
 		cmd: &cobra.Command{

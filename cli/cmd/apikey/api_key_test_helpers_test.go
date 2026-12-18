@@ -16,7 +16,7 @@ func NewTestEnv(apiKey, apiURL, workdir string) *testEnv {
 	return &testEnv{apiKey: apiKey, apiURL: apiURL, workdir: workdir}
 }
 
-func (e *testEnv) GetOmsPortalApiKey() (string, error) {
+func (e *testEnv) GetOmsPortalAPIKey() (string, error) {
 	if e.apiKey == "" {
 		return "", errors.New("OMS_PORTAL_API_KEY not set in test env")
 	}
@@ -24,7 +24,7 @@ func (e *testEnv) GetOmsPortalApiKey() (string, error) {
 	return e.apiKey, nil
 }
 
-func (e *testEnv) GetOmsPortalApi() string {
+func (e *testEnv) GetOmsPortalAPI() string {
 	if e.apiURL == "" {
 		return "https://oms-portal.codesphere.com/api"
 	}

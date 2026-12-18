@@ -78,10 +78,10 @@ type Portal interface {
 	GetBuild(product Product, version string, hash string) (Build, error)
 	DownloadBuildArtifact(ctx context.Context, product Product, build Build, file io.Writer, startByte int, quiet bool) error
 	VerifyBuildArtifactDownload(file io.Reader, download Build) error
-	RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error)
+	RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*APIKey, error)
 	RevokeAPIKey(key string) error
 	UpdateAPIKey(key string, expiresAt time.Time) error
-	ListAPIKeys() ([]ApiKey, error)
+	ListAPIKeys() ([]APIKey, error)
 }
 
 // Client is the production Portal implementation talking to the OMS-Portal API.
@@ -134,7 +134,7 @@ const (
 
 // AuthorizedHTTPRequest sends a HTTP request with the necessary authorization headers.
 func (c *Client) AuthorizedHTTPRequest(req *http.Request) (resp *http.Response, err error) {
-	apiKey, err := c.Env.GetOmsPortalApiKey()
+	apiKey, err := c.Env.GetOmsPortalAPIKey()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get API Key: %w", err)
 	}
@@ -180,11 +180,11 @@ func (c *Client) isOKResponseStatus(resp *http.Response) error {
 			respBody = strings.TrimSpace(string(body))
 		}
 
-		log.Printf("Non-2xx response received from OMS-Portal (%s) - Status: %d, Body: %s", c.Env.GetOmsPortalApi(), resp.StatusCode, respBody)
+		log.Printf("Non-2xx response received from OMS-Portal (%s) - Status: %d, Body: %s", c.Env.GetOmsPortalAPI(), resp.StatusCode, respBody)
 
 		if healthErr := c.GetHealth(); healthErr != nil {
 			log.Printf("OMS-Portal healthcheck also failed: %s", healthErr)
-			log.Println("Please check if the OMS-Portal URL is correct and instance is healthy and reachable at:", c.Env.GetOmsPortalApi())
+			log.Println("Please check if the OMS-Portal URL is correct and instance is healthy and reachable at:", c.Env.GetOmsPortalAPI())
 		}
 
 		return &portalStatusError{StatusCode: resp.StatusCode, Body: respBody}
@@ -197,7 +197,7 @@ func (c *Client) isOKResponseStatus(resp *http.Response) error {
 func (c *Client) HTTPRequest(method string, path string, body []byte) (*http.Response, error) {
 	requestBody := bytes.NewBuffer(body)
 
-	url, err := url.JoinPath(c.Env.GetOmsPortalApi(), path)
+	url, err := url.JoinPath(c.Env.GetOmsPortalAPI(), path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get generate URL: %w", err)
 	}
@@ -240,7 +240,7 @@ func (c *Client) GetBody(path string) ([]byte, int, error) {
 // The sort parameter controls server-side ordering: "semver" (by semantic version)
 // or "date" (by build date).
 func (c *Client) ListBuilds(product Product, sort string) (Builds, error) {
-	requestURL, err := url.JoinPath(c.Env.GetOmsPortalApi(), fmt.Sprintf("/packages/%s", product))
+	requestURL, err := url.JoinPath(c.Env.GetOmsPortalAPI(), fmt.Sprintf("/packages/%s", product))
 	if err != nil {
 		return Builds{}, fmt.Errorf("failed to generate URL: %w", err)
 	}
@@ -324,7 +324,7 @@ func (c *Client) DownloadBuildArtifact(ctx context.Context, product Product, bui
 		return fmt.Errorf("failed to generate request body: %w", err)
 	}
 
-	url, err := url.JoinPath(c.Env.GetOmsPortalApi(), fmt.Sprintf("/packages/%s/download", product))
+	url, err := url.JoinPath(c.Env.GetOmsPortalAPI(), fmt.Sprintf("/packages/%s/download", product))
 	if err != nil {
 		return fmt.Errorf("failed to get generate URL: %w", err)
 	}
@@ -431,7 +431,7 @@ func (c *Client) VerifyBuildArtifactDownload(file io.Reader, download Build) err
 }
 
 // RegisterAPIKey registers a new API key with the specified parameters.
-func (c *Client) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*ApiKey, error) {
+func (c *Client) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*APIKey, error) {
 	req := struct {
 		Owner        string    `json:"owner"`
 		Organization string    `json:"organization"`
@@ -460,7 +460,7 @@ func (c *Client) RegisterAPIKey(owner string, organization string, role string, 
 		return nil, fmt.Errorf("failed to read response body: %w", readErr)
 	}
 
-	newKey := &ApiKey{}
+	newKey := &APIKey{}
 
 	err = json.Unmarshal(responseBody, newKey)
 	if err != nil {
@@ -521,13 +521,13 @@ func (c *Client) UpdateAPIKey(key string, expiresAt time.Time) error {
 }
 
 // ListAPIKeys retrieves the list of API keys.
-func (c *Client) ListAPIKeys() ([]ApiKey, error) {
+func (c *Client) ListAPIKeys() ([]APIKey, error) {
 	res, _, err := c.GetBody("/keys")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list api keys: %w", err)
 	}
 
-	var keys []ApiKey
+	var keys []APIKey
 	if err := json.Unmarshal(res, &keys); err != nil {
 		return nil, fmt.Errorf("failed to parse api keys response: %w", err)
 	}
@@ -538,7 +538,7 @@ func (c *Client) ListAPIKeys() ([]ApiKey, error) {
 // GetHealth checks the response of the OMS-Portal health endpoint
 // returns an error if portal is unhealthy
 func (c *Client) GetHealth() error {
-	url, err := url.JoinPath(c.Env.GetOmsPortalApi(), "health")
+	url, err := url.JoinPath(c.Env.GetOmsPortalAPI(), "health")
 	if err != nil {
 		return fmt.Errorf("failed to get generate health URL: %w", err)
 	}

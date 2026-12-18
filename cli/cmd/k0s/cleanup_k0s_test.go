@@ -25,7 +25,7 @@ import (
 var _ = Describe("CleanupK0sCmd", func() {
 	var (
 		c              k0s.CleanupK0sCmd
-		mockNodeClient *node.MockNodeClient
+		mockNodeClient *node.MockClient
 		nodes          []*node.Node
 	)
 
@@ -34,7 +34,7 @@ var _ = Describe("CleanupK0sCmd", func() {
 	}
 
 	BeforeEach(func() {
-		mockNodeClient = node.NewMockNodeClient(GinkgoT())
+		mockNodeClient = node.NewMockClient(GinkgoT())
 		nodes = []*node.Node{newNode("10.0.0.1"), newNode("10.0.0.2")}
 		c = k0s.CleanupK0sCmd{
 			Opts:          k0s.CleanupK0sOpts{GlobalOptions: &util.GlobalOptions{}, Force: true},

@@ -207,7 +207,7 @@ var _ = Describe("Multi-node GCP bootstrap options", func() {
 
 	It("enables the codesphere registry by default with the OMS portal API key as its password", func() {
 		mockEnv := env.NewMockEnv(GinkgoT())
-		mockEnv.EXPECT().GetOmsPortalApiKey().Return("portal-api-key", nil)
+		mockEnv.EXPECT().GetOmsPortalAPIKey().Return("portal-api-key", nil)
 		command.Env = mockEnv
 
 		Expect(command.prepareBootstrapOptions()).To(Succeed())
@@ -223,7 +223,7 @@ var _ = Describe("Multi-node GCP bootstrap options", func() {
 
 	It("requires the OMS portal API key for the codesphere registry", func() {
 		mockEnv := env.NewMockEnv(GinkgoT())
-		mockEnv.EXPECT().GetOmsPortalApiKey().Return("", errors.New("OMS_PORTAL_API_KEY env var required, but not set"))
+		mockEnv.EXPECT().GetOmsPortalAPIKey().Return("", errors.New("OMS_PORTAL_API_KEY env var required, but not set"))
 		command.Env = mockEnv
 
 		Expect(command.prepareBootstrapOptions()).To(MatchError(ContainSubstring("OMS Portal Key not set")))

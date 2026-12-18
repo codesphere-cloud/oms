@@ -52,7 +52,7 @@ func AddListAPIKeysCmd(list *cobra.Command, _ *util.GlobalOptions) {
 }
 
 // PrintKeysTable renders the given API keys as a table.
-func (c *ListAPIKeysCmd) PrintKeysTable(keys []portal.ApiKey) {
+func (c *ListAPIKeysCmd) PrintKeysTable(keys []portal.APIKey) {
 	c.TableWriter.AppendHeader(table.Row{"ID", "Owner", "Organization", "Role", "Created", "Expires"})
 
 	for _, k := range keys {

@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package codesphere implements the OMS commands to install Codesphere and to smoke test an installation.
 package codesphere
 
 import (
@@ -40,6 +41,7 @@ type InstallCodesphereCmd struct {
 	Env  env.Env
 }
 
+// InstallCodesphereOpts holds the flags shared by the install codesphere command and its phase subcommands.
 type InstallCodesphereOpts struct {
 	*util.GlobalOptions
 	Package          string
@@ -131,6 +133,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	return installCodespherePlatform(ctx, laterOpts, cfg, c.Env)
 }
 
+// AddInstallCmd adds the install codesphere command and its subcommands to the given install command.
 func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	codesphere := InstallCodesphereCmd{
 		cmd: &cobra.Command{
@@ -234,7 +237,7 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("no config.yaml input provided: at least one config file is required")
 	}
 
-	var store *vault.VaultTemplatingSecretStore
+	var store *vault.TemplatingSecretStore
 
 	if opts.Vault != "" {
 		if err := checkNoCodesphereSecretRefs(configFiles); err != nil {

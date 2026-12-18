@@ -14,16 +14,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// UpdateAPIKeyCmd is the command that extends the expiration date of an OMS portal API key.
 type UpdateAPIKeyCmd struct {
 	Opts UpdateAPIKeyOpts
 }
 
+// UpdateAPIKeyOpts holds the flags of the update api-key command.
 type UpdateAPIKeyOpts struct {
 	*util.GlobalOptions
 	APIKeyID string
 	ValidFor string
 }
 
+// AddUpdateCmd adds the update api-key command to the given parent command.
 func AddUpdateCmd(parentCmd *cobra.Command) {
 	cmdState := &UpdateAPIKeyCmd{
 		Opts: UpdateAPIKeyOpts{},
@@ -34,7 +37,7 @@ func AddUpdateCmd(parentCmd *cobra.Command) {
 		Short: "Update an API key's expiration date",
 		Long:  `Updates the expiration date for a given API key using the --id and --valid-for flags.`,
 		Args:  cobra.ExactArgs(0),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			p := portal.NewPortalClient(cmd.Context())
 			return cmdState.UpdateAPIKey(p)
 		},
@@ -49,6 +52,7 @@ func AddUpdateCmd(parentCmd *cobra.Command) {
 	util.AddCmd(parentCmd, apiKeyCmd)
 }
 
+// UpdateAPIKey sets the expiration date of the configured API key through the given portal.
 func (c *UpdateAPIKeyCmd) UpdateAPIKey(p portal.Portal) error {
 	validForDuration, err := intutil.GetDurationFromString(c.Opts.ValidFor)
 	if err != nil {

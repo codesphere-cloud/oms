@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package apikey implements the OMS commands to register, revoke and update OMS portal API keys.
 package apikey
 
 import (
@@ -15,17 +16,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// APIKeyRoleAdmin, APIKeyRoleDev and APIKeyRoleExt are the roles an OMS portal API key can be registered with.
 const (
-	API_KEY_ROLE_ADMIN = "Admin"
-	API_KEY_ROLE_DEV   = "Dev"
-	API_KEY_ROLE_EXT   = "Ext"
+	APIKeyRoleAdmin = "Admin"
+	APIKeyRoleDev   = "Dev"
+	APIKeyRoleExt   = "Ext"
 )
 
+// RegisterCmd is the command that registers a new OMS portal API key.
 type RegisterCmd struct {
 	cmd  *cobra.Command
 	Opts RegisterOpts
 }
 
+// RegisterOpts holds the flags of the register command.
 type RegisterOpts struct {
 	*util.GlobalOptions
 	Owner        string
@@ -34,7 +38,8 @@ type RegisterOpts struct {
 	ValidFor     string
 }
 
-func (c *RegisterCmd) RunE(_ *cobra.Command, args []string) error {
+// RunE registers the API key with the OMS portal and logs the new key.
+func (c *RegisterCmd) RunE(_ *cobra.Command, _ []string) error {
 	p := portal.NewPortalClient(c.cmd.Context())
 
 	newKey, err := c.Register(p)
@@ -43,12 +48,13 @@ func (c *RegisterCmd) RunE(_ *cobra.Command, args []string) error {
 	}
 
 	if newKey != nil {
-		log.Printf("API key registered successfully!\nOwner: %s\nOrganisation: %s\nKey: %s\n", newKey.Owner, newKey.Organization, newKey.ApiKey)
+		log.Printf("API key registered successfully!\nOwner: %s\nOrganisation: %s\nKey: %s\n", newKey.Owner, newKey.Organization, newKey.APIKey)
 	}
 
 	return nil
 }
 
+// AddRegisterCmd adds the register command to the given parent command.
 func AddRegisterCmd(list *cobra.Command, opts *util.GlobalOptions) {
 	c := RegisterCmd{
 		cmd: &cobra.Command{
@@ -68,8 +74,9 @@ func AddRegisterCmd(list *cobra.Command, opts *util.GlobalOptions) {
 	util.AddCmd(list, c.cmd)
 }
 
-func (c *RegisterCmd) Register(p portal.Portal) (*portal.ApiKey, error) {
-	if c.Opts.Role != API_KEY_ROLE_ADMIN && c.Opts.Role != API_KEY_ROLE_DEV && c.Opts.Role != API_KEY_ROLE_EXT {
+// Register validates the options and registers a new API key with the given portal.
+func (c *RegisterCmd) Register(p portal.Portal) (*portal.APIKey, error) {
+	if c.Opts.Role != APIKeyRoleAdmin && c.Opts.Role != APIKeyRoleDev && c.Opts.Role != APIKeyRoleExt {
 		return nil, fmt.Errorf("invalid role: %s. Available roles are: Admin, Dev, Ext", c.Opts.Role)
 	}
 

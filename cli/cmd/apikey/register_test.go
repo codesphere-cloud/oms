@@ -32,7 +32,7 @@ var _ = Describe("RegisterCmd", func() {
 		validFor = "10d"
 		owner = "test-owner@example.com"
 		organization = "test-org"
-		role = apikey.API_KEY_ROLE_ADMIN
+		role = apikey.APIKeyRoleAdmin
 		c = apikey.RegisterCmd{
 			Opts: apikey.RegisterOpts{
 				Owner:        owner,
@@ -57,7 +57,7 @@ var _ = Describe("RegisterCmd", func() {
 					// Allow a small delta to avoid flakiness from runtime overhead.
 					return expiresAt.After(expected.Add(-2*time.Second)) && expiresAt.Before(expected.Add(2*time.Second))
 				}),
-			).Return(&portal.ApiKey{}, nil)
+			).Return(&portal.APIKey{}, nil)
 			ak, err := c.Register(mockPortal)
 			Expect(err).To(BeNil())
 			Expect(ak).NotTo(BeNil())
@@ -67,7 +67,7 @@ var _ = Describe("RegisterCmd", func() {
 		)
 
 		It("returns error if Register fails", func() {
-			mockPortal.EXPECT().RegisterAPIKey(owner, organization, role, mock.Anything).Return((*portal.ApiKey)(nil), fmt.Errorf("some error"))
+			mockPortal.EXPECT().RegisterAPIKey(owner, organization, role, mock.Anything).Return((*portal.APIKey)(nil), fmt.Errorf("some error"))
 			ak, err := c.Register(mockPortal)
 			Expect(ak).To(BeNil())
 			Expect(err).To(MatchError(ContainSubstring("failed to register API key")))
@@ -85,8 +85,8 @@ var _ = Describe("RegisterCmd", func() {
 
 	Context("when role is valid", func() {
 		It("accepts Admin role", func() {
-			c.Opts.Role = apikey.API_KEY_ROLE_ADMIN
-			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.API_KEY_ROLE_ADMIN, mock.Anything).Return(&portal.ApiKey{}, nil)
+			c.Opts.Role = apikey.APIKeyRoleAdmin
+			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.APIKeyRoleAdmin, mock.Anything).Return(&portal.APIKey{}, nil)
 
 			ak, err := c.Register(mockPortal)
 			Expect(err).To(BeNil())
@@ -94,8 +94,8 @@ var _ = Describe("RegisterCmd", func() {
 		})
 
 		It("accepts Dev role", func() {
-			c.Opts.Role = apikey.API_KEY_ROLE_DEV
-			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.API_KEY_ROLE_DEV, mock.Anything).Return(&portal.ApiKey{}, nil)
+			c.Opts.Role = apikey.APIKeyRoleDev
+			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.APIKeyRoleDev, mock.Anything).Return(&portal.APIKey{}, nil)
 
 			ak, err := c.Register(mockPortal)
 			Expect(err).To(BeNil())
@@ -103,8 +103,8 @@ var _ = Describe("RegisterCmd", func() {
 		})
 
 		It("accepts Ext role", func() {
-			c.Opts.Role = apikey.API_KEY_ROLE_EXT
-			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.API_KEY_ROLE_EXT, mock.Anything).Return(&portal.ApiKey{}, nil)
+			c.Opts.Role = apikey.APIKeyRoleExt
+			mockPortal.EXPECT().RegisterAPIKey(owner, organization, apikey.APIKeyRoleExt, mock.Anything).Return(&portal.APIKey{}, nil)
 
 			ak, err := c.Register(mockPortal)
 			Expect(err).To(BeNil())
@@ -116,7 +116,7 @@ var _ = Describe("RegisterCmd", func() {
 		It("passes zero expiration time to portal client", func() {
 			c.Opts.ValidFor = ""
 
-			mockPortal.EXPECT().RegisterAPIKey(owner, organization, role, time.Time{}).Return(&portal.ApiKey{}, nil)
+			mockPortal.EXPECT().RegisterAPIKey(owner, organization, role, time.Time{}).Return(&portal.APIKey{}, nil)
 
 			ak, err := c.Register(mockPortal)
 			Expect(err).To(BeNil())

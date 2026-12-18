@@ -18,12 +18,13 @@ import (
 	_ "github.com/lib/pq"
 )
 
+// TestEmail and TestTeamName identify the test user and its team; the Default* constants are the default database connection parameters.
 const (
 	TestEmail    = "test@codesphere.com"
 	TestTeamName = "Tests"
 	tokenPrefix  = "CS_"
 
-	// Default connection parameters.
+	// DefaultPort, DefaultUser, DefaultDBName, DefaultSSLMode and DefaultDatacenterID are the default connection parameters.
 	DefaultPort         = 5432
 	DefaultUser         = "postgres"
 	DefaultDBName       = "codesphere"
@@ -43,22 +44,22 @@ type CreateTestUserOpts struct {
 	SeedAuthz    bool
 }
 
-// TestUserResult contains the result of creating a test user.
-type TestUserResult struct {
+// Result contains the result of creating a test user.
+type Result struct {
 	Email             string `json:"email"`
 	PlaintextPassword string `json:"password"`
 	PlaintextAPIToken string `json:"api_token"`
 }
 
-// TestUserCreator manages the lifecycle of test user creation.
-type TestUserCreator struct {
+// Creator manages the lifecycle of test user creation.
+type Creator struct {
 	opts  CreateTestUserOpts
 	db    *sql.DB
 	email string
 }
 
-// New creates a new TestUserCreator with the given options.
-func New(opts CreateTestUserOpts) (*TestUserCreator, error) {
+// New creates a new Creator with the given options.
+func New(opts CreateTestUserOpts) (*Creator, error) {
 	if opts.Port == 0 {
 		opts.Port = DefaultPort
 	}
@@ -115,11 +116,11 @@ func New(opts CreateTestUserOpts) (*TestUserCreator, error) {
 
 	email := fmt.Sprintf("test+%s@codesphere.com", suffix)
 
-	return &TestUserCreator{opts: opts, db: db, email: email}, nil
+	return &Creator{opts: opts, db: db, email: email}, nil
 }
 
 // close closes the underlying database connection.
-func (c *TestUserCreator) close() error {
+func (c *Creator) close() error {
 	if c.db != nil {
 		if err := c.db.Close(); err != nil {
 			return fmt.Errorf("failed to close database connection: %w", err)
@@ -130,7 +131,7 @@ func (c *TestUserCreator) close() error {
 }
 
 // Create generates credentials and inserts the test user into the database.
-func (c *TestUserCreator) Create() (*TestUserResult, error) {
+func (c *Creator) Create() (*Result, error) {
 	plaintextPassword := os.Getenv("OMS_CS_TEST_USER_PASSWORD")
 	if plaintextPassword == "" {
 		return nil, fmt.Errorf("OMS_CS_TEST_USER_PASSWORD environment variable is not set")
@@ -160,7 +161,7 @@ func (c *TestUserCreator) Create() (*TestUserResult, error) {
 }
 
 // CreateTestUser is a convenience facade: New -> Create -> close.
-func CreateTestUser(opts CreateTestUserOpts) (*TestUserResult, error) {
+func CreateTestUser(opts CreateTestUserOpts) (*Result, error) {
 	creator, err := New(opts)
 	if err != nil {
 		return nil, err
@@ -171,7 +172,7 @@ func CreateTestUser(opts CreateTestUserOpts) (*TestUserResult, error) {
 }
 
 // createInDB executes the database inserts inside a transaction.
-func (c *TestUserCreator) createInDB(hashedPassword, hashedToken string) (*TestUserResult, error) {
+func (c *Creator) createInDB(hashedPassword, hashedToken string) (*Result, error) {
 	exists, err := c.userExists()
 	if err != nil {
 		return nil, err
@@ -221,10 +222,10 @@ func (c *TestUserCreator) createInDB(hashedPassword, hashedToken string) (*TestU
 
 	log.Printf("Test user created: email=%s, userID=%d, teamID=%d", c.email, userID, teamID)
 
-	return &TestUserResult{Email: c.email}, nil
+	return &Result{Email: c.email}, nil
 }
 
-func (c *TestUserCreator) userExists() (bool, error) {
+func (c *Creator) userExists() (bool, error) {
 	var exists bool
 
 	err := c.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM authservice.credentials WHERE email = $1)`, c.email).Scan(&exists)
@@ -235,7 +236,7 @@ func (c *TestUserCreator) userExists() (bool, error) {
 	return exists, nil
 }
 
-func (c *TestUserCreator) insertCredentials(tx *sql.Tx, hashedPassword string) (int, error) {
+func (c *Creator) insertCredentials(tx *sql.Tx, hashedPassword string) (int, error) {
 	var userID int
 
 	err := tx.QueryRow(`
@@ -252,7 +253,7 @@ func (c *TestUserCreator) insertCredentials(tx *sql.Tx, hashedPassword string) (
 	return userID, nil
 }
 
-func (c *TestUserCreator) insertEmailConfirmation(tx *sql.Tx) error {
+func (c *Creator) insertEmailConfirmation(tx *sql.Tx) error {
 	_, err := tx.Exec(`
 		INSERT INTO authservice.email_confirmations
 			(id, email, pending, created_at)
@@ -266,7 +267,7 @@ func (c *TestUserCreator) insertEmailConfirmation(tx *sql.Tx) error {
 	return nil
 }
 
-func (c *TestUserCreator) insertTeam(tx *sql.Tx) (int, error) {
+func (c *Creator) insertTeam(tx *sql.Tx) (int, error) {
 	var teamID int
 
 	datacenterID := c.opts.DatacenterID
@@ -288,7 +289,7 @@ func (c *TestUserCreator) insertTeam(tx *sql.Tx) (int, error) {
 	return teamID, nil
 }
 
-func (c *TestUserCreator) insertTeamMember(tx *sql.Tx, userID, teamID int) error {
+func (c *Creator) insertTeamMember(tx *sql.Tx, userID, teamID int) error {
 	_, err := tx.Exec(`
 		INSERT INTO "teamService".team_members
 			(user_id, team_id, "role", pending, created_at)
@@ -305,7 +306,7 @@ func (c *TestUserCreator) insertTeamMember(tx *sql.Tx, userID, teamID int) error
 // insertAuthzOutbox queues the OpenFGA tuple that makes the test team visible to the
 // authorization-filtered API. The team service drains teamService.fga_outbox and writes
 // the tuple to OpenFGA, so no OpenFGA credentials are needed here.
-func (c *TestUserCreator) insertAuthzOutbox(tx *sql.Tx, userID, teamID int) error {
+func (c *Creator) insertAuthzOutbox(tx *sql.Tx, userID, teamID int) error {
 	_, err := tx.Exec(`
 		INSERT INTO "teamService".fga_outbox
 			(subject, relation, object, operation)
@@ -320,7 +321,7 @@ func (c *TestUserCreator) insertAuthzOutbox(tx *sql.Tx, userID, teamID int) erro
 	return nil
 }
 
-func (c *TestUserCreator) insertAPIToken(tx *sql.Tx, hashedToken string, userID int) error {
+func (c *Creator) insertAPIToken(tx *sql.Tx, hashedToken string, userID int) error {
 	_, err := tx.Exec(`
 		INSERT INTO public_api_service.tokens
 			(id, "token", user_id, "name", created_at)
@@ -335,7 +336,7 @@ func (c *TestUserCreator) insertAPIToken(tx *sql.Tx, hashedToken string, userID 
 }
 
 // LogAndPersistResult writes the test user result to a JSON file and logs the credentials.
-func LogAndPersistResult(result *TestUserResult, workdir string) {
+func LogAndPersistResult(result *Result, workdir string) {
 	filePath, err := WriteResultToFile(result, workdir)
 	if err != nil {
 		log.Printf("warning: failed to write test user result to file: %v", err)
@@ -349,7 +350,7 @@ func LogAndPersistResult(result *TestUserResult, workdir string) {
 }
 
 // WriteResultToFile writes the test user result to a JSON file in the given directory.
-func WriteResultToFile(result *TestUserResult, dir string) (string, error) {
+func WriteResultToFile(result *Result, dir string) (string, error) {
 	data, err := json.MarshalIndent(result, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal test user result: %w", err)

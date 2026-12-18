@@ -9,12 +9,13 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
+// ProfileDev, ProfileDevelopment, ProfileProd, ProfileProduction and ProfileMinimal are the profiles that ApplyProfile accepts.
 const (
-	PROFILE_DEV         = "dev"
-	PROFILE_DEVELOPMENT = "development"
-	PROFILE_PROD        = "prod"
-	PROFILE_PRODUCTION  = "production"
-	PROFILE_MINIMAL     = "minimal"
+	ProfileDev         = "dev"
+	ProfileDevelopment = "development"
+	ProfileProd        = "prod"
+	ProfileProduction  = "production"
+	ProfileMinimal     = "minimal"
 )
 
 func (g *InstallConfig) applyCommonProperties() {

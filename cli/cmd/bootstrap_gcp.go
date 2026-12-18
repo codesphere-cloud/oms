@@ -131,7 +131,7 @@ func (c *BootstrapGcpCmd) prepareBootstrapOptions() error {
 		return fmt.Errorf("--codesphere-registry must not be empty")
 	}
 
-	apiKey, err := c.Env.GetOmsPortalApiKey()
+	apiKey, err := c.Env.GetOmsPortalAPIKey()
 	if err != nil {
 		return fmt.Errorf("OMS Portal Key not set: %w", err)
 	}

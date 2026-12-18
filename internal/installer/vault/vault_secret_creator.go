@@ -18,6 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+// VaultSecretNamespace and VaultSecretName identify the Kubernetes secret that holds the vault contents.
 const (
 	VaultSecretNamespace = "codesphere"
 	VaultSecretName      = "cs-vault"
@@ -34,12 +35,14 @@ func UsernameKey(entry string) string {
 	return entry + ".username"
 }
 
-type VaultSecretCreator struct {
+// SecretCreator creates the Kubernetes secret that holds the vault contents.
+type SecretCreator struct {
 	client client.Client
 }
 
-func NewVaultSecretCreator(c client.Client) *VaultSecretCreator {
-	return &VaultSecretCreator{client: c}
+// NewVaultSecretCreator returns a SecretCreator that uses the given Kubernetes client.
+func NewVaultSecretCreator(c client.Client) *SecretCreator {
+	return &SecretCreator{client: c}
 }
 
 // CreateSecretFromFile decrypts a SOPS-encrypted vault file and creates or
@@ -48,7 +51,7 @@ func NewVaultSecretCreator(c client.Client) *VaultSecretCreator {
 // Each vault entry is mapped to one or more secret keys:
 //   - File entries produce a single key equal to the entry name.
 //   - Field entries produce "entryName.password" and, when present, "entryName.username".
-func (v *VaultSecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile, ageKeyPath, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile, ageKeyPath, namespace, secretName string) error {
 	backend, err := New(TypeSOPS, Options{Path: vaultFile, AgeKey: ageKeyPath})
 	if err != nil {
 		return err
@@ -59,7 +62,7 @@ func (v *VaultSecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile
 
 // CreateSecretFromStore loads secrets through the abstract vault and syncs them
 // to a Kubernetes secret.
-func (v *VaultSecretCreator) CreateSecretFromStore(ctx context.Context, store Vault, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromStore(ctx context.Context, store Vault, namespace, secretName string) error {
 	data, err := store.Load()
 	if err != nil {
 		return fmt.Errorf("failed to load vault: %w", err)
@@ -74,7 +77,7 @@ func (v *VaultSecretCreator) CreateSecretFromStore(ctx context.Context, store Va
 // Each vault entry is mapped to one or more secret keys:
 //   - File entries produce a single key equal to the entry name.
 //   - Field entries produce "entryName.password" and, when present, "entryName.username".
-func (v *VaultSecretCreator) CreateSecretFromVault(ctx context.Context, vault *files.InstallVault, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromVault(ctx context.Context, vault *files.InstallVault, namespace, secretName string) error {
 	// Always create new service accounts tokens during creation to ensure they are always valid and updated.
 	if err := secrets.EnsureServiceAccountTokens(vault); err != nil {
 		return fmt.Errorf("failed to ensure service account tokens: %w", err)
@@ -109,7 +112,7 @@ func (v *VaultSecretCreator) CreateSecretFromVault(ctx context.Context, vault *f
 	return nil
 }
 
-func (v *VaultSecretCreator) ensureNamespace(ctx context.Context, namespace string) error {
+func (v *SecretCreator) ensureNamespace(ctx context.Context, namespace string) error {
 	ns := &corev1.Namespace{
 		Name: namespace,
 	}

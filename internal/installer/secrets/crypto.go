@@ -99,6 +99,7 @@ func marshalSSHKeyPair(privKeyPEM []byte, pubKey crypto.PublicKey) (privateKey s
 	return string(privKeyPEM), string(ssh.MarshalAuthorizedKey(sshPubKey)), nil
 }
 
+// GenerateECDSAKeyPair generates a P-256 ECDSA key pair and returns both keys PEM encoded.
 func GenerateECDSAKeyPair() (privateKey string, publicKey string, err error) {
 	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -297,6 +298,7 @@ func ParseRSAPrivateKey(keyPEM string) (*rsa.PrivateKey, error) {
 	}
 }
 
+// GeneratePassword returns a random password of the given length.
 func GeneratePassword(length int) (string, error) {
 	b := make([]byte, length)
 	if _, err := rand.Read(b); err != nil {

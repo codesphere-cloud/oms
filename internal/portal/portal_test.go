@@ -73,7 +73,7 @@ var _ = Describe("Client", func() {
 
 	Describe("AuthorizedHTTPRequest", func() {
 		JustBeforeEach(func() {
-			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+			mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("HTTP Request has Status: OK", func() {
@@ -119,7 +119,7 @@ var _ = Describe("Client", func() {
 
 		Context("HTTP Request has Non-OK Status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
 			})
 
 			Context("OMS-Portal Health Check is OK", func() {
@@ -178,8 +178,8 @@ var _ = Describe("Client", func() {
 
 	Describe("GetBody", func() {
 		JustBeforeEach(func() {
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+			mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+			mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("when path starts with a /", func() {
@@ -260,8 +260,8 @@ var _ = Describe("Client", func() {
 						}, nil
 					})
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 			})
 
 			It("returns the builds", func() {
@@ -307,8 +307,8 @@ var _ = Describe("Client", func() {
 					}, nil
 				})
 
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+			mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+			mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 		})
 
 		It("downloads the build", func() {
@@ -430,8 +430,8 @@ var _ = Describe("Client", func() {
 
 	Describe("GetLatestOmsBuild", func() {
 		BeforeEach(func() {
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+			mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+			mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("when builds are available", func() {
@@ -531,18 +531,18 @@ var _ = Describe("Client", func() {
 			role = "admin"
 			expiresAt, _ = time.Parse("2006-01-02", "2026-01-01")
 
-			responseKey := portal.ApiKey{
+			responseKey := portal.APIKey{
 				KeyID:        "key-123",
 				Owner:        owner,
 				Organization: organization,
 				Role:         role,
 				ExpiresAt:    expiresAt,
-				ApiKey:       "secret-key-data",
+				APIKey:       "secret-key-data",
 			}
 			responseBody, _ = json.Marshal(responseKey)
 
-			mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-			mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+			mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+			mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 		})
 
 		Context("when registration succeeds", func() {
@@ -576,7 +576,7 @@ var _ = Describe("Client", func() {
 				key, err := client.RegisterAPIKey(owner, organization, role, expiresAt)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(key.KeyID).To(Equal("key-123"))
-				Expect(key.ApiKey).To(Equal("secret-key-data"))
+				Expect(key.APIKey).To(Equal("secret-key-data"))
 			})
 
 			It("preserves a two-day expiration in the registration request", func() {
@@ -606,8 +606,8 @@ var _ = Describe("Client", func() {
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 			})
 
 			It("sends the key ID in the portal's camelCase contract", func() {
@@ -629,8 +629,8 @@ var _ = Describe("Client", func() {
 					Body:       io.NopCloser(bytes.NewReader([]byte("{}"))),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 			})
 
 			It("sends the key ID in the portal's camelCase contract", func() {
@@ -645,7 +645,7 @@ var _ = Describe("Client", func() {
 		Context("when listing succeeds", func() {
 			BeforeEach(func() {
 				expiresAt, _ := time.Parse("2006-01-02", "2026-01-01")
-				keys := []portal.ApiKey{
+				keys := []portal.APIKey{
 					{KeyID: "key-1", Owner: "owner-1", Organization: "org-1", Role: "admin", ExpiresAt: expiresAt},
 					{KeyID: "key-2", Owner: "owner-2", Organization: "org-2", Role: "viewer", ExpiresAt: expiresAt},
 				}
@@ -656,8 +656,8 @@ var _ = Describe("Client", func() {
 					Body:       io.NopCloser(bytes.NewReader(responseBody)),
 				}, nil)
 
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
-				mockEnv.EXPECT().GetOmsPortalApiKey().Return(apiKey, apiKeyErr)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, apiKeyErr)
 			})
 
 			It("returns the list of API keys", func() {
@@ -673,7 +673,7 @@ var _ = Describe("Client", func() {
 	Describe("GetHealth", func() {
 		Context("portal reports healthy status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
 
 				headers := http.Header{}
 				headers.Add("X-Service-Name", "oms-portal")
@@ -691,7 +691,7 @@ var _ = Describe("Client", func() {
 
 		Context("portal reports unhealthy status", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
 
 				headers := http.Header{}
 				headers.Add("X-Service-Name", "oms-portal")
@@ -711,7 +711,7 @@ var _ = Describe("Client", func() {
 		// When proxy answers or URL is wrong, but the status is OK
 		Context("portal does not respond itself", func() {
 			BeforeEach(func() {
-				mockEnv.EXPECT().GetOmsPortalApi().Return(apiURL)
+				mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
 
 				mockHTTPClient.EXPECT().Do(mock.Anything).Return(&http.Response{
 					StatusCode: http.StatusOK,

@@ -103,7 +103,7 @@ var _ = Describe("local bootstrap install config", func() {
 			icg: manager,
 			Env: &CodesphereEnvironment{
 				BaseDomain:        "cs.local",
-				Profile:           installer.PROFILE_DEV,
+				Profile:           installer.ProfileDev,
 				InstallConfigPath: configPath,
 				SecretsFilePath:   filepath.Join(dir, "prod.vault.yaml"),
 			},
@@ -161,7 +161,7 @@ cluster:
 
 		b := &Bootstrapper{
 			fw: util.NewFilesystemWriter(), icg: manager,
-			Env: &CodesphereEnvironment{BaseDomain: "cs.local", Profile: installer.PROFILE_DEV, InstallConfigPath: configPath, SecretsFilePath: vaultPath},
+			Env: &CodesphereEnvironment{BaseDomain: "cs.local", Profile: installer.ProfileDev, InstallConfigPath: configPath, SecretsFilePath: vaultPath},
 		}
 		Expect(b.EnsureInstallConfig()).To(Succeed())
 		Expect(b.EnsureSecrets()).To(Succeed())

@@ -195,12 +195,12 @@ var _ = Describe("GCP machine type overrides", func() {
 var _ = Describe("Shared remote OMS installation", func() {
 	var (
 		b      *gcp.Bootstrapper
-		client *node.MockNodeClient
+		client *node.MockClient
 		host   *node.Node
 	)
 
 	BeforeEach(func() {
-		client = node.NewMockNodeClient(GinkgoT())
+		client = node.NewMockClient(GinkgoT())
 		host = &node.Node{NodeClient: client}
 
 		var err error

@@ -32,6 +32,7 @@ var availableSteps = []teststeps.SmokeTestStep{
 	&teststeps.DeleteWorkspaceStep{},
 }
 
+// SmoketestCodesphereCmd is the command that runs smoke tests against a Codesphere installation.
 type SmoketestCodesphereCmd struct {
 	cmd           *cobra.Command
 	GlobalOptions *util.GlobalOptions
@@ -60,6 +61,7 @@ func (c *SmoketestCodesphereCmd) RunE(cmd *cobra.Command, _ []string) error {
 	return c.RunSmoketest(ctx)
 }
 
+// AddSmoketestCmd adds the smoketest codesphere command to the given parent command.
 func AddSmoketestCmd(parent *cobra.Command, opts *util.GlobalOptions) {
 	var stepNames []string
 	for _, s := range availableSteps {
@@ -179,7 +181,7 @@ func (c *SmoketestCodesphereCmd) RunSmoketest(ctx context.Context) (err error) {
 		}
 
 		if err = step.Run(stepCtx, c.Opts, &workspaceID); err != nil {
-			return err
+			return fmt.Errorf("smoketest step %q failed: %w", step.Name(), err)
 		}
 	}
 
