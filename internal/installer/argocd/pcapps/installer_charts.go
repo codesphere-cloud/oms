@@ -3,13 +3,16 @@
 
 package pcapps
 
-import "github.com/codesphere-cloud/oms/internal/installer/files"
+import (
+	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
+)
 
 // Each name is the key of the chart under `applications` in the pc-applications values.
 const (
-	MsBackendClickHouse = "ms-backend-clickhouse"
-	MsBackendK8s        = "ms-backend-k8s"
-	MsBackendPostgres   = "ms-backend-postgres"
+	MsBackendClickHouse = installer.MsBackendClickHouse
+	MsBackendK8s        = installer.MsBackendK8s
+	MsBackendPostgres   = installer.MsBackendPostgres
 	MsBackendS3         = "ms-backend-s3"
 	PostgresOperator    = "postgres-operator"
 	Rgw                 = "rgw"
