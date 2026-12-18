@@ -518,6 +518,31 @@ var _ = Describe("Client", func() {
 		})
 	})
 
+	It("registers an installation key under the authenticated owner with the external role", func() {
+		mockEnv.EXPECT().GetOmsPortalAPI().Return(apiURL)
+		mockEnv.EXPECT().GetOmsPortalAPIKey().Return(apiKey, nil)
+		mockHTTPClient.EXPECT().Do(mock.Anything).Run(func(req *http.Request) {
+			Expect(req.Method).To(Equal(http.MethodPost))
+			Expect(req.URL.String()).To(Equal(apiURL + "/key/register"))
+			Expect(req.Header.Get("X-API-Key")).To(Equal(apiKey))
+
+			var body map[string]any
+			Expect(json.NewDecoder(req.Body).Decode(&body)).To(Succeed())
+			Expect(body).To(HaveKeyWithValue("name", "Codesphere installation: platform.example.net"))
+			Expect(body).To(HaveKeyWithValue("role", "Ext"))
+			Expect(body).NotTo(HaveKey("owner"))
+			Expect(body).To(HaveKeyWithValue("expiresAt", "0001-01-01T00:00:00Z"))
+		}).Return(&http.Response{
+			StatusCode: http.StatusCreated,
+			Body:       io.NopCloser(strings.NewReader(`{"keyId":"installation-key","apiKey":"test-credential"}`)),
+		}, nil)
+
+		key, err := client.RegisterInstallationAPIKey("Codesphere installation: platform.example.net")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(key.KeyID).To(Equal("installation-key"))
+		Expect(key.APIKey).To(Equal("test-credential"))
+	})
+
 	Describe("RegisterAPIKey", func() {
 		var (
 			owner, organization, role string

@@ -79,13 +79,7 @@ func CheckOMSManagedLabel(labels map[string]string) bool {
 // Atm. it's not empty as the internal flags below are likely preview or
 // feature flags, but are still in the internal bucket for historical
 // reasons (before we only had one "experiments" bucket).
-var DefaultInternalFlags = []string{
-	"headless-services",
-	"vcluster",
-	"vcluster-helm-integration",
-	"custom-service-image",
-	"ms-in-ls",
-}
+var DefaultInternalFlags = installer.StandardManagedServiceFlags
 
 // DefaultPreviewFlags lists the preview feature flags enabled by default.
 var DefaultPreviewFlags = []string{

@@ -54,11 +54,12 @@ type InstallConfigManager interface {
 
 // InstallConfig is the InstallConfigManager for an install config and its vault.
 type InstallConfig struct {
-	fileIO      util.FileIO
-	Config      *files.RootConfig
-	Vault       *files.InstallVault
-	vaultType   vault.Type
-	vaultAgeKey string
+	fileIO             util.FileIO
+	Config             *files.RootConfig
+	Vault              *files.InstallVault
+	vaultType          vault.Type
+	vaultAgeKey        string
+	pendingRegistryKey *pendingRegistryKey
 }
 
 // SetFileIO overrides the file I/O implementation (useful for testing).
@@ -524,6 +525,10 @@ func (g *InstallConfig) writeVault(vaultPath string, withComments bool, t vault.
 	store, err := g.vaultStore(vaultPath, withComments, t)
 	if err != nil {
 		return fmt.Errorf("failed to initialize vault backend: %w", err)
+	}
+
+	if g.pendingRegistryKey != nil {
+		return g.writeVaultWithInstallationKey(store)
 	}
 
 	if err := store.Save(g.Vault); err != nil {
