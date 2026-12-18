@@ -134,6 +134,17 @@ var _ = Describe("GCP Bootstrapper", func() {
 		})
 	})
 
+	Describe("DefaultPreviewFlags", func() {
+		It("lists only flags Codesphere still reads, without the removed openfga-authz", func() {
+			Expect(gcp.DefaultPreviewFlags).To(Equal([]string{
+				"secret-management",
+				"sub-path-mount",
+				"workspace-ssh",
+				"virtual-machines",
+			}))
+		})
+	})
+
 	Describe("ValidateInput ACME issuer", func() {
 		It("rejects selecting Let's Encrypt staging and Google Public CA together", func() {
 			csEnv.ACMEStaging = true
