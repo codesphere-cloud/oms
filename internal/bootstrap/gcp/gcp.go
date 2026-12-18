@@ -1440,7 +1440,8 @@ func (b *Bootstrapper) InstallCommand(dc *datacenter.DataCenter, packageFilename
 		viaArgoCDArg = " --codesphere-via-argocd"
 	}
 
-	return fmt.Sprintf("oms install codesphere -c %s -k %s --vault %s%s%s%s%s%s%s",
+	// The jumpbox may reuse an OMS binary that defaults to running shared steps on a cluster host.
+	return fmt.Sprintf("oms install codesphere --direct-connection=true -c %s -k %s --vault %s%s%s%s%s%s%s",
 		dc.RemoteConfigPath, dc.RemoteAgeKeyPath(), dc.RemoteVaultPath(), packageArg,
 		b.generateRegistryTrustArg(), b.generatePCAppsValuesArg(), b.generateSkipStepsArg(), codesphereOnlyArg, viaArgoCDArg)
 }

@@ -38,7 +38,7 @@ $ oms install codesphere platform -p codesphere-v1.2.3-installer-lite.tar.gz -k 
       --argo-version string                 Upstream ArgoCD Helm chart version; overrides the packaged chart
       --auto-approve[=true|false]           Auto approve confirmation prompts with default values (default true)
   -c, --config stringArray                  Path to a Codesphere Private Cloud configuration file (yaml). Can be specified multiple times and merged in order
-      --direct-connection[=true|false]      Use direct connection for installation, requires having access to the cluster nodes from your machine
+      --direct-connection[=true|false]      Run shared installer steps on this machine, which must be able to reach the cluster nodes (default true)
   -f, --force[=true|false]                  Enforce package extraction
       --local-components[=true|false]       Run selected install components on the local host
       --local-config-dir string             Config directory for local install components

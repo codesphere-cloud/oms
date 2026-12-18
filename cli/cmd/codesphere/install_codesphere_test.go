@@ -140,6 +140,10 @@ var _ = Describe("AddInstallCodesphereCmd", func() {
 		skipStepFlag := codesphereCmd.PersistentFlags().Lookup("skip-steps")
 		Expect(skipStepFlag).NotTo(BeNil())
 		Expect(skipStepFlag.Shorthand).To(Equal("s"))
+
+		directConnection, err := codesphereCmd.PersistentFlags().GetBool("direct-connection")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(directConnection).To(BeTrue())
 		Expect(codesphereCmd.PersistentFlags().Lookup("local-components")).NotTo(BeNil())
 		Expect(codesphereCmd.PersistentFlags().Lookup("local-config-dir")).NotTo(BeNil())
 
@@ -152,5 +156,17 @@ var _ = Describe("AddInstallCodesphereCmd", func() {
 		vaultSecretNameFlag := codesphereCmd.PersistentFlags().Lookup("vault-secret-name")
 		Expect(vaultSecretNameFlag).NotTo(BeNil())
 		Expect(vaultSecretNameFlag.DefValue).To(Equal("cs-vault"))
+	})
+
+	It("allows a phase command to disable direct connections explicitly", func() {
+		codesphere.AddInstallCmd(parentCmd, globalOpts)
+		platformCmd, args, err := parentCmd.Find([]string{"codesphere", "platform", "--direct-connection=false"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(platformCmd.Name()).To(Equal("platform"))
+		Expect(platformCmd.ParseFlags(args)).To(Succeed())
+
+		directConnection, err := platformCmd.Flags().GetBool("direct-connection")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(directConnection).To(BeFalse())
 	})
 })
