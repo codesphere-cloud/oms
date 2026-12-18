@@ -40,9 +40,10 @@ type Manager interface {
 
 // K0s downloads k0s releases from GitHub into the OMS cache.
 type K0s struct {
-	Env        env.Env
-	HTTP       portal.HTTP
-	FileWriter util.FileIO
+	Env            env.Env
+	HTTP           portal.HTTP
+	FileWriter     util.FileIO
+	VersionCommand VersionCommand
 	// Goos and Goarch are the platform oms runs on. The downloaded artifacts are always
 	// for the installation platform, see installer.InstallGoos and installer.InstallGoarch.
 	Goos   string
@@ -100,7 +101,14 @@ func (k *K0s) Download(version string, opts DownloadOptions) (DownloadResult, er
 	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, installer.InstallGoarch)
 
 	cachePath := filepath.Join(cacheDir, assetName)
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
+
+	binary := cachedBinary{
+		name:             k0sBinaryName,
+		path:             cachePath,
+		requestedVersion: version,
+		canRun:           canRunInstallBinaries(k.Goos, k.Goarch),
+	}
+	if binary.canReuse(k.context(), k.FileWriter, k.VersionCommand, opts) {
 		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 

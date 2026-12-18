@@ -44,9 +44,10 @@ type K0sctlManager interface {
 
 // K0sctl downloads k0sctl releases from GitHub into the OMS cache and runs k0sctl.
 type K0sctl struct {
-	Env        env.Env
-	HTTP       portal.HTTP
-	FileWriter util.FileIO
+	Env            env.Env
+	HTTP           portal.HTTP
+	FileWriter     util.FileIO
+	VersionCommand VersionCommand
 	// Goos and Goarch are the platform oms runs on. The downloaded binary is always for
 	// the installation platform, see installer.InstallGoos and installer.InstallGoarch.
 	Goos   string
@@ -116,7 +117,14 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (DownloadResult,
 	// The version is part of the name, so a host that cannot run the binary to ask for its
 	// version still finds the right one in the cache.
 	cachePath := filepath.Join(cacheDir, fmt.Sprintf("%s-%s", k0sctlBinaryName, version))
-	if reuseCachedBinary(k.context(), k.FileWriter, cachePath, version, k0sctlBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
+
+	binary := cachedBinary{
+		name:             k0sctlBinaryName,
+		path:             cachePath,
+		requestedVersion: version,
+		canRun:           canRunInstallBinaries(k.Goos, k.Goarch),
+	}
+	if binary.canReuse(k.context(), k.FileWriter, k.VersionCommand, opts) {
 		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 
