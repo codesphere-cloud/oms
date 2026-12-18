@@ -117,7 +117,14 @@ func (k *K0sctl) Download(version string, opts DownloadOptions) (DownloadResult,
 	// The version is part of the name, so a host that cannot run the binary to ask for its
 	// version still finds the right one in the cache.
 	cachePath := filepath.Join(cacheDir, fmt.Sprintf("%s-%s", k0sctlBinaryName, version))
-	if reuseCachedBinary(k.context(), k.FileWriter, k.VersionCommand, cachePath, version, k0sctlBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
+
+	binary := cachedBinary{
+		name:             k0sctlBinaryName,
+		path:             cachePath,
+		requestedVersion: version,
+		canRun:           canRunInstallBinaries(k.Goos, k.Goarch),
+	}
+	if binary.canReuse(k.context(), k.FileWriter, k.VersionCommand, opts) {
 		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 

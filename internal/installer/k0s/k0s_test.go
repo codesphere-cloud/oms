@@ -19,17 +19,6 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
-// FileIO.Create returns *os.File. A pipe gives the downloader a closable
-// destination without creating a file on disk.
-func downloadSink() *os.File {
-	reader, writer, err := os.Pipe()
-	Expect(err).NotTo(HaveOccurred())
-	DeferCleanup(util.CloseFileIgnoreError, reader)
-	DeferCleanup(util.CloseFileIgnoreError, writer)
-
-	return writer
-}
-
 var _ = Describe("K0s", func() {
 	var (
 		k0sManager     k0s.Manager

@@ -104,32 +104,36 @@ func (localVersionCommand) Output(ctx context.Context, binaryPath string) (strin
 	return output, nil
 }
 
-// reuseCachedBinary reports whether the cached binary at cachePath exists, matches
-// requestedVersion and opts do not force a fresh download. A host that cannot run the
-// binary cannot ask it for its version, so there the version in the cache file name is
-// trusted.
-func reuseCachedBinary(ctx context.Context, fw util.FileIO, command VersionCommand, cachePath, requestedVersion, name string, canRun bool, opts DownloadOptions) bool {
-	if !fw.Exists(cachePath) || opts.Force {
+type cachedBinary struct {
+	name             string
+	path             string
+	requestedVersion string
+	canRun           bool
+}
+
+// canReuse trusts the version in the file name on hosts that cannot run the binary.
+func (binary cachedBinary) canReuse(ctx context.Context, fw util.FileIO, command VersionCommand, opts DownloadOptions) bool {
+	if !fw.Exists(binary.path) || opts.Force {
 		return false
 	}
 
-	if !canRun {
-		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", name, requestedVersion, cachePath)
+	if !binary.canRun {
+		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", binary.name, binary.requestedVersion, binary.path)
 
 		return true
 	}
 
-	cachedVersion, versionErr := localBinaryVersion(ctx, command, cachePath)
-	if versionErr == nil && cachedVersion == requestedVersion {
-		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", name, requestedVersion, cachePath)
+	cachedVersion, versionErr := localBinaryVersion(ctx, command, binary.path)
+	if versionErr == nil && cachedVersion == binary.requestedVersion {
+		io.Verbosef(!opts.Quiet, "Using cached %s %s at %s", binary.name, binary.requestedVersion, binary.path)
 
 		return true
 	}
 
 	if versionErr != nil {
-		io.Verbosef(!opts.Quiet, "Replacing cached %s: version could not be determined: %v", name, versionErr)
+		io.Verbosef(!opts.Quiet, "Replacing cached %s: version could not be determined: %v", binary.name, versionErr)
 	} else {
-		io.Verbosef(!opts.Quiet, "Replacing cached %s %s: requested version %s", name, cachedVersion, requestedVersion)
+		io.Verbosef(!opts.Quiet, "Replacing cached %s %s: requested version %s", binary.name, cachedVersion, binary.requestedVersion)
 	}
 
 	return false

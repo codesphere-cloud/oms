@@ -101,7 +101,14 @@ func (k *K0s) Download(version string, opts DownloadOptions) (DownloadResult, er
 	assetName := fmt.Sprintf("%s-%s-%s", k0sBinaryName, version, installer.InstallGoarch)
 
 	cachePath := filepath.Join(cacheDir, assetName)
-	if reuseCachedBinary(k.context(), k.FileWriter, k.VersionCommand, cachePath, version, k0sBinaryName, canRunInstallBinaries(k.Goos, k.Goarch), opts) {
+
+	binary := cachedBinary{
+		name:             k0sBinaryName,
+		path:             cachePath,
+		requestedVersion: version,
+		canRun:           canRunInstallBinaries(k.Goos, k.Goarch),
+	}
+	if binary.canReuse(k.context(), k.FileWriter, k.VersionCommand, opts) {
 		return DownloadResult{Path: cachePath, Cached: true}, nil
 	}
 
