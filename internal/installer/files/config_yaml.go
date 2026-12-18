@@ -523,6 +523,7 @@ type KubernetesConfig struct {
 	ControlPlanes       []K8sNode `yaml:"controlPlanes,omitempty"`
 	Workers             []K8sNode `yaml:"workers,omitempty"`
 	MaxPods             *int32    `yaml:"maxPods,omitempty"`
+	NodeCIDRMaskSize    *int      `yaml:"nodeCidrMaskSize,omitempty"`
 	PodCIDR             string    `yaml:"podCidr,omitempty"`
 	ServiceCIDR         string    `yaml:"serviceCidr,omitempty"`
 

@@ -47,13 +47,14 @@ type InstallK0sOpts struct {
 	*util.GlobalOptions
 	k0sinstaller.K0sctlConfigOpts
 	// K0sctlConfig is an existing k0sctl config to apply instead of generating one.
-	K0sctlConfig  string
-	Single        bool
-	MaxPods       int32
-	K0sctlVersion string
-	Vault         string
-	VaultPrivKey  string
-	VaultType     string
+	K0sctlConfig     string
+	Single           bool
+	MaxPods          int32
+	NodeCIDRMaskSize int
+	K0sctlVersion    string
+	Vault            string
+	VaultPrivKey     string
+	VaultType        string
 	// Yes overwrites an existing generated k0sctl config without asking.
 	Yes bool
 }
@@ -70,6 +71,12 @@ func (c *InstallK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 
 	if c.Opts.Single && c.Opts.MaxPods < 1 {
 		return fmt.Errorf("--max-pods must be positive")
+	}
+
+	if c.Opts.Single {
+		if err := k0sinstaller.ValidateSingleNodeMask(c.Opts.NodeCIDRMaskSize); err != nil {
+			return fmt.Errorf("invalid --node-cidr-mask-size: %w", err)
+		}
 	}
 
 	if err := installer.CheckInstallPlatform(runtime.GOOS, runtime.GOARCH); err != nil {
@@ -137,6 +144,7 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.Flags().BoolVarP(&k0s.Opts.Yes, "yes", "y", false, "Overwrite an existing generated k0sctl config without asking")
 
 	k0s.cmd.Flags().Int32Var(&k0s.Opts.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods on a new single-node installation (requires --single)")
+	k0s.cmd.Flags().IntVar(&k0s.Opts.NodeCIDRMaskSize, "node-cidr-mask-size", k0sinstaller.DefaultNodeCIDRMaskSize, "IPv4 pod subnet prefix length per node (requires --single)")
 	k0s.cmd.Flags().BoolVar(&k0s.Opts.Single, "single", false, "Install a single-node controller and worker on this machine")
 
 	k0s.cmd.Flags().StringVar(&k0s.Opts.Vault, "vault", "", "Path to prod.vault.yaml to save the kubeconfig into (optional)")
@@ -144,10 +152,11 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	k0s.cmd.Flags().StringVar(&k0s.Opts.VaultType, "vault-type", "sops", "Vault storage type (sops or plain)")
 
 	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "max-pods")
+	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "node-cidr-mask-size")
 	k0s.cmd.MarkFlagsOneRequired("install-config", "config", "single")
 	k0s.cmd.MarkFlagsMutuallyExclusive("install-config", "config", "single")
 
-	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes", "max-pods"} {
+	for _, flag := range []string{"version", "package", "ssh-key-path", "no-download", "yes", "max-pods", "node-cidr-mask-size"} {
 		k0s.cmd.MarkFlagsMutuallyExclusive("config", flag)
 	}
 
@@ -362,6 +371,10 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 	}
 
 	if !unitInstalled {
+		if err := k0sinstaller.ConfigureSingleNodeMask(c.FileWriter, c.Opts.NodeCIDRMaskSize); err != nil {
+			return fmt.Errorf("configure single-node pod subnet: %w", err)
+		}
+
 		// Not cancelled with the command: k0s writes the unit in many small writes, and on a terminal
 		// Ctrl-C it already gets the terminal's SIGINT. A second one from the cancellation could stop
 		// it mid-write and leave an incomplete unit. The step only takes a moment.

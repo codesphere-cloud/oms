@@ -14,6 +14,30 @@ import (
 
 var _ = Describe("K0sctlConfig", func() {
 	Describe("GenerateK0sctlConfig", func() {
+		It("persists the IPv4 mask in the generated controller manager arguments", func() {
+			config := files.NewRootConfig()
+			Expect(config.Unmarshal([]byte("kubernetes:\n  managedByCodesphere: true\n  nodeCidrMaskSize: 23\n"))).To(Succeed())
+			persisted, err := config.Clone()
+			Expect(err).NotTo(HaveOccurred())
+			result, err := k0s.GenerateK0sctlConfig(persisted, k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Spec.K0s.Config.Spec.ControllerManager.ExtraArgs).To(Equal(map[string]string{"node-cidr-mask-size": "23"}))
+		})
+
+		It("omits controller manager overrides when no mask is configured", func() {
+			result, err := k0s.GenerateK0sctlConfig(newTestConfig("dc", true), k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Spec.K0s.Config.Spec.ControllerManager).To(BeNil())
+		})
+
+		It("rejects a node subnet larger than the configured cluster pod range", func() {
+			config := newTestConfig("dc", true)
+			config.Kubernetes.PodCIDR = "10.1.0.0/24"
+			config.Kubernetes.NodeCIDRMaskSize = new(23)
+			_, err := k0s.GenerateK0sctlConfig(config, k0s.K0sctlOptions{})
+			Expect(err).To(MatchError(ContainSubstring("kubernetes.nodeCidrMaskSize")))
+		})
+
 		It("persists kubernetes.maxPods in the default k0s worker profile", func() {
 			config := files.NewRootConfig()
 			Expect(config.Unmarshal([]byte("kubernetes:\n  managedByCodesphere: true\n  maxPods: 200\n"))).To(Succeed())

@@ -277,6 +277,14 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.ensureSingleVMPackage()).To(Succeed())
 	})
 
+	It("forwards the per-node subnet mask alongside the pod limit", func() {
+		b.Env.MaxPods = 300
+		b.Env.NodeCIDRMaskSize = 23
+
+		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single --max-pods=300 --node-cidr-mask-size=23").Return(nil).Once()
+		Expect(b.installSingleVMK0s()).To(Succeed())
+	})
+
 	It("forwards a custom pod limit to the remote installer", func() {
 		b.Env.MaxPods = 200
 
@@ -285,6 +293,7 @@ var _ = Describe("Single VM configuration", func() {
 	})
 
 	It("installs single-node k0s with the default pod limit", func() {
+		b.Env.NodeCIDRMaskSize = 24
 		b.Env.MaxPods = 110
 
 		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single").Return(nil).Once()

@@ -314,6 +314,10 @@ func (b *Bootstrapper) installSingleVMK0s() error {
 		command += fmt.Sprintf(" --max-pods=%d", b.Env.MaxPods)
 	}
 
+	if mask := b.Env.NodeCIDRMaskSize; mask != 0 && mask != k0sinstaller.DefaultNodeCIDRMaskSize {
+		command += fmt.Sprintf(" --node-cidr-mask-size=%d", mask)
+	}
+
 	if err := b.Env.Jumpbox.RunSSHCommand("root", command); err != nil {
 		return fmt.Errorf("failed to install single-node k0s: %w", err)
 	}
