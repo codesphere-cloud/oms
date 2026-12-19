@@ -36,14 +36,26 @@ type VMDef struct {
 	DataCenterID int
 }
 
+// Role returns the role whose host OS the VM boots. Like the VM type the bootstrap files its result
+// under, it is decided by the first tag: Ceph for cephTag, k0s for all others.
+func (v VMDef) Role() VMRole {
+	if len(v.Tags) > 0 && v.Tags[0] == cephTag {
+		return VMRoleCeph
+	}
+
+	return VMRoleK0s
+}
+
 // cephNodesPerDataCenter and k0sNodesPerDataCenter are the per-data-center node counts. Three
 // Ceph nodes are the minimum for replication; three k0s nodes give one control plane and three
 // workers, as written into the install config.
-// jumpboxTag is the network tag of the jumpbox VM, which the air-gapped egress rules exempt.
+// jumpboxTag is the network tag of the jumpbox VM, which the air-gapped egress rules exempt, and
+// cephTag the one of the Ceph VMs.
 const (
 	cephNodesPerDataCenter = 3
 	k0sNodesPerDataCenter  = 3
 	jumpboxTag             = "jumpbox"
+	cephTag                = "ceph"
 )
 
 // localRegistryJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
@@ -73,7 +85,7 @@ func dataCenterVMDefs(dcID int, suffix string) []VMDef {
 		defs = append(defs, VMDef{
 			Name:            fmt.Sprintf("ceph-%d%s", i, suffix),
 			MachineType:     "e2-standard-8",
-			Tags:            []string{"ceph"},
+			Tags:            []string{cephTag},
 			AdditionalDisks: []int64{10, 100},
 			DataCenterID:    dcID,
 		})
@@ -169,17 +181,14 @@ func (b *Bootstrapper) EnsureSingleVM() error {
 	return nil
 }
 
-// validateVMProvisioningOptions checks that spot and preemptible options are not both set
+// validateVMProvisioningOptions checks that spot and preemptible options are not both set and
+// that the host OS selections are supported, and records the host OS of every role.
 func (b *Bootstrapper) validateVMProvisioningOptions() error {
 	if b.Env.SpotVMs && b.Env.Preemptible {
 		return fmt.Errorf("cannot specify both --spot-vms and --preemptible flags; use --spot-vms for the newer spot VM model")
 	}
 
-	if _, err := b.Env.HostOS.settings(); err != nil {
-		return fmt.Errorf("invalid --os: %w", err)
-	}
-
-	return nil
+	return b.Env.ResolveHostOSes()
 }
 
 type vmResult struct {
@@ -264,7 +273,7 @@ func (b *Bootstrapper) EnsureComputeInstances() error {
 			b.Env.Jumpbox.UpdateNode(result.name, result.externalIP, result.internalIP)
 		case "postgres":
 			b.Env.PostgreSQLNode = b.Env.Jumpbox.CreateSubNode(result.name, result.externalIP, result.internalIP)
-		case "ceph":
+		case cephTag:
 			dc, ok := dcByID[result.dcID]
 			if !ok {
 				return fmt.Errorf("instance %s belongs to unknown data center %d", result.name, result.dcID)
@@ -329,6 +338,10 @@ func (b *Bootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, lo
 	}
 
 	if existingInstance != nil {
+		if err := b.checkReusedVMDistribution(vm, existingInstance); err != nil {
+			return vmResult{}, err
+		}
+
 		switch s := existingInstance.GetStatus(); s {
 		case "TERMINATED", "STOPPED":
 			if err := b.GCPClient.StartInstance(projectID, zone, vm.Name); err != nil {
@@ -355,6 +368,45 @@ func (b *Bootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, lo
 		internalIP: internalIP,
 		dcID:       vm.DataCenterID,
 	}, nil
+}
+
+// checkReusedVMDistribution refuses to reuse a VM whose boot disk comes from another distribution
+// than the host OS its role resolves to: the host setup would run the wrong package manager and
+// trust store on it. GCE licenses the boot disk under the image's project (ubuntu-os-cloud,
+// rhel-cloud), so that project identifies the distribution; a disk without a known license passes.
+func (b *Bootstrapper) checkReusedVMDistribution(vm VMDef, instance *computepb.Instance) error {
+	wantOS := b.Env.HostOSFor(vm.Role())
+	want := hostOSes[wantOS]
+
+	for _, disk := range instance.GetDisks() {
+		if !disk.GetBoot() {
+			continue
+		}
+
+		for _, license := range disk.GetLicenses() {
+			for _, settings := range hostOSes {
+				if imageProject(license) == imageProject(settings.sourceImage) && settings.distribution != want.distribution {
+					return fmt.Errorf("instance %s already exists with a %s boot disk, but its role resolves to %s: "+
+						"rerun with the host OS flags of the first run, or delete the project", vm.Name, settings.distribution, wantOS)
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// imageProject returns the project of an image or license path such as
+// "https://www.googleapis.com/compute/v1/projects/ubuntu-os-cloud/global/licenses/ubuntu-2204-lts".
+func imageProject(path string) string {
+	_, rest, ok := strings.Cut(path, "projects/")
+	if !ok {
+		return ""
+	}
+
+	project, _, _ := strings.Cut(rest, "/")
+
+	return project
 }
 
 // createVM creates a new instance for the VM. A VM with a minimum root disk size gets at least that
@@ -384,9 +436,9 @@ func (b *Bootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKeys s
 	subnetwork := fmt.Sprintf("projects/%s/regions/%s/subnetworks/%s-%s-subnet", projectID, region, projectID, region)
 	diskType := fmt.Sprintf("projects/%s/zones/%s/diskTypes/pd-ssd", projectID, zone)
 
-	sourceImage, err := b.Env.HostOS.SourceImage()
+	sourceImage, err := b.Env.HostOSFor(vm.Role()).SourceImage()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get the source image for the VMs: %w", err)
+		return nil, fmt.Errorf("failed to get the source image for %s: %w", vm.Name, err)
 	}
 
 	disks := []*computepb.AttachedDisk{

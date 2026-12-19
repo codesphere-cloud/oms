@@ -33,7 +33,7 @@ oms beta bootstrap-gcp single-node [flags]
       --install-version string               Codesphere version to install (default: none)
       --machine-type string                  GCP machine type override for all VMs (default: role-specific sizes; e2-standard-8 for a single VM)
       --max-pods int32                       Maximum pods per worker node (default 110)
-      --os string                            Operating system of all VMs (options: rhel-9, ubuntu). rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Existing VMs keep their OS (default "ubuntu")
+      --os string                            Operating system of every VM (options: rhel-9, ubuntu, ubuntu-24.04). ubuntu is Ubuntu 22.04; rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Default: Ceph VMs ubuntu, all other VMs ubuntu-24.04. Existing VMs keep their OS
       --priv-key string                      Age private key for --vault (or use the age key environment variable)
       --project-name string                  Unique GCP Project Name (required)
       --project-ttl string                   Time to live for the GCP project. Cleanup workflows will remove it afterwards. (default: 2 hours) (default "2h")
