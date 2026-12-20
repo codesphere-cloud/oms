@@ -93,14 +93,8 @@ func (b *Bootstrapper) ExposeSharedGateway() error {
 		}
 	}
 
-	for _, name := range []string{"codesphere-edge-platform-tls", "codesphere-edge-workspace-tls"} {
-		route := &gwv1.TLSRoute{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: codesphereNamespace}}
-		if _, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, route, func() error {
-			route.Spec = edgeTLSRouteSpec(name, domain, workspaceDomain, customCNameDomain)
-			return nil
-		}); err != nil {
-			return fmt.Errorf("create TLSRoute %s: %w", name, err)
-		}
+	if err := b.createEdgeTLSRoutes(domain); err != nil {
+		return err
 	}
 
 	ssh := &gwalpha.TCPRoute{ObjectMeta: metav1.ObjectMeta{Name: "codesphere-edge-ssh", Namespace: codesphereNamespace}}
@@ -236,22 +230,36 @@ func edgeHTTPRouteSpec(name, domain string) gwv1.HTTPRouteSpec {
 	}
 }
 
-func edgeTLSRouteSpec(name, domain, workspaceDomain, customCNameDomain string) gwv1.TLSRouteSpec {
-	backend := "public-gateway-controller"
+func (b *Bootstrapper) createEdgeTLSRoutes(domain string) error {
+	parent := gwv1.CommonRouteSpec{ParentRefs: []gwv1.ParentReference{edgeParent("tls")}}
 
-	hosts := []gwv1.Hostname{gwv1.Hostname(workspaceDomain), gwv1.Hostname("*." + workspaceDomain)}
-	if customCNameDomain != "" && customCNameDomain != workspaceDomain {
-		hosts = append(hosts, gwv1.Hostname(customCNameDomain), gwv1.Hostname("*."+customCNameDomain))
+	platform := &gwv1.TLSRoute{ObjectMeta: metav1.ObjectMeta{Name: "codesphere-edge-platform-tls", Namespace: codesphereNamespace}}
+	if _, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, platform, func() error {
+		platform.Spec = gwv1.TLSRouteSpec{
+			CommonRouteSpec: parent,
+			Hostnames:       []gwv1.Hostname{gwv1.Hostname(domain), gwv1.Hostname("*." + domain)},
+			Rules:           []gwv1.TLSRouteRule{{BackendRefs: []gwv1.BackendRef{edgeBackend("gateway-controller", 443)}}},
+		}
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("create TLSRoute %s: %w", platform.Name, err)
 	}
 
-	if name == "codesphere-edge-platform-tls" {
-		backend = "gateway-controller"
-		hosts = []gwv1.Hostname{gwv1.Hostname(domain), gwv1.Hostname("*." + domain)}
+	// A CNAME changes DNS resolution but leaves the customer's hostname in SNI.
+	// Only the platform route should constrain SNI. TLSRoute v1 requires at least
+	// one hostname, so use v1alpha2 for the catch-all until v1 supports it.
+	workspace := &gwalpha.TLSRoute{ObjectMeta: metav1.ObjectMeta{Name: "codesphere-edge-workspace-tls", Namespace: codesphereNamespace}}
+	if _, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, workspace, func() error {
+		workspace.Spec = gwalpha.TLSRouteSpec{
+			CommonRouteSpec: parent,
+			Rules:           []gwalpha.TLSRouteRule{{BackendRefs: []gwv1.BackendRef{edgeBackend("public-gateway-controller", 443)}}},
+		}
+
+		return nil
+	}); err != nil {
+		return fmt.Errorf("create TLSRoute %s: %w", workspace.Name, err)
 	}
 
-	return gwv1.TLSRouteSpec{
-		CommonRouteSpec: gwv1.CommonRouteSpec{ParentRefs: []gwv1.ParentReference{edgeParent("tls")}},
-		Hostnames:       hosts,
-		Rules:           []gwv1.TLSRouteRule{{BackendRefs: []gwv1.BackendRef{edgeBackend(backend, 443)}}},
-	}
+	return nil
 }
