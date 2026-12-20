@@ -39,11 +39,22 @@ const (
 // source, values included, and reports it as healthy. A sync of an earlier source does not count.
 // Resources that drift after a successful sync do not keep it waiting.
 func WaitForAppFreshlySyncedAndHealthy(ctx context.Context, kubeClient client.Client, name string) error {
-	log.Printf(
-		"Waiting for ArgoCD Application %q to become freshly synced and healthy (timeout %s)",
-		name,
-		applicationReadyTimeout,
-	)
+	return waitForAppFreshlySynced(ctx, kubeClient, name, true)
+}
+
+// WaitForAppFreshlySynced waits for the current source to be deployed even if
+// a resource is still waiting for an external prerequisite to become healthy.
+func WaitForAppFreshlySynced(ctx context.Context, kubeClient client.Client, name string) error {
+	return waitForAppFreshlySynced(ctx, kubeClient, name, false)
+}
+
+func waitForAppFreshlySynced(ctx context.Context, kubeClient client.Client, name string, requireHealthy bool) error {
+	target := "freshly synced"
+	if requireHealthy {
+		target += " and healthy"
+	}
+
+	log.Printf("Waiting for ArgoCD Application %q to become %s (timeout %s)", name, target, applicationReadyTimeout)
 
 	lastState := "not created"
 
@@ -81,8 +92,8 @@ func WaitForAppFreshlySyncedAndHealthy(ctx context.Context, kubeClient client.Cl
 				app.Status.Sync.Status,
 			)
 
-			if deployed && app.Status.Health.Status == "Healthy" {
-				log.Printf("ArgoCD Application %q is freshly synced and healthy", name)
+			if deployed && (!requireHealthy || app.Status.Health.Status == "Healthy") {
+				log.Printf("ArgoCD Application %q is %s", name, target)
 				return true, nil
 			}
 
