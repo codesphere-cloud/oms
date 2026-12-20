@@ -77,6 +77,23 @@ var _ = Describe("WaitForAppFreshlySyncedAndHealthy", func() {
 		Expect(wait(app)).To(Succeed())
 	})
 
+	It("reports a completed sync while the applied Deployment is still progressing", func() {
+		app := application(
+			source(`{}`),
+			source(`{}`),
+			health.HealthStatusProgressing,
+			argov1alpha1.SyncStatusCodeSynced,
+		)
+		scheme := runtime.NewScheme()
+		Expect(argov1alpha1.AddToScheme(scheme)).To(Succeed())
+		kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).Build()
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		Expect(argocd.WaitForAppFreshlySynced(ctx, kubeClient, app.Name)).To(Succeed())
+	})
+
 	It("synced to the values of an earlier source -> keeps waiting", func() {
 		app := application(
 			source(`{"trigger":"b"}`),

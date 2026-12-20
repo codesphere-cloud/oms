@@ -67,6 +67,21 @@ type AppOfAppsConfig struct {
 
 // NewAppOfAppsFromBom creates an installer for the chart in the BOM component.
 func NewAppOfAppsFromBom(c client.Client, bomConfig *bom.Config, cfg AppOfAppsConfig) (*AppOfApps, error) {
+	if bomConfig == nil {
+		return nil, fmt.Errorf("BOM is required")
+	}
+
+	chart, ok := bomConfig.GetChart(cfg.Component)
+	if !ok {
+		return nil, fmt.Errorf("%s chart not found in BOM", cfg.Component)
+	}
+
+	return NewOCIChartApplication(c, path.Base(reference.Path(chart)), chart.Tag(), cfg)
+}
+
+// NewOCIChartApplication configures an ArgoCD Application for a pinned Helm chart
+// in the Codesphere OCI registry.
+func NewOCIChartApplication(c client.Client, chartName, version string, cfg AppOfAppsConfig) (*AppOfApps, error) {
 	if cfg.Name == "" {
 		return nil, errors.New("name is required")
 	}
@@ -83,13 +98,8 @@ func NewAppOfAppsFromBom(c client.Client, bomConfig *bom.Config, cfg AppOfAppsCo
 		return nil, err
 	}
 
-	if bomConfig == nil {
-		return nil, fmt.Errorf("BOM is required")
-	}
-
-	chart, ok := bomConfig.GetChart(cfg.Component)
-	if !ok {
-		return nil, fmt.Errorf("%s chart not found in BOM", cfg.Component)
+	if chartName == "" || version == "" {
+		return nil, errors.New("chart name and version are required")
 	}
 
 	var finalizers []string
@@ -99,9 +109,9 @@ func NewAppOfAppsFromBom(c client.Client, bomConfig *bom.Config, cfg AppOfAppsCo
 
 	return &AppOfApps{
 		name:           cfg.Name,
-		chart:          path.Base(reference.Path(chart)),
+		chart:          chartName,
 		releaseName:    cfg.ReleaseName,
-		version:        chart.Tag(),
+		version:        version,
 		namespace:      cfg.Namespace,
 		valuesFiles:    cfg.ValuesFiles,
 		valuesOverride: cfg.ValuesOverride,
