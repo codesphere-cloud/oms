@@ -166,10 +166,12 @@ var _ = Describe("Shared gateway", func() {
 		observedHandoff := false
 		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
 			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-				err := c.Get(ctx, key, obj, opts...)
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during handoff: %w", err)
+				}
 
 				app, isApp := obj.(*argov1alpha1.Application)
-				if err == nil && isApp && app.Status.Health.Status == synchealth.HealthStatusProgressing && len(listeners()) == 2 {
+				if isApp && app.Status.Health.Status == synchealth.HealthStatusProgressing && len(listeners()) == 2 {
 					observedHandoff = true
 
 					Expect(listeners()).NotTo(ContainElement(legacy))
