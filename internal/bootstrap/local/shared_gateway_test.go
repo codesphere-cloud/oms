@@ -5,6 +5,7 @@ package local
 
 import (
 	"context"
+	"fmt"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -18,8 +19,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gwalpha "sigs.k8s.io/gateway-api/apis/v1alpha2"
 )
@@ -30,7 +33,7 @@ var _ = Describe("Shared gateway", func() {
 	var (
 		b    *Bootstrapper
 		ctx  context.Context
-		kube client.Client
+		kube client.WithWatch
 	)
 
 	BeforeEach(func() {
@@ -71,38 +74,174 @@ var _ = Describe("Shared gateway", func() {
 		}`))
 	})
 
-	It("hands off the legacy TLS listener and removes its routes on repeated bootstrap", func() {
-		gateway := &gwv1.Gateway{
-			ObjectMeta: metav1.ObjectMeta{Name: edgeName, Namespace: codesphereNamespace},
-			Spec: gwv1.GatewaySpec{Listeners: []gwv1.Listener{
-				{Name: "tls", Protocol: gwv1.TLSProtocolType, Port: 443},
-			}},
-		}
-		legacyRoute := &gwv1.TLSRoute{
-			ObjectMeta: metav1.ObjectMeta{Name: "codesphere-edge-workspace-tls", Namespace: codesphereNamespace},
-		}
+	legacy := gwv1.Listener{
+		Name: "tls", Protocol: gwv1.TLSProtocolType, Port: 443,
+		TLS: &gwv1.ListenerTLSConfig{Mode: ptr.To(gwv1.TLSModePassthrough)},
+	}
+	gatewayKey := client.ObjectKey{Name: edgeName, Namespace: codesphereNamespace}
+	appKey := client.ObjectKey{Name: sharedEdgeTLSChart, Namespace: "argocd"}
 
+	var routes []client.ObjectKey
+
+	setupHandoff := func(sync argov1alpha1.SyncStatusCode) {
+		GinkgoHelper()
+
+		gateway := &gwv1.Gateway{
+			ObjectMeta: metav1.ObjectMeta{Name: gatewayKey.Name, Namespace: gatewayKey.Namespace},
+			Spec:       gwv1.GatewaySpec{Listeners: []gwv1.Listener{legacy}},
+		}
 		Expect(kube.Create(ctx, gateway)).To(Succeed())
-		Expect(kube.Create(ctx, legacyRoute)).To(Succeed())
+
+		routes = []client.ObjectKey{
+			{Name: "codesphere-edge-platform-tls", Namespace: codesphereNamespace},
+			{Name: "codesphere-edge-workspace-tls", Namespace: codesphereNamespace},
+		}
+		for _, key := range routes {
+			route := &gwv1.TLSRoute{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}}
+			Expect(kube.Create(ctx, route)).To(Succeed())
+		}
 
 		Expect(b.installSharedEdgeTLS("cs.example.com")).To(Succeed())
 
 		app := &argov1alpha1.Application{}
-		Expect(kube.Get(ctx, client.ObjectKey{Name: sharedEdgeTLSChart, Namespace: "argocd"}, app)).To(Succeed())
-		app.Status.Sync.Status = argov1alpha1.SyncStatusCodeSynced
+		Expect(kube.Get(ctx, appKey, app)).To(Succeed())
+		Expect(app.Finalizers).To(ContainElement(argov1alpha1.ResourcesFinalizerName))
+		app.Status.Sync.Status = sync
 		app.Status.Sync.ComparedTo.Source = *app.Spec.Source
-		app.Status.Health.Status = synchealth.HealthStatusHealthy
+		app.Status.Health.Status = synchealth.HealthStatusProgressing
 		Expect(kube.Status().Update(ctx, app)).To(Succeed())
+	}
+
+	listeners := func() []gwv1.Listener {
+		GinkgoHelper()
+
+		gateway := &gwv1.Gateway{}
+		Expect(kube.Get(ctx, gatewayKey, gateway)).To(Succeed())
+
+		return gateway.Spec.Listeners
+	}
+
+	expectLegacyRoutes := func() {
+		GinkgoHelper()
+
+		for _, key := range routes {
+			Expect(kube.Get(ctx, key, &gwv1.TLSRoute{})).To(Succeed())
+		}
+	}
+
+	It("preserves the legacy listener and routes when the sync wait is cancelled before the chart is synced", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeOutOfSync)
+
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		b.ctx = runCtx
+
+		appReads := 0
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during sync wait: %w", err)
+				}
+
+				if key == appKey {
+					appReads++
+					if appReads == 2 {
+						cancel()
+					}
+				}
+
+				return nil
+			},
+		})
+
+		Expect(b.ExposeSharedGateway()).To(MatchError(ContainSubstring("wait for shared edge TLS resources")))
+		Expect(listeners()).To(ContainElement(legacy))
+		expectLegacyRoutes()
+	})
+
+	It("keeps the legacy routes while the synced proxy is progressing and removes them after it is healthy", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeSynced)
+
+		observedHandoff := false
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				err := c.Get(ctx, key, obj, opts...)
+
+				app, isApp := obj.(*argov1alpha1.Application)
+				if err == nil && isApp && app.Status.Health.Status == synchealth.HealthStatusProgressing && len(listeners()) == 2 {
+					observedHandoff = true
+
+					Expect(listeners()).NotTo(ContainElement(legacy))
+					expectLegacyRoutes()
+
+					app.Status.Health.Status = synchealth.HealthStatusHealthy
+					Expect(c.Status().Update(ctx, app)).To(Succeed())
+				}
+
+				return nil
+			},
+		})
 
 		Expect(b.ExposeSharedGateway()).To(Succeed())
+		Expect(observedHandoff).To(BeTrue())
 		Expect(b.ExposeSharedGateway()).To(Succeed())
-
-		Expect(kube.Get(ctx, client.ObjectKeyFromObject(gateway), gateway)).To(Succeed())
-		Expect(gateway.Spec.Listeners).To(ConsistOf(
+		Expect(listeners()).To(ConsistOf(
 			gwv1.Listener{Name: "http", Protocol: gwv1.HTTPProtocolType, Port: 80},
 			gwv1.Listener{Name: "ssh", Protocol: gwv1.TCPProtocolType, Port: sharedSSHPort},
 		))
-		Expect(apierrors.IsNotFound(kube.Get(ctx, client.ObjectKeyFromObject(legacyRoute), legacyRoute))).To(BeTrue())
+
+		for _, key := range routes {
+			Expect(apierrors.IsNotFound(kube.Get(ctx, key, &gwv1.TLSRoute{}))).To(BeTrue())
+		}
+	})
+
+	It("deletes the standalone Application before restoring the old listener after the health wait is cancelled", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeSynced)
+
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+
+		b.ctx = runCtx
+
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during rollback test: %w", err)
+				}
+
+				if key == appKey && ctx.Err() == nil && runCtx.Err() == nil && len(listeners()) == 2 {
+					expectLegacyRoutes()
+					cancel()
+
+					return runCtx.Err()
+				}
+
+				return nil
+			},
+			Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+				if client.ObjectKeyFromObject(obj) != appKey {
+					return c.Delete(ctx, obj, opts...)
+				}
+
+				Expect(ctx.Err()).NotTo(HaveOccurred())
+				Expect(listeners()).NotTo(ContainElement(legacy))
+				Expect(c.Delete(ctx, obj, opts...)).To(Succeed())
+
+				app := &argov1alpha1.Application{}
+				Expect(c.Get(ctx, appKey, app)).To(Succeed())
+				Expect(app.GetDeletionTimestamp()).NotTo(BeNil())
+				// Simulate Argo CD releasing its finalizer after foreground cleanup.
+				app.Finalizers = nil
+
+				return c.Update(ctx, app)
+			},
+		})
+
+		Expect(b.ExposeSharedGateway()).To(MatchError(ContainSubstring("wait for shared edge TLS")))
+		Expect(listeners()).To(ContainElement(legacy))
+		expectLegacyRoutes()
+		Expect(apierrors.IsNotFound(kube.Get(ctx, appKey, &argov1alpha1.Application{}))).To(BeTrue())
 	})
 
 	It("uses host networking and binds the listener ports without extra capabilities", func() {

@@ -42,7 +42,7 @@ func WaitForAppFreshlySyncedAndHealthy(ctx context.Context, kubeClient client.Cl
 	return waitForAppFreshlySynced(ctx, kubeClient, name, true)
 }
 
-// WaitForAppFreshlySynced waits for the current source to be deployed even if
+// WaitForAppFreshlySynced waits until the current comparison is Synced, even if
 // a resource is still waiting for an external prerequisite to become healthy.
 func WaitForAppFreshlySynced(ctx context.Context, kubeClient client.Client, name string) error {
 	return waitForAppFreshlySynced(ctx, kubeClient, name, false)
@@ -80,7 +80,7 @@ func waitForAppFreshlySynced(ctx context.Context, kubeClient client.Client, name
 				return false, nil
 			}
 
-			deployed, err := currentSourceDeployed(app)
+			deployed, err := currentSourceDeployed(app, requireHealthy)
 			if err != nil {
 				return false, fmt.Errorf("failed to compare the sources of ArgoCD Application %q: %w", name, err)
 			}
@@ -104,8 +104,9 @@ func waitForAppFreshlySynced(ctx context.Context, kubeClient client.Client, name
 	)
 	if wait.Interrupted(err) {
 		return fmt.Errorf(
-			"timed out waiting for ArgoCD Application %q to become freshly synced and healthy (%s): %w",
+			"timed out waiting for ArgoCD Application %q to become %s (%s): %w",
 			name,
+			target,
 			lastState,
 			err,
 		)
@@ -161,7 +162,7 @@ func subAppNames(ctx context.Context, kubeClient client.Client, parentAppName st
 
 // currentSourceDeployed reports whether Argo CD has deployed the Application's current source.
 // The Application source or source list includes the chart, its version, and its values.
-func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
+func currentSourceDeployed(app *argov1alpha1.Application, allowDrift bool) (bool, error) {
 	// ComparedTo records the sources from the comparison with the cluster.
 	compared := app.Status.Sync.ComparedTo
 
@@ -177,6 +178,10 @@ func currentSourceDeployed(app *argov1alpha1.Application) (bool, error) {
 	// Happy case: Argo CD compared and synced (or a sync was not necessary).
 	if app.Status.Sync.Status == argov1alpha1.SyncStatusCodeSynced {
 		return true, nil
+	}
+
+	if !allowDrift {
+		return false, nil
 	}
 
 	// Drift case: Argo CD compared and synced, but the resources in the cluster changed afterwards
