@@ -34,6 +34,10 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 	g.collectACMEConfig(prompter)
 	g.collectCodesphereConfig(prompter)
 
+	if err := g.collectAuthenticationConfig(prompter); err != nil {
+		return fmt.Errorf("collect authentication configuration: %w", err)
+	}
+
 	return nil
 }
 
