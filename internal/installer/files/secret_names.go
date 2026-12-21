@@ -76,7 +76,7 @@ const (
 	SecretMounterHmacSecret = "mounterHmacSecret"
 
 	// Workspace proxy
-	SecretWorkspaceProxyGrantReceiptSecret = "workspaceProxyGrantReceiptSecret"
+	SecretWsProxyAgentSessionRenewSecret = "wsProxyAgentSessionRenewSecret"
 
 	// Nix
 	SecretPrivNixSigningKey = "privNixSigningKey"

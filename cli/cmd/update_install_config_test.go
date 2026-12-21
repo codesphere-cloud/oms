@@ -646,13 +646,13 @@ var _ = Describe("addMissingSecrets", func() {
 		Expect(vault.GetSecret(files.SecretMounterHmacSecret)).ToNot(BeNil())
 	})
 
-	It("adds the workspace proxy grant receipt secret to a vault written before it existed", func() {
+	It("adds the agent session renew secret to a vault written before it existed", func() {
 		vault := &files.InstallVault{}
 
 		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
 
 		Expect(err).ToNot(HaveOccurred())
-		Expect(added).To(ContainElement(files.SecretWorkspaceProxyGrantReceiptSecret))
+		Expect(added).To(ContainElement(files.SecretWsProxyAgentSessionRenewSecret))
 	})
 
 	It("reports nothing on a second run and keeps the generated value", func() {
