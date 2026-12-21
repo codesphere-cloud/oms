@@ -89,6 +89,23 @@ var _ = Describe("ConfigManagerProfile", func() {
 			})
 		})
 
+		It("restores the standard workspace and hosting plans alongside custom plans", func() {
+			config := manager.GetInstallConfig()
+			customWorkspace := files.WorkspacePlan{Name: "Custom", HostingPlanID: 42}
+			customHosting := files.HostingPlan{CPUTenth: 160}
+			config.Codesphere.Plans.WorkspacePlans = map[int]files.WorkspacePlan{42: customWorkspace}
+			config.Codesphere.Plans.HostingPlans = map[int]files.HostingPlan{42: customHosting}
+
+			Expect(manager.ApplyProfile(installer.ProfileMinimal)).To(Succeed())
+
+			Expect(config.Codesphere.Plans.WorkspacePlans).To(HaveKeyWithValue(42, customWorkspace))
+			Expect(config.Codesphere.Plans.HostingPlans).To(HaveKeyWithValue(42, customHosting))
+			plan := config.Codesphere.Plans.WorkspacePlans[1]
+			Expect(plan.HostingPlanID).To(Equal(1))
+			Expect(plan.OnDemand).To(BeTrue())
+			Expect(config.Codesphere.Plans.HostingPlans).To(HaveKeyWithValue(1, installer.DefaultCodespherePlans().HostingPlans[1]))
+		})
+
 		Context("common configuration across all profiles", func() {
 			profiles := []string{
 				installer.ProfileDev,

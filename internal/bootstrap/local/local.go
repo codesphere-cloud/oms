@@ -800,12 +800,7 @@ func configureVirtualMachineApps(config *files.RootConfig) {
 	}
 
 	config.PcApps = util.DeepMergeMaps(config.PcApps, files.ChartValues{
-		"applications": map[string]any{
-			"kubevirt-operator": map[string]any{"enabled": true},
-			"kubevirt-cr":       map[string]any{"enabled": true},
-			"cdi-operator":      map[string]any{"enabled": true},
-			"cdi-cr":            map[string]any{"enabled": true},
-		},
+		"applications": installer.VirtualMachineAppDefaults(),
 	})
 }
 

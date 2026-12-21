@@ -65,7 +65,7 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 		ApplyManagedServiceDefaults(g.Config, version)
 
 		for _, flag := range StandardManagedServiceFlags {
-			// The wizard does not opt into Flux on behalf of the pinned package.
+			// Leave the Helm integration feature at its configured setting.
 			if flag != "vcluster-helm-integration" {
 				g.Config.Codesphere.Internal = util.AppendUnique(g.Config.Codesphere.Internal, flag)
 			}

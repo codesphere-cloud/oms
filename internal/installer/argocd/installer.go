@@ -339,14 +339,15 @@ func (a *Installer) provisionImagePullSecret(ctx context.Context, desired *corev
 func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 	auths := map[string]map[string]string{}
 
-	host := cmp.Or(installer.RegistryHost(a.OciRegistryURL), "ghcr.io")
 	if a.OciPassword != "" {
-		auths[host] = registryAuth(a.OciUsername, a.OciPassword)
+		registry := pullCredentialScope(a.OciRegistryURL)
+		// Charts live under the charts subdirectory, alongside the packaged image repositories.
+		registry = strings.TrimSuffix(registry, "/charts")
+		auths[registry] = registryAuth(a.OciUsername, a.OciPassword)
 	}
 
-	imageHost := installer.RegistryHost(a.ImagePullRegistry)
-	if imageHost != "" && a.ImagePullPassword != "" {
-		auths[imageHost] = registryAuth(a.ImagePullUsername, a.ImagePullPassword)
+	if a.ImagePullPassword != "" {
+		auths[pullCredentialScope(a.ImagePullRegistry)] = registryAuth(a.ImagePullUsername, a.ImagePullPassword)
 	}
 
 	if len(auths) == 0 {
@@ -363,6 +364,14 @@ func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 		Type:       corev1.SecretTypeDockerConfigJson,
 		Data:       map[string][]byte{corev1.DockerConfigJsonKey: config},
 	}, nil
+}
+
+func pullCredentialScope(registry string) string {
+	if _, address, found := strings.Cut(registry, "://"); found {
+		registry = address
+	}
+
+	return cmp.Or(strings.TrimRight(registry, "/"), "ghcr.io")
 }
 
 func registryAuth(username, password string) map[string]string {

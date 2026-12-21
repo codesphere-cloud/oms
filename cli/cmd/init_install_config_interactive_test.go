@@ -98,11 +98,12 @@ var _ = Describe("Interactive profile usage", func() {
 
 			c := &InitInstallConfigCmd{
 				Opts: &InitInstallConfigOpts{
-					GlobalOptions: &util.GlobalOptions{},
-					ConfigFile:    configPath,
-					VaultFile:     vaultPath,
-					Profile:       "dev",
-					Interactive:   false, // Non-interactive to avoid stdin issues
+					GlobalOptions:     &util.GlobalOptions{},
+					ConfigFile:        configPath,
+					VaultFile:         vaultPath,
+					Profile:           "dev",
+					CodesphereVersion: "1.119.0",
+					Interactive:       false, // Non-interactive to avoid stdin issues
 				},
 				FileWriter: intutil.NewFilesystemWriter(),
 			}
@@ -125,6 +126,12 @@ var _ = Describe("Interactive profile usage", func() {
 			config := icg.GetInstallConfig()
 			Expect(config.Datacenter.Name).To(Equal("dev"))
 			Expect(config.Codesphere.Domain).To(Equal("codesphere.local"))
+			Expect(config.Codesphere.ManagedServices).To(BeEmpty())
+
+			apps := config.PcApps["applications"]
+			for _, app := range []string{"rabbitmq-operator", "ms-backend-k8s", "ms-backend-opensearch", "kubevirt-operator", "kubevirt-cr", "cdi-operator", "cdi-cr", "flux2", "ms-backend-clickhouse"} {
+				Expect(apps).To(HaveKeyWithValue(app, HaveKeyWithValue("enabled", true)))
+			}
 		})
 	})
 

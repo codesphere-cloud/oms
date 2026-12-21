@@ -234,7 +234,16 @@ func (g *InstallConfig) ensureMonitoringDefaults(clusterName string, loki, grafa
 
 // ensureWorkspacePlans sets the default workspace plan for plan ID 1.
 func (g *InstallConfig) ensureWorkspacePlans(name string, maxReplicas int) {
-	plan := g.Config.Codesphere.Plans.WorkspacePlans[1]
+	plan, exists := g.Config.Codesphere.Plans.WorkspacePlans[1]
+	if !exists {
+		defaults := DefaultCodespherePlans()
+
+		plan = defaults.WorkspacePlans[1]
+		if _, exists := g.Config.Codesphere.Plans.HostingPlans[plan.HostingPlanID]; !exists {
+			g.Config.Codesphere.Plans.HostingPlans[plan.HostingPlanID] = defaults.HostingPlans[plan.HostingPlanID]
+		}
+	}
+
 	plan.Name = name
 	plan.MaxReplicas = maxReplicas
 	g.Config.Codesphere.Plans.WorkspacePlans[1] = plan

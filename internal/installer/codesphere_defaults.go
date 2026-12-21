@@ -112,8 +112,8 @@ var StandardManagedServiceFlags = []string{
 	"ms-in-ls",
 }
 
-// ApplyManagedServiceDefaults adds the bootstrap service catalog and backend values.
-// The pinned package controls application enablement. Explicit catalog and application overrides take precedence.
+// ApplyManagedServiceDefaults adds the bootstrap service catalog and backend settings.
+// Explicit catalog and application overrides take precedence.
 func ApplyManagedServiceDefaults(config *files.RootConfig, version string) {
 	if config.Codesphere.ManagedServices == nil {
 		config.Codesphere.ManagedServices = []files.ManagedServiceConfig{
@@ -155,6 +155,34 @@ func ApplyManagedServiceDefaults(config *files.RootConfig, version string) {
 	}
 
 	config.PcApps = util.DeepMergeMaps(defaults, config.PcApps)
+}
+
+// PcAppsDependencyDefaults deploys the standard platform dependencies independently of feature flags.
+func PcAppsDependencyDefaults(version string) files.ChartValues {
+	applications := VirtualMachineAppDefaults()
+	applications["rabbitmq-operator"] = map[string]any{"enabled": true}
+	applications[MsBackendK8s] = map[string]any{"enabled": true}
+	applications["ms-backend-opensearch"] = map[string]any{"enabled": true}
+
+	if util.InstallVersionAtLeast(version, FluxMinInstallVersion) {
+		applications["flux2"] = map[string]any{"enabled": true}
+	}
+
+	if util.InstallVersionAtLeast(version, clickhouseMinInstallVersion) {
+		applications[MsBackendClickHouse] = map[string]any{"enabled": true}
+	}
+
+	return files.ChartValues{"applications": applications}
+}
+
+// VirtualMachineAppDefaults enables KubeVirt and CDI for VM image import and DataVolumes.
+func VirtualMachineAppDefaults() map[string]any {
+	return map[string]any{
+		"kubevirt-operator": map[string]any{"enabled": true},
+		"kubevirt-cr":       map[string]any{"enabled": true},
+		"cdi-operator":      map[string]any{"enabled": true},
+		"cdi-cr":            map[string]any{"enabled": true},
+	}
 }
 
 // ManagedServiceStorageValues sets the in-cluster RWO defaults for managed service charts.

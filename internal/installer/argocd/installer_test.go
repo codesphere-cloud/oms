@@ -455,7 +455,7 @@ var _ = Describe("Installer.Install", func() {
 			).Return(nil)
 			provision := kube.EXPECT().Update(mock.Anything, mock.MatchedBy(func(secret *corev1.Secret) bool {
 				expectImagePullSecret(secret, "registry.example.com:5000", "mirror-user", "mirror-token")
-				expectImagePullSecret(secret, "images.example.com", "image-user", "image-token")
+				expectImagePullSecret(secret, "images.example.com/team", "image-user", "image-token")
 				Expect(secret.ResourceVersion).To(Equal("3"))
 				Expect(secret.Labels).To(Equal(map[string]string{"team": "platform"}))
 				Expect(secret.Annotations).To(Equal(map[string]string{"custom": "keep"}))
@@ -468,6 +468,27 @@ var _ = Describe("Installer.Install", func() {
 			helmMock.EXPECT().UpgradeChart(mock.Anything, mock.Anything, mock.Anything).Return(nil).NotBefore(provision.Call)
 			Expect(a.Install(context.Background())).To(Succeed())
 		})
+
+		DescribeTable("keeps chart and image credentials for separate repository scopes",
+			func(chartRegistry, imageRegistry, chartScope, imageScope string) {
+				a.OciRegistryURL = chartRegistry
+				a.OciUsername, a.OciPassword = "chart-user", "chart-token"
+				a.ImagePullRegistry = imageRegistry
+				a.ImagePullUsername, a.ImagePullPassword = "image-user", "image-token"
+
+				provision := expectNewImagePullSecret(kube).Run(func(args mock.Arguments) {
+					secret := args.Get(1).(*corev1.Secret)
+					expectImagePullSecret(secret, chartScope, "chart-user", "chart-token")
+					expectImagePullSecret(secret, imageScope, "image-user", "image-token")
+				})
+
+				helmMock.EXPECT().FindRelease("argocd", "argocd").Return(nil, nil)
+				helmMock.EXPECT().InstallChart(mock.Anything, mock.Anything, mock.Anything).Return(nil).NotBefore(provision)
+				Expect(a.Install(context.Background())).To(Succeed())
+			},
+			Entry("different paths on GHCR", "oci://ghcr.io/codesphere-cloud/charts", "ghcr.io/team", "ghcr.io/codesphere-cloud", "ghcr.io/team"),
+			Entry("legacy default image registry", "registry.codesphere.com/codesphere-cloud/charts", "", "registry.codesphere.com/codesphere-cloud", "ghcr.io"),
+		)
 
 		It("preserves user extra objects while provisioning credentials separately", func() {
 			a.OciPassword = "token"

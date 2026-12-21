@@ -419,6 +419,13 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		}
 	}
 
+	version := ""
+	if config.Operations != nil {
+		version = config.Operations.Codesphere.Version
+	}
+
+	config.PcApps = intutil.DeepMergeMaps(installer.PcAppsDependencyDefaults(version), config.PcApps)
+
 	if err := installer.DefaultChartsRegistry(config); err != nil {
 		return fmt.Errorf("resolving pc-apps chart registry: %w", err)
 	}
