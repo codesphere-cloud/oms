@@ -41,12 +41,10 @@ func expectImagePullSecret(secret *corev1.Secret, host, username, password strin
 
 	var decoded map[string]any
 	Expect(json.Unmarshal(secret.Data[corev1.DockerConfigJsonKey], &decoded)).To(Succeed())
-	Expect(decoded).To(Equal(map[string]any{
-		"auths": map[string]any{host: map[string]any{
-			"username": username, "password": password,
-			"auth": base64.StdEncoding.EncodeToString([]byte(username + ":" + password)),
-		}},
-	}))
+	Expect(decoded).To(HaveKeyWithValue("auths", HaveKeyWithValue(host, map[string]any{
+		"username": username, "password": password,
+		"auth": base64.StdEncoding.EncodeToString([]byte(username + ":" + password)),
+	})))
 }
 
 func expectNewImagePullSecret(kube *MockClient) *mock.Call {
@@ -441,6 +439,9 @@ var _ = Describe("Installer.Install", func() {
 			a.OciRegistryURL = "oci://registry.example.com:5000/charts"
 			a.OciUsername = "mirror-user"
 			a.OciPassword = "mirror-token"
+			a.ImagePullRegistry = "images.example.com/team"
+			a.ImagePullUsername = "image-user"
+			a.ImagePullPassword = "image-token"
 
 			kube.EXPECT().Get(mock.Anything, client.ObjectKey{Name: argocd.DefaultNamespace}, mock.AnythingOfType("*v1.Namespace")).Return(nil)
 			kube.EXPECT().Get(mock.Anything, client.ObjectKey{Name: "docker-regcred", Namespace: argocd.DefaultNamespace}, mock.AnythingOfType("*v1.Secret")).Run(
@@ -454,6 +455,7 @@ var _ = Describe("Installer.Install", func() {
 			).Return(nil)
 			provision := kube.EXPECT().Update(mock.Anything, mock.MatchedBy(func(secret *corev1.Secret) bool {
 				expectImagePullSecret(secret, "registry.example.com:5000", "mirror-user", "mirror-token")
+				expectImagePullSecret(secret, "images.example.com", "image-user", "image-token")
 				Expect(secret.ResourceVersion).To(Equal("3"))
 				Expect(secret.Labels).To(Equal(map[string]string{"team": "platform"}))
 				Expect(secret.Annotations).To(Equal(map[string]string{"custom": "keep"}))

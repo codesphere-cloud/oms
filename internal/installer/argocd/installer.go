@@ -6,6 +6,7 @@
 package argocd
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -44,15 +45,18 @@ const UpstreamChartName = "argo-cd"
 
 // InstallerConfig holds all user-facing parameters for an ArgoCD install/upgrade.
 type InstallerConfig struct {
-	PackageChart   string
-	ImageRegistry  string
-	UseUpstream    bool
-	ChartName      string
-	Version        string
-	DatacenterID   string
-	OciUsername    string
-	OciPassword    string
-	OciRegistryURL string
+	PackageChart      string
+	ImageRegistry     string
+	ImagePullRegistry string
+	ImagePullUsername string
+	ImagePullPassword string
+	UseUpstream       bool
+	ChartName         string
+	Version           string
+	DatacenterID      string
+	OciUsername       string
+	OciPassword       string
+	OciRegistryURL    string
 	// OciRegistryCAFile is the certificate authority of the OCI registry, needed when its
 	// certificate is not signed by a public authority.
 	OciRegistryCAFile string
@@ -333,26 +337,23 @@ func (a *Installer) provisionImagePullSecret(ctx context.Context, desired *corev
 
 // imagePullSecret supplies credentials before the chart's Redis pre-install job runs.
 func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
-	if a.OciPassword == "" {
+	auths := map[string]map[string]string{}
+
+	host := cmp.Or(installer.RegistryHost(a.OciRegistryURL), "ghcr.io")
+	if a.OciPassword != "" {
+		auths[host] = registryAuth(a.OciUsername, a.OciPassword)
+	}
+
+	imageHost := installer.RegistryHost(a.ImagePullRegistry)
+	if imageHost != "" && a.ImagePullPassword != "" {
+		auths[imageHost] = registryAuth(a.ImagePullUsername, a.ImagePullPassword)
+	}
+
+	if len(auths) == 0 {
 		return nil, nil
 	}
 
-	host := installer.RegistryHost(a.OciRegistryURL)
-	if host == "" {
-		host = "ghcr.io"
-	}
-
-	username := ociUsernameOrDefault(a.OciUsername)
-
-	config, err := json.Marshal(map[string]any{
-		"auths": map[string]any{
-			host: map[string]string{
-				"username": username,
-				"password": a.OciPassword,
-				"auth":     base64.StdEncoding.EncodeToString([]byte(username + ":" + a.OciPassword)),
-			},
-		},
-	})
+	config, err := json.Marshal(map[string]any{"auths": auths})
 	if err != nil {
 		return nil, fmt.Errorf("encoding ArgoCD image pull credentials: %w", err)
 	}
@@ -362,6 +363,16 @@ func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 		Type:       corev1.SecretTypeDockerConfigJson,
 		Data:       map[string][]byte{corev1.DockerConfigJsonKey: config},
 	}, nil
+}
+
+func registryAuth(username, password string) map[string]string {
+	username = ociUsernameOrDefault(username)
+
+	return map[string]string{
+		"username": username,
+		"password": password,
+		"auth":     base64.StdEncoding.EncodeToString([]byte(username + ":" + password)),
+	}
 }
 
 // configureRegistryCA adds the OCI registry's certificate authority to Helm's registry client

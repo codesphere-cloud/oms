@@ -345,7 +345,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	dc.InstallConfig.Cluster.Gateway.Override = gatewayIPOverride(dc.InstallConfig.Cluster.Gateway.Override, dc.GatewayIP)
 	dc.InstallConfig.Cluster.PublicGateway.Override = gatewayIPOverride(dc.InstallConfig.Cluster.PublicGateway.Override, dc.PublicGatewayIP)
 
-	applySSHProxyServiceDefaults(dc)
+	b.applyPcAppsDefaults(dc)
 	installer.ApplyManagedServiceDefaults(dc.InstallConfig, b.Env.InstallVersion)
 
 	if err := b.applyCertificateConfig(dc); err != nil {
@@ -838,6 +838,61 @@ func applySSHProxyServiceDefaults(dc *datacenter.DataCenter) {
 
 	service.Annotations["cloud.google.com/load-balancer-ipv4"] = dc.SSHProxyIP
 }
+
+func (b *Bootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
+	applySSHProxyServiceDefaults(dc)
+	dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
+		"applications": map[string]any{
+			"rabbitmq-operator": map[string]any{
+				"enabled": true,
+			},
+			"ms-backend-k8s": map[string]any{
+				"enabled": true,
+			},
+			"ms-backend-opensearch": map[string]any{
+				"enabled": true,
+			},
+			// KubeVirt and CDI are needed for VM image import/DataVolumes; the
+			// pc-applications chart ships both disabled by default.
+			"kubevirt-operator": map[string]any{
+				"enabled": true,
+			},
+			"kubevirt-cr": map[string]any{
+				"enabled": true,
+			},
+			"cdi-operator": map[string]any{
+				"enabled": true,
+			},
+			"cdi-cr": map[string]any{
+				"enabled": true,
+			},
+		},
+	})
+
+	if util.InstallVersionAtLeast(b.Env.InstallVersion, legacyClickhouseMinVersion) {
+		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
+			"applications": map[string]any{
+				"ms-backend-clickhouse": map[string]any{
+					"enabled": true,
+				},
+			},
+		})
+	}
+
+	// Flux installs the Helm releases of the vcluster-helm-integration flag. The pc-applications
+	// chart ships it disabled by default.
+	if util.InstallVersionAtLeast(b.Env.InstallVersion, installer.FluxMinInstallVersion) {
+		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
+			"applications": map[string]any{
+				"flux2": map[string]any{
+					"enabled": true,
+				},
+			},
+		})
+	}
+}
+
+const legacyClickhouseMinVersion = "v1.119.0"
 
 // openfgaBackupSAName is the service account whose HMAC key authenticates OpenFGA
 // database backups against the S3-compatible Cloud Storage endpoint.

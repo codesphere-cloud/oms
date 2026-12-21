@@ -8,16 +8,19 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	"github.com/codesphere-cloud/oms/internal/util"
+	"k8s.io/apimachinery/pkg/util/validation"
 )
 
 // CollectInteractively asks the operator for the install config. An interrupt (ctx cancelled)
 // ends the process at the next question instead of collecting further answers.
 func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
+	g.pendingRegistryKey = nil
 	prompter := prompt.NewPrompter(ctx, true)
 
 	g.collectCodespherePackageConfig(prompter)
@@ -44,14 +47,29 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 		return fmt.Errorf("collect authentication configuration: %w", err)
 	}
 
-	if prompter.Bool("Configure the standard Codesphere managed services", true) {
-		version := ""
-		if g.Config.Operations != nil {
-			version = g.Config.Operations.Codesphere.Version
+	version := ""
+	if g.Config.Operations != nil {
+		version = g.Config.Operations.Codesphere.Version
+	}
+
+	if prompter.Bool("Configure the standard Codesphere managed services", version != "") {
+		if version == "" {
+			version = prompter.String("Codesphere package version for managed-service defaults", "")
+			if version == "" {
+				return fmt.Errorf("a Codesphere package version is required to configure standard managed services")
+			}
+
+			g.Config.SetCodespherePackage(version, "")
 		}
 
 		ApplyManagedServiceDefaults(g.Config, version)
-		g.Config.Codesphere.Internal = util.AppendUnique(g.Config.Codesphere.Internal, StandardManagedServiceFlags...)
+
+		for _, flag := range StandardManagedServiceFlags {
+			// The wizard does not opt into Flux on behalf of the pinned package.
+			if flag != "vcluster-helm-integration" {
+				g.Config.Codesphere.Internal = util.AppendUnique(g.Config.Codesphere.Internal, flag)
+			}
+		}
 	}
 
 	return nil
@@ -180,6 +198,11 @@ func (g *InstallConfig) collectRegistryConfig(ctx context.Context, prompter *pro
 	log.Println("\n=== Container Registry Configuration ===")
 
 	registry := g.Config.Registry
+	previousServer := registry.Server
+
+	if g.Config.InCluster() {
+		log.Println("Non-GHCR image registries require Kubernetes 1.34 or newer. On older clusters or when mutating admission policies are unavailable, choose ghcr.io for images and add registry.codesphere.com for charts.")
+	}
 
 	server, err := NormalizeRegistry(prompter.String("Container registry server", cmp.Or(registry.Server, CodesphereRegistryURL)))
 	if err != nil {
@@ -196,6 +219,12 @@ func (g *InstallConfig) collectRegistryConfig(ctx context.Context, prompter *pro
 	username, password, err := g.collectRegistryLogin(ctx, prompter, server, files.SecretRegistryPassword)
 	if err != nil {
 		return err
+	}
+
+	if password == "" && !g.willGenerateRegistryPassword(files.SecretRegistryPassword) {
+		if previousServer != server || g.Vault == nil || g.Vault.Password(files.SecretRegistryPassword) == "" {
+			return fmt.Errorf("a credential is required for the primary registry %q", server)
+		}
 	}
 
 	g.saveRegistryLogin(files.SecretRegistryUsername, files.SecretRegistryPassword, username, password)
@@ -251,11 +280,20 @@ func (g *InstallConfig) collectAdditionalRegistry(ctx context.Context, prompter 
 	}
 
 	name := prompter.String("Additional registry name (used to name its vault entries)", defaultName)
-	if name == "" || strings.ContainsAny(name, " \t") {
-		return fmt.Errorf("additional registry name must be nonempty and contain no spaces")
-	}
+	usernameKey := files.AdditionalRegistryUsernameSecret(name)
 
 	passwordKey := files.AdditionalRegistryPasswordSecret(name)
+	if name == "" || len(validation.IsConfigMapKey(usernameKey+".password")) != 0 || len(validation.IsConfigMapKey(passwordKey+".password")) != 0 {
+		return fmt.Errorf("invalid additional registry name %q: it must produce valid Kubernetes Secret keys", name)
+	}
+
+	if isCodesphereRegistry(server) && g.Config.InCluster() && name != files.CodesphereRegistryName {
+		return fmt.Errorf("name the additional Codesphere chart registry %q", files.CodesphereRegistryName)
+	}
+
+	if slices.ContainsFunc(g.Config.AdditionalRegistries, func(registry files.AdditionalRegistryConfig) bool { return registry.Name == name }) {
+		return fmt.Errorf("additional registry name %q is already in use", name)
+	}
 
 	username, password, err := g.collectRegistryLogin(ctx, prompter, server, passwordKey)
 	if err != nil {
@@ -267,7 +305,7 @@ func (g *InstallConfig) collectAdditionalRegistry(ctx context.Context, prompter 
 	}
 
 	g.Config.SetAdditionalRegistry(files.AdditionalRegistryConfig{Name: name, Registry: server})
-	g.saveRegistryLogin(files.AdditionalRegistryUsernameSecret(name), passwordKey, username, password)
+	g.saveRegistryLogin(usernameKey, passwordKey, username, password)
 
 	return nil
 }
@@ -609,9 +647,16 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 	}
 
 	g.Config.Codesphere.Domain = g.collectString(prompter, "Domain users visit to manage resources deployed on Codesphere", defaultDomain)
+
+	workspaceDomain := g.Config.Codesphere.WorkspaceHostingBaseDomain
+	if workspaceDomain == "" || (g.profileWorkspaceDomain && workspaceDomain == defaultWorkspaceDomain) {
+		workspaceDomain = "ws." + g.Config.Codesphere.Domain
+	}
+
 	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter,
 		"Workspace base domain (create a wildcard DNS record for *.<workspace base domain> pointing to the public gateway)",
-		"ws."+g.Config.Codesphere.Domain)
+		workspaceDomain)
+	g.profileWorkspaceDomain = false
 	g.Config.Codesphere.PublicIP = g.collectString(prompter, "Public IP custom domains' A records point to (public gateway IP)", g.Config.Codesphere.PublicIP)
 	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter,
 		"Base domain for CNAME targets Codesphere gives users when they connect their own domains", defaultCustomDomain)

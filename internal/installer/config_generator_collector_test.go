@@ -26,6 +26,8 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "")
 
 		manager = newPlainInstallConfigManager()
+		manager.GetInstallConfig().Registry.Server = installer.CodesphereRegistryURL
+		manager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: "existing-portal-key"}})
 	})
 
 	Describe("CollectInteractively", func() {
@@ -134,6 +136,21 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			}))
 			Expect(vault.Password(files.AdditionalRegistryUsernameSecret("backup"))).To(Equal("backup-user"))
 			Expect(vault.Password(files.AdditionalRegistryPasswordSecret("backup"))).To(Equal("backup-token"))
+		})
+
+		It("rejects a missing primary registry credential", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			manager.SetVault(&files.InstallVault{})
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(MatchError(ContainSubstring("a credential is required for the primary registry")))
 		})
 
 		It("asks for a registry username and password when using another main registry", func() {

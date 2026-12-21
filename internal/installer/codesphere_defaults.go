@@ -112,8 +112,8 @@ var StandardManagedServiceFlags = []string{
 	"ms-in-ls",
 }
 
-// ApplyManagedServiceDefaults adds the bootstrap service catalog and its opt-in
-// applications. Explicit catalog and application overrides take precedence.
+// ApplyManagedServiceDefaults adds the bootstrap service catalog and backend values.
+// The pinned package controls application enablement. Explicit catalog and application overrides take precedence.
 func ApplyManagedServiceDefaults(config *files.RootConfig, version string) {
 	if config.Codesphere.ManagedServices == nil {
 		config.Codesphere.ManagedServices = []files.ManagedServiceConfig{
@@ -139,21 +139,7 @@ func ApplyManagedServiceDefaults(config *files.RootConfig, version string) {
 		}
 	}
 
-	applications := map[string]any{
-		"rabbitmq-operator":     map[string]any{"enabled": true},
-		MsBackendK8s:            map[string]any{"enabled": true},
-		"ms-backend-opensearch": map[string]any{"enabled": true},
-	}
-
-	applications = util.DeepMergeMaps(applications, VirtualMachineAppDefaults())
-	if util.InstallVersionAtLeast(version, FluxMinInstallVersion) {
-		applications["flux2"] = map[string]any{"enabled": true}
-	}
-
-	if util.InstallVersionAtLeast(version, clickhouseMinInstallVersion) {
-		applications[MsBackendClickHouse] = map[string]any{"enabled": true}
-	}
-
+	applications := map[string]any{}
 	if util.InstallVersionAtLeast(version, documentDBMinInstallVersion) {
 		applications[MsBackendPostgres] = map[string]any{"valuesObject": map[string]any{
 			"documentdb": map[string]any{"enabled": true},
@@ -169,16 +155,6 @@ func ApplyManagedServiceDefaults(config *files.RootConfig, version string) {
 	}
 
 	config.PcApps = util.DeepMergeMaps(defaults, config.PcApps)
-}
-
-// VirtualMachineAppDefaults enables the opt-in KubeVirt and CDI applications.
-func VirtualMachineAppDefaults() map[string]any {
-	return map[string]any{
-		"kubevirt-operator": map[string]any{"enabled": true},
-		"kubevirt-cr":       map[string]any{"enabled": true},
-		"cdi-operator":      map[string]any{"enabled": true},
-		"cdi-cr":            map[string]any{"enabled": true},
-	}
 }
 
 // ManagedServiceStorageValues sets the in-cluster RWO defaults for managed service charts.

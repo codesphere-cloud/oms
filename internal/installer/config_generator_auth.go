@@ -38,6 +38,10 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 	}
 
 	useOIDC := prompter.Bool("Enable sign-in with an OpenID Connect identity provider", oidc.Enabled)
+	if !config.Features[emailSignInFeature] && !useOIDC {
+		return fmt.Errorf("enable email sign-in or OpenID Connect sign-in")
+	}
+
 	if useOIDC {
 		if err := g.collectOIDCConfig(prompter, oidc); err != nil {
 			return err
@@ -103,9 +107,9 @@ func (g *InstallConfig) collectOIDCConfig(prompter *prompt.StdinPrompter, existi
 	issuerURL := prompter.String("OIDC issuer URL from the identity provider", existing.IssuerURL)
 
 	issuer, err := url.Parse(issuerURL)
-	if err != nil || issuer.Hostname() == "" || (issuer.Scheme != "https" && issuer.Scheme != "http") ||
+	if err != nil || issuer.Hostname() == "" || issuer.Scheme != "https" ||
 		issuer.User != nil || issuer.RawQuery != "" || issuer.ForceQuery || issuer.Fragment != "" {
-		return fmt.Errorf("OIDC issuer URL must be an absolute HTTP or HTTPS URL without credentials, a query or a fragment")
+		return fmt.Errorf("OIDC issuer URL must be an absolute HTTPS URL without credentials, a query or a fragment")
 	}
 
 	clientID := prompter.String("OIDC client ID", g.Vault.Password(files.SecretOidcClientID))

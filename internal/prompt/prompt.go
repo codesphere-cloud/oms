@@ -9,7 +9,9 @@ package prompt
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"strconv"
@@ -96,18 +98,27 @@ func (p *StdinPrompter) Secret(question string) (string, error) {
 		return "", nil
 	}
 
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return p.String(question, ""), nil
-	}
-
 	p.exitIfInterrupted()
 	log.Printf("%s: ", question)
+
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		line, err := p.reader.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("read secret: %w", err)
+		}
+
+		if line, ok := strings.CutSuffix(line, "\n"); ok {
+			return strings.TrimSuffix(line, "\r"), nil
+		}
+
+		return line, nil
+	}
 
 	secret, err := ReadPassword(p.ctx, OSTerminal{}, fd)
 	_, _ = fmt.Fprintln(os.Stderr)
 
-	return strings.TrimSpace(string(secret)), err
+	return string(secret), err
 }
 
 // Int asks for a number, falling back to the default when the answer is not one.
