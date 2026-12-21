@@ -490,15 +490,11 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 
 	g.Config.Codesphere.Domain = g.collectString(prompter, "Domain users visit to manage resources deployed on Codesphere", defaultDomain)
 
-	workspaceDomain := g.Config.Codesphere.WorkspaceHostingBaseDomain
-	if workspaceDomain == "" || (g.profileWorkspaceDomain && workspaceDomain == defaultWorkspaceDomain) {
-		workspaceDomain = "ws." + g.Config.Codesphere.Domain
-	}
+	workspaceDomain := cmp.Or(g.Config.Codesphere.WorkspaceHostingBaseDomain, "ws."+g.Config.Codesphere.Domain)
 
 	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter,
 		"Workspace base domain (create a wildcard DNS record for *.<workspace base domain> pointing to the public gateway)",
 		workspaceDomain)
-	g.profileWorkspaceDomain = false
 	g.Config.Codesphere.PublicIP = g.collectString(prompter, "Public IP custom domains' A records point to (public gateway IP)", g.Config.Codesphere.PublicIP)
 	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter,
 		"Base domain for CNAME targets Codesphere gives users when they connect their own domains", defaultCustomDomain)

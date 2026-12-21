@@ -134,7 +134,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.platform.example.net"))
 		})
 
-		It("preserves a saved workspace domain even if it matches the profile placeholder", func() {
+		It("preserves an explicitly configured ws.local workspace domain", func() {
 			config := manager.GetInstallConfig()
 			config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
 

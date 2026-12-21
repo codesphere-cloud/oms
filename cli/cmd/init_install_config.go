@@ -393,6 +393,10 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 		}
 
 		c.updateConfigFromOpts(config, icg.GetVault())
+
+		if config.Codesphere.WorkspaceHostingBaseDomain == "" {
+			config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+		}
 	}
 
 	config := icg.GetInstallConfig()

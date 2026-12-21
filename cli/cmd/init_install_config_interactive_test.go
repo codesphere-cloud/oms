@@ -63,7 +63,7 @@ var _ = Describe("Interactive profile usage", func() {
 
 			// Codesphere domain should be set
 			Expect(config.Codesphere.Domain).To(Equal("codesphere.local"))
-			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.local"))
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(BeEmpty())
 			Expect(config.Codesphere.CustomDomains.CNameBaseDomain).To(Equal("custom.local"))
 
 			// Apply resource profile
@@ -125,6 +125,7 @@ var _ = Describe("Interactive profile usage", func() {
 			config := icg.GetInstallConfig()
 			Expect(config.Datacenter.Name).To(Equal("dev"))
 			Expect(config.Codesphere.Domain).To(Equal("codesphere.local"))
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.local"))
 		})
 	})
 

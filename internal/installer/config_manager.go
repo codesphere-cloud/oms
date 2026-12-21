@@ -54,12 +54,11 @@ type InstallConfigManager interface {
 
 // InstallConfig is the InstallConfigManager for an install config and its vault.
 type InstallConfig struct {
-	fileIO                 util.FileIO
-	Config                 *files.RootConfig
-	Vault                  *files.InstallVault
-	vaultType              vault.Type
-	vaultAgeKey            string
-	profileWorkspaceDomain bool
+	fileIO      util.FileIO
+	Config      *files.RootConfig
+	Vault       *files.InstallVault
+	vaultType   vault.Type
+	vaultAgeKey string
 }
 
 // SetFileIO overrides the file I/O implementation (useful for testing).
@@ -127,7 +126,7 @@ func (g *InstallConfig) LoadInstallConfigFromFile(configPath string) error {
 		return fmt.Errorf("failed to unmarshal %s: %w", configPath, err)
 	}
 
-	g.SetInstallConfig(&config)
+	g.Config = &config
 
 	return nil
 }
@@ -475,7 +474,6 @@ func (g *InstallConfig) GetVault() *files.InstallVault {
 // instead of a profile or a file.
 func (g *InstallConfig) SetInstallConfig(config *files.RootConfig) {
 	g.Config = config
-	g.profileWorkspaceDomain = false
 }
 
 // SetVault replaces the managed vault, so a caller can seed it from another source instead of a
