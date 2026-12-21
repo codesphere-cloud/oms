@@ -56,7 +56,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			config.Postgres = files.PostgresConfig{}
 			config.Ceph = files.CephConfig{}
 			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n" +
-				strings.Repeat("\n", 8) + "10.244.0.0/16\n10.96.0.0/12\n"
+				strings.Repeat("\n", 6) + "10.244.0.0/16\n10.96.0.0/12\n"
 			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
 			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
 			stdin, err := os.Open(inputPath)
@@ -137,7 +137,9 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		It("preserves a saved workspace domain even if it matches the profile placeholder", func() {
 			config := manager.GetInstallConfig()
 			config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+
 			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
 			config.Codesphere.Domain = "platform.example.net"
 
 			stdin, err := os.Open(os.DevNull)
