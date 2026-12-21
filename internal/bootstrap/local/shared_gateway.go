@@ -4,16 +4,24 @@
 package local
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
+
+	argov1alpha1 "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -21,12 +29,15 @@ import (
 )
 
 const (
-	sharedSSHPort        = 2222
-	edgeName             = "codesphere-edge"
-	sharedEdgeTLSChart   = "shared-edge-tls"
-	sharedEdgeTLSVersion = "0.1.0"
-	platformGateway      = "gateway-controller"
-	publicGateway        = "public-gateway-controller"
+	sharedSSHPort               = 2222
+	edgeName                    = "codesphere-edge"
+	sharedEdgeTLSChart          = "shared-edge-tls"
+	sharedEdgeTLSVersion        = "0.1.0"
+	platformGateway             = "gateway-controller"
+	publicGateway               = "public-gateway-controller"
+	sharedTLSHandoffTimeout     = 2 * time.Minute
+	sharedTLSRollbackTimeout    = 5 * time.Minute
+	sharedTLSRollbackPollPeriod = 2 * time.Second
 )
 
 // Keep the two existing GatewayClasses and EnvoyProxy configurations intact.
@@ -67,6 +78,11 @@ func (b *Bootstrapper) ExposeSharedGateway() error {
 		return fmt.Errorf("invalid Codesphere domain for shared gateway: %q", domain)
 	}
 
+	legacy, err := b.legacyEdgeTLSListener()
+	if err != nil {
+		return err
+	}
+
 	if err := b.installSharedEdgeTLS(domain); err != nil {
 		return err
 	}
@@ -77,22 +93,124 @@ func (b *Bootstrapper) ExposeSharedGateway() error {
 		return fmt.Errorf("wait for shared edge TLS resources: %w", err)
 	}
 
-	if err := b.reconcileSharedGateway(domain); err != nil {
-		return err
+	err = b.reconcileSharedGateway(domain)
+	if err == nil {
+		err = b.waitForSharedEdgeTLS(legacy != nil)
 	}
 
-	if err := argocd.WaitForAppFreshlySyncedAndHealthy(b.ctx, b.kubeClient, sharedEdgeTLSChart); err != nil {
-		return fmt.Errorf("wait for shared edge TLS: %w", err)
+	if err != nil {
+		if legacy != nil {
+			return errors.Join(err, b.restoreLegacyEdgeTLS(*legacy))
+		}
+
+		return err
 	}
 
 	return b.deleteLegacyEdgeTLSRoutes()
 }
 
+func (b *Bootstrapper) waitForSharedEdgeTLS(handoff bool) error {
+	ctx := b.ctx
+
+	if handoff {
+		// Limit the interruption while neither proxy can yet serve port 443.
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeout(ctx, sharedTLSHandoffTimeout)
+		defer cancel()
+	}
+
+	if err := argocd.WaitForAppFreshlySyncedAndHealthy(ctx, b.kubeClient, sharedEdgeTLSChart); err != nil {
+		return fmt.Errorf("wait for shared edge TLS: %w", err)
+	}
+
+	return nil
+}
+
+func (b *Bootstrapper) legacyEdgeTLSListener() (*gwv1.Listener, error) {
+	gateway := &gwv1.Gateway{}
+	key := client.ObjectKey{Name: edgeName, Namespace: codesphereNamespace}
+
+	if err := b.kubeClient.Get(b.ctx, key, gateway); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, nil
+		}
+
+		return nil, fmt.Errorf("check for legacy shared edge TLS listener: %w", err)
+	}
+
+	for _, listener := range gateway.Spec.Listeners {
+		if listener.Name == "tls" && listener.Port == 443 && listener.Protocol == gwv1.TLSProtocolType {
+			return listener.DeepCopy(), nil
+		}
+	}
+
+	return nil, nil
+}
+
+func (b *Bootstrapper) restoreLegacyEdgeTLS(listener gwv1.Listener) error {
+	// Complete the rollback even if the user cancelled the health wait.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(b.ctx), sharedTLSRollbackTimeout)
+	defer cancel()
+
+	app := &argov1alpha1.Application{
+		ObjectMeta: metav1.ObjectMeta{Name: sharedEdgeTLSChart, Namespace: argocd.DefaultNamespace},
+	}
+	if err := b.removeSharedEdgeTLSApplication(ctx, app); err != nil {
+		return err
+	}
+
+	key := client.ObjectKey{Name: edgeName, Namespace: codesphereNamespace}
+
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		gateway := &gwv1.Gateway{}
+		if err := b.kubeClient.Get(ctx, key, gateway); err != nil {
+			return fmt.Errorf("read edge Gateway for rollback: %w", err)
+		}
+
+		for _, existing := range gateway.Spec.Listeners {
+			if existing.Name == listener.Name {
+				return nil
+			}
+		}
+
+		gateway.Spec.Listeners = append(gateway.Spec.Listeners, listener)
+
+		return b.kubeClient.Update(ctx, gateway)
+	})
+	if err != nil {
+		return fmt.Errorf("restore legacy shared edge TLS listener: %w", err)
+	}
+
+	return nil
+}
+
+func (b *Bootstrapper) removeSharedEdgeTLSApplication(ctx context.Context, app *argov1alpha1.Application) error {
+	// Argo CD's foreground Application finalizer waits for its resources to
+	// disappear before the Application is deleted.
+	if err := client.IgnoreNotFound(b.kubeClient.Delete(ctx, app)); err != nil {
+		return fmt.Errorf("delete failed shared edge TLS Application: %w", err)
+	}
+
+	key := client.ObjectKeyFromObject(app)
+
+	err := wait.PollUntilContextCancel(ctx, sharedTLSRollbackPollPeriod, true, func(ctx context.Context) (bool, error) {
+		err := b.kubeClient.Get(ctx, key, &argov1alpha1.Application{})
+		return apierrors.IsNotFound(err), client.IgnoreNotFound(err)
+	})
+	if err != nil {
+		return fmt.Errorf("wait for failed shared edge TLS Application to be deleted: %w", err)
+	}
+
+	return nil
+}
+
 func (b *Bootstrapper) installSharedEdgeTLS(domain string) error {
 	app, err := installer.NewOCIChartApplication(b.kubeClient, sharedEdgeTLSChart, sharedEdgeTLSVersion, installer.AppOfAppsConfig{
-		Name:        sharedEdgeTLSChart,
-		ReleaseName: sharedEdgeTLSChart,
-		Namespace:   codesphereNamespace,
+		Name:                   sharedEdgeTLSChart,
+		ReleaseName:            sharedEdgeTLSChart,
+		Namespace:              codesphereNamespace,
+		DeleteResourcesWithApp: true,
 		ValuesOverride: map[string]any{
 			"platformDomain":  domain,
 			"platformBackend": platformGateway + "." + codesphereNamespace + ".svc.cluster.local",
@@ -119,10 +237,6 @@ func (b *Bootstrapper) reconcileSharedGateway(domain string) error {
 		return err
 	}
 
-	if err := b.createEdgeGateway(); err != nil {
-		return err
-	}
-
 	for _, name := range []string{"codesphere-edge-platform-http", "codesphere-edge-workspace-http"} {
 		route := &gwv1.HTTPRoute{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: codesphereNamespace}}
 		if _, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, route, func() error {
@@ -145,7 +259,7 @@ func (b *Bootstrapper) reconcileSharedGateway(domain string) error {
 		return fmt.Errorf("create TCPRoute %s: %w", ssh.Name, err)
 	}
 
-	return nil
+	return b.createEdgeGateway()
 }
 
 func (b *Bootstrapper) createEdgeEnvoyProxy() error {

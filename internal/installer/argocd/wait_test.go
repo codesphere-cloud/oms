@@ -6,6 +6,7 @@ package argocd_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/argoproj/argo-cd/gitops-engine/pkg/health"
@@ -92,6 +93,38 @@ var _ = Describe("WaitForAppFreshlySyncedAndHealthy", func() {
 		defer cancel()
 
 		Expect(argocd.WaitForAppFreshlySynced(ctx, kubeClient, app.Name)).To(Succeed())
+	})
+
+	It("requires a current Synced comparison for the sync-only wait even after a successful operation", func() {
+		app := application(source(`{}`), source(`{}`), health.HealthStatusHealthy, argov1alpha1.SyncStatusCodeOutOfSync)
+		app.Status.ReconciledAt = &afterSync
+		app.Status.OperationState = &argov1alpha1.OperationState{
+			Phase:      synccommon.OperationSucceeded,
+			SyncResult: &argov1alpha1.SyncOperationResult{Source: *app.Spec.Source},
+			FinishedAt: &syncFinishedAt,
+		}
+
+		scheme := runtime.NewScheme()
+		Expect(argov1alpha1.AddToScheme(scheme)).To(Succeed())
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(app).
+			WithInterceptorFuncs(interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					defer cancel()
+
+					if err := c.Get(ctx, key, obj, opts...); err != nil {
+						return fmt.Errorf("read the OutOfSync application: %w", err)
+					}
+
+					return nil
+				},
+			}).Build()
+
+		Expect(argocd.WaitForAppFreshlySynced(ctx, kubeClient, app.Name)).To(MatchError(context.Canceled))
+		Expect(wait(app)).To(Succeed())
 	})
 
 	It("synced to the values of an earlier source -> keeps waiting", func() {
