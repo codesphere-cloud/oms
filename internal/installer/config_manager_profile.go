@@ -18,6 +18,8 @@ const (
 	ProfileMinimal     = "minimal"
 )
 
+const defaultWorkspaceDomain = "ws.local"
+
 func (g *InstallConfig) applyCommonProperties() {
 	if g.Config == nil {
 		g.Config = &files.RootConfig{}
@@ -124,7 +126,8 @@ func (g *InstallConfig) applyCommonProperties() {
 	}
 
 	if g.Config.Codesphere.WorkspaceHostingBaseDomain == "" {
-		g.Config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+		g.Config.Codesphere.WorkspaceHostingBaseDomain = defaultWorkspaceDomain
+		g.profileWorkspaceDomain = true
 	}
 
 	if g.Config.Codesphere.PublicIP == "" {

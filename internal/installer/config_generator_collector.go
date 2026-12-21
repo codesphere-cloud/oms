@@ -150,7 +150,10 @@ func (g *InstallConfig) collectDatacenterConfig(prompter prompt.Prompter) {
 	g.Config.Datacenter.Name = g.collectString(prompter, "Datacenter name", g.Config.Datacenter.Name)
 	g.Config.Datacenter.City = g.collectString(prompter, "Datacenter city", g.Config.Datacenter.City)
 	g.Config.Datacenter.CountryCode = g.collectString(prompter, "Country code", g.Config.Datacenter.CountryCode)
-	g.Config.Secrets.BaseDir = g.collectString(prompter, "Secrets base directory", "/root/secrets")
+
+	if !g.Config.InCluster() {
+		g.Config.Secrets.BaseDir = g.collectString(prompter, "Secrets base directory on the installer host (contains prod.vault.yaml)", cmp.Or(g.Config.Secrets.BaseDir, "/root/secrets"))
+	}
 }
 
 func (g *InstallConfig) collectRegistryConfig(prompter prompt.Prompter) {
@@ -246,7 +249,11 @@ func (g *InstallConfig) collectCephConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectK8sConfig(prompter prompt.Prompter) {
 	log.Println("\n=== Kubernetes Configuration ===")
 
-	g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere && !g.Config.InCluster())
+	if g.Config.InCluster() {
+		g.Config.Kubernetes.ManagedByCodesphere = false
+	} else {
+		g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
+	}
 
 	if g.Config.Kubernetes.ManagedByCodesphere {
 		defaultAPIServerHost := g.Config.Kubernetes.APIServerHost
@@ -471,11 +478,6 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 		defaultDomain = "codesphere.yourcompany.com"
 	}
 
-	defaultWorkspaceDomain := g.Config.Codesphere.WorkspaceHostingBaseDomain
-	if defaultWorkspaceDomain == "" {
-		defaultWorkspaceDomain = "ws.yourcompany.com"
-	}
-
 	defaultCustomDomain := g.Config.Codesphere.CustomDomains.CNameBaseDomain
 	if defaultCustomDomain == "" {
 		defaultCustomDomain = "custom.yourcompany.com"
@@ -486,10 +488,22 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 		defaultDNSServers = []string{"1.1.1.1", "8.8.8.8"}
 	}
 
-	g.Config.Codesphere.Domain = g.collectString(prompter, "Main Codesphere domain", defaultDomain)
-	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter, "Workspace base domain (*.domain should point to public gateway)", defaultWorkspaceDomain)
+	g.Config.Codesphere.Domain = g.collectString(prompter, "Domain users visit to manage resources deployed on Codesphere", defaultDomain)
+
+	workspaceDomain := g.Config.Codesphere.WorkspaceHostingBaseDomain
+	if workspaceDomain == "" || (g.profileWorkspaceDomain && workspaceDomain == defaultWorkspaceDomain) {
+		workspaceDomain = "ws." + g.Config.Codesphere.Domain
+	}
+
+	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter,
+		"Workspace base domain (create a wildcard DNS record for *.<workspace base domain> pointing to the public gateway)",
+		workspaceDomain)
+	g.profileWorkspaceDomain = false
 	g.Config.Codesphere.PublicIP = g.collectString(prompter, "Public IP custom domains' A records point to (public gateway IP)", g.Config.Codesphere.PublicIP)
-	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter, "Custom domain CNAME base", defaultCustomDomain)
+	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter,
+		"Base domain for CNAME targets Codesphere gives users when they connect their own domains", defaultCustomDomain)
+	log.Printf("Point the wildcard DNS record *.%d.%s to the public gateway so those CNAME targets resolve.",
+		g.Config.Datacenter.ID, g.Config.Codesphere.CustomDomains.CNameBaseDomain)
 	g.Config.Codesphere.DNSServers = g.collectStringSlice(prompter, "DNS servers (comma-separated)", defaultDNSServers)
 	g.collectSSHWorkspaceProxyConfig(prompter)
 
