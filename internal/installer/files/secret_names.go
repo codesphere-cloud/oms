@@ -75,6 +75,9 @@ const (
 	// Mounter
 	SecretMounterHmacSecret = "mounterHmacSecret"
 
+	// Workspace proxy
+	SecretWorkspaceProxyGrantReceiptSecret = "workspaceProxyGrantReceiptSecret"
+
 	// Nix
 	SecretPrivNixSigningKey = "privNixSigningKey"
 	SecretPubNixSigningKey  = "pubNixSigningKey"

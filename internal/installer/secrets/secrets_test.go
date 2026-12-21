@@ -125,6 +125,28 @@ var _ = Describe("EnsureMounterHmacSecret", func() {
 	})
 })
 
+var _ = Describe("EnsureWorkspaceProxyGrantReceiptSecret", func() {
+	It("creates a 64-character hex secret", func() {
+		vault := newVault()
+		Expect(secrets.EnsureWorkspaceProxyGrantReceiptSecret(vault)).To(Succeed())
+
+		secret := vault.GetSecret(files.SecretWorkspaceProxyGrantReceiptSecret)
+		Expect(secret).NotTo(BeNil())
+		Expect(secret.Fields.Password).To(MatchRegexp("^[0-9a-f]{64}$"))
+	})
+
+	It("keeps an existing secret", func() {
+		vault := newVault()
+		vault.SetSecret(files.SecretEntry{
+			Name:   files.SecretWorkspaceProxyGrantReceiptSecret,
+			Fields: &files.SecretFields{Password: "current-value"},
+		})
+
+		Expect(secrets.EnsureWorkspaceProxyGrantReceiptSecret(vault)).To(Succeed())
+		Expect(vault.GetSecret(files.SecretWorkspaceProxyGrantReceiptSecret).Fields.Password).To(Equal("current-value"))
+	})
+})
+
 var _ = Describe("EnsureOpenFgaPresharedKey", func() {
 	It("creates a 64-character hex secret", func() {
 		vault := newVault()
