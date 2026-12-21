@@ -24,12 +24,16 @@ var _ = Describe("Install config authentication", func() {
 	collect := func(answers string) error {
 		reader, writer, err := os.Pipe()
 		Expect(err).NotTo(HaveOccurred())
+
 		originalStdin := os.Stdin
 		os.Stdin = reader
+
 		DeferCleanup(func() {
 			os.Stdin = originalStdin
+
 			Expect(reader.Close()).To(Succeed())
 		})
+
 		_, err = writer.WriteString(answers)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(writer.Close()).To(Succeed())
