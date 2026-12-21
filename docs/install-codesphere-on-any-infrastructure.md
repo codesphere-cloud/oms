@@ -236,7 +236,7 @@ Codesphere images are pulled directly from GitHub Container Registry. Every k0s 
 
 Request the GHCR username and token from Codesphere before generating the install configuration. Customer-created GitHub personal access tokens do not automatically have access to the private Codesphere packages.
 
-> **Registry authentication is currently in a transitional stage.** For now, Codesphere provides separate GHCR credentials, and the token must be supplied to the install-configuration workflow as the registry password. A future version will use OMS portal authentication for registry access, removing the need to request and configure a separate GHCR token.
+For Kubernetes 1.34 and newer with mutating admission policies enabled, you can use the wizard default, `registry.codesphere.com`, with an OMS Portal API key. For Kubernetes 1.31–1.33 or clusters without that capability, use `ghcr.io` as the primary image registry with its GHCR credentials and add `registry.codesphere.com` as the `codesphere` chart registry.
 
 Keep the token ready for the configuration-generation step, but do not write it into shell history or `config.yaml`. Store it only in `prod.vault.yaml` as `registryPassword`, as shown below. Unauthenticated pulls or a token without package access will cause the platform installation to fail.
 
@@ -310,7 +310,7 @@ registry:
 ```
 
 `oms init install-config` defaults `pcApps.chartsRegistry` to
-`<registry.server>/codesphere-cloud/charts`, preserving an existing override.
+`<registry.server>/codesphere-cloud/charts`, preserving an existing override. In Kubernetes-only mode, a named `codesphere` additional registry supplies the chart repository when configured.
 If you change `registry.server` afterwards, update `pcApps.chartsRegistry` too.
 For older configs without this value, installation defaults child chart sources
 to Argo CD's configured OCI repository. `--pc-apps-values` can override it.
