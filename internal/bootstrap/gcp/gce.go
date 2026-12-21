@@ -376,7 +376,7 @@ func (b *Bootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, lo
 // rhel-cloud), so that project identifies the distribution; a disk without a known license passes.
 func (b *Bootstrapper) checkReusedVMDistribution(vm VMDef, instance *computepb.Instance) error {
 	wantOS := b.Env.HostOSFor(vm.Role())
-	want := hostOSes[wantOS]
+	want := hostOSes[wantOS].distribution
 
 	for _, disk := range instance.GetDisks() {
 		if !disk.GetBoot() {
@@ -384,16 +384,27 @@ func (b *Bootstrapper) checkReusedVMDistribution(vm VMDef, instance *computepb.I
 		}
 
 		for _, license := range disk.GetLicenses() {
-			for _, settings := range hostOSes {
-				if imageProject(license) == imageProject(settings.sourceImage) && settings.distribution != want.distribution {
-					return fmt.Errorf("instance %s already exists with a %s boot disk, but its role resolves to %s: "+
-						"rerun with the host OS flags of the first run, or delete the project", vm.Name, settings.distribution, wantOS)
-				}
+			if got := licenseDistribution(license); got != "" && got != want {
+				return fmt.Errorf("instance %s already exists with a %s boot disk, but its role resolves to %s: "+
+					"rerun with the host OS flags of the first run, or delete the project", vm.Name, got, wantOS)
 			}
 		}
 	}
 
 	return nil
+}
+
+// licenseDistribution returns the distribution of the host OS whose image project issued the
+// license, or "" for a license of another project.
+func licenseDistribution(license string) string {
+	project := imageProject(license)
+	for _, settings := range hostOSes {
+		if imageProject(settings.sourceImage) == project {
+			return settings.distribution
+		}
+	}
+
+	return ""
 }
 
 // imageProject returns the project of an image or license path such as
