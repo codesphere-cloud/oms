@@ -430,20 +430,26 @@ func (c *Client) VerifyBuildArtifactDownload(file io.Reader, download Build) err
 	return nil
 }
 
+type apiKeyRegistration struct {
+	Name         string    `json:"name,omitempty"`
+	Owner        string    `json:"owner,omitempty"`
+	Organization string    `json:"organization,omitempty"`
+	Role         string    `json:"role"`
+	ExpiresAt    time.Time `json:"expiresAt"`
+}
+
 // RegisterAPIKey registers a new API key with the specified parameters.
 func (c *Client) RegisterAPIKey(owner string, organization string, role string, expiresAt time.Time) (*APIKey, error) {
-	req := struct {
-		Owner        string    `json:"owner"`
-		Organization string    `json:"organization"`
-		Role         string    `json:"role"`
-		ExpiresAt    time.Time `json:"expiresAt"`
-	}{
-		Owner:        owner,
-		Organization: organization,
-		Role:         role,
-		ExpiresAt:    expiresAt,
-	}
+	return c.registerAPIKey(apiKeyRegistration{Owner: owner, Organization: organization, Role: role, ExpiresAt: expiresAt})
+}
 
+// RegisterInstallationAPIKey creates an external key owned by the authenticated
+// identity, with the Portal's default expiration.
+func (c *Client) RegisterInstallationAPIKey(name string) (*APIKey, error) {
+	return c.registerAPIKey(apiKeyRegistration{Name: name, Role: "Ext"})
+}
+
+func (c *Client) registerAPIKey(req apiKeyRegistration) (*APIKey, error) {
 	reqBody, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate request body: %w", err)
@@ -468,6 +474,17 @@ func (c *Client) RegisterAPIKey(owner string, organization string, role string, 
 	}
 
 	return newKey, nil
+}
+
+// DeleteOwnedAPIKey removes a key owned by the authenticated identity.
+func (c *Client) DeleteOwnedAPIKey(keyID string) error {
+	resp, err := c.HTTPRequest(http.MethodDelete, "/key/"+url.PathEscape(keyID), nil)
+	if err != nil {
+		return fmt.Errorf("delete API key: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	return nil
 }
 
 // RevokeAPIKey revokes the API key with the specified key ID.

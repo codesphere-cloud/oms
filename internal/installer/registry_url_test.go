@@ -17,6 +17,19 @@ var _ = Describe("DefaultChartsRegistry", func() {
 		Expect(config.PcApps).To(HaveKeyWithValue("chartsRegistry", "mirror.example.com:5000/team/codesphere-cloud/charts"))
 	})
 
+	It("uses the dedicated chart registry for in-cluster installs with an image-only mirror", func() {
+		config := &files.RootConfig{
+			Deployment: &files.DeploymentConfig{Mode: files.DeploymentInCluster},
+			Registry:   &files.RegistryConfig{Server: "mirror.example.com"},
+			AdditionalRegistries: []files.AdditionalRegistryConfig{
+				{Name: files.CodesphereRegistryName, Registry: installer.CodesphereRegistryURL},
+			},
+		}
+
+		Expect(installer.DefaultChartsRegistry(config)).To(Succeed())
+		Expect(config.PcApps).To(HaveKeyWithValue("chartsRegistry", "registry.codesphere.com/codesphere-cloud/charts"))
+	})
+
 	It("preserves an explicit chart repository", func() {
 		config := &files.RootConfig{
 			Registry: &files.RegistryConfig{Server: "mirror.example.com"},

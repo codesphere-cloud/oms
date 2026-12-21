@@ -22,11 +22,22 @@ func DefaultChartsRegistry(config *files.RootConfig) error {
 		return nil
 	}
 
-	if config.Registry == nil || config.Registry.Server == "" {
+	server := ""
+	if config.Registry != nil {
+		server = config.Registry.Server
+	}
+
+	if config.InCluster() {
+		if registry, ok := additionalChartRegistry(*config); ok {
+			server = registry.Registry
+		}
+	}
+
+	if server == "" {
 		return nil
 	}
 
-	registry, err := ChartRegistryURL(config.Registry.Server)
+	registry, err := ChartRegistryURL(server)
 	if err != nil {
 		return err
 	}
@@ -86,11 +97,7 @@ func PrerequisiteChartRegistry(cfg files.RootConfig, vault *files.InstallVault) 
 
 	username, password := vault.Password(files.SecretRegistryUsername), vault.Password(files.SecretRegistryPassword)
 
-	for _, registry := range cfg.AdditionalRegistries {
-		if registry.Name != files.CodesphereRegistryName {
-			continue
-		}
-
+	if registry, ok := additionalChartRegistry(cfg); ok {
 		var err error
 
 		username, password, err = registry.Credentials(vault)
@@ -99,8 +106,6 @@ func PrerequisiteChartRegistry(cfg files.RootConfig, vault *files.InstallVault) 
 		}
 
 		server = registry.Registry
-
-		break
 	}
 
 	repository, err := ChartRegistryURL(server)
@@ -113,4 +118,14 @@ func PrerequisiteChartRegistry(cfg files.RootConfig, vault *files.InstallVault) 
 	}
 
 	return repository, username, password, nil
+}
+
+func additionalChartRegistry(cfg files.RootConfig) (files.AdditionalRegistryConfig, bool) {
+	for _, registry := range cfg.AdditionalRegistries {
+		if registry.Name == files.CodesphereRegistryName {
+			return registry, true
+		}
+	}
+
+	return files.AdditionalRegistryConfig{}, false
 }

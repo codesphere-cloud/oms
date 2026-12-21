@@ -89,6 +89,23 @@ var _ = Describe("ConfigManagerProfile", func() {
 			})
 		})
 
+		It("restores the standard workspace and hosting plans alongside custom plans", func() {
+			config := manager.GetInstallConfig()
+			customWorkspace := files.WorkspacePlan{Name: "Custom", HostingPlanID: 42}
+			customHosting := files.HostingPlan{CPUTenth: 160}
+			config.Codesphere.Plans.WorkspacePlans = map[int]files.WorkspacePlan{42: customWorkspace}
+			config.Codesphere.Plans.HostingPlans = map[int]files.HostingPlan{42: customHosting}
+
+			Expect(manager.ApplyProfile(installer.ProfileMinimal)).To(Succeed())
+
+			Expect(config.Codesphere.Plans.WorkspacePlans).To(HaveKeyWithValue(42, customWorkspace))
+			Expect(config.Codesphere.Plans.HostingPlans).To(HaveKeyWithValue(42, customHosting))
+			plan := config.Codesphere.Plans.WorkspacePlans[1]
+			Expect(plan.HostingPlanID).To(Equal(1))
+			Expect(plan.OnDemand).To(BeTrue())
+			Expect(config.Codesphere.Plans.HostingPlans).To(HaveKeyWithValue(1, installer.DefaultCodespherePlans().HostingPlans[1]))
+		})
+
 		Context("common configuration across all profiles", func() {
 			profiles := []string{
 				installer.ProfileDev,
@@ -155,8 +172,8 @@ var _ = Describe("ConfigManagerProfile", func() {
 					hostingPlans := config.Codesphere.Plans.HostingPlans
 					Expect(hostingPlans).To(HaveKey(1))
 					hostingPlan := hostingPlans[1]
-					Expect(hostingPlan.CPUTenth).To(Equal(10))
-					Expect(hostingPlan.MemoryMb).To(Equal(2048))
+					Expect(hostingPlan.CPUTenth).To(Equal(20))
+					Expect(hostingPlan.MemoryMb).To(Equal(4096))
 					Expect(hostingPlan.StorageMb).To(Equal(20480))
 					Expect(hostingPlan.TempStorageMb).To(Equal(1024))
 

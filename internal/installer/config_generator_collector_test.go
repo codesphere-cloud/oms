@@ -23,7 +23,11 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 	)
 
 	BeforeEach(func() {
+		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "")
+
 		manager = newPlainInstallConfigManager()
+		manager.GetInstallConfig().Registry.Server = installer.CodesphereRegistryURL
+		manager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: "existing-portal-key"}})
 	})
 
 	Describe("CollectInteractively", func() {
@@ -55,7 +59,8 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			config := manager.GetInstallConfig()
 			config.Postgres = files.PostgresConfig{}
 			config.Ceph = files.CephConfig{}
-			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n"
+			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n" +
+				strings.Repeat("\n", 8) + "10.244.0.0/16\n10.96.0.0/12\n"
 			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
 			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
 			stdin, err := os.Open(inputPath)
@@ -77,12 +82,16 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Expect(config.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
 			Expect(config.Postgres.Primary).To(BeNil())
 			Expect(config.Ceph.Hosts).To(BeEmpty())
+			Expect(config.Kubernetes.ManagedByCodesphere).To(BeFalse())
+			Expect(config.Kubernetes.PodCIDR).To(Equal("10.244.0.0/16"))
+			Expect(config.Kubernetes.ServiceCIDR).To(Equal("10.96.0.0/12"))
 			Expect(config.Kubernetes.NeedsKubeConfig).To(BeTrue())
 		})
 		It("offers external PostgreSQL for in-cluster deployments", func() {
 			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			manager.GetInstallConfig().Secrets.BaseDir = "/existing/secrets"
 
-			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 10) + "external\npostgres.example.net\n"
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 11) + "external\npostgres.example.net\n"
 			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
 			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
 			stdin, err := os.Open(inputPath)
@@ -97,17 +106,89 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 
 			Expect(manager.GetInstallConfig().Postgres.Mode).To(Equal("external"))
 			Expect(manager.GetInstallConfig().Postgres.ServerAddress).To(Equal("postgres.example.net"))
+			Expect(manager.GetInstallConfig().Secrets.BaseDir).To(Equal("/existing/secrets"))
 		})
-		It("should collect configuration after applying profile", func() {
-			err := manager.ApplyProfile("dev")
-			Expect(err).ToNot(HaveOccurred())
+		It("uses the Portal API key for the default registry and separate credentials for an additional registry", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
 
-			err = manager.CollectInteractively(context.Background())
-			Expect(err).ToNot(HaveOccurred())
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 9) +
+				"portal-key\nyes\nbackup.example.net\nbackup\nbackup-user\nbackup-token\nno\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
 
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
 			config := manager.GetInstallConfig()
-			Expect(config).ToNot(BeNil())
-			Expect(config.Datacenter.Name).ToNot(BeEmpty())
+			vault := manager.GetVault()
+
+			Expect(config.Registry.Server).To(Equal(installer.CodesphereRegistryURL))
+			Expect(config.Registry.ReplaceImagesInBom).To(BeTrue())
+			Expect(vault.Password(files.SecretRegistryUsername)).To(Equal(installer.CodesphereRegistryUsername))
+			Expect(vault.Password(files.SecretRegistryPassword)).To(Equal("portal-key"))
+			Expect(config.AdditionalRegistries).To(Equal([]files.AdditionalRegistryConfig{
+				{Name: "backup", Registry: "backup.example.net"},
+			}))
+			Expect(vault.Password(files.AdditionalRegistryUsernameSecret("backup"))).To(Equal("backup-user"))
+			Expect(vault.Password(files.AdditionalRegistryPasswordSecret("backup"))).To(Equal("backup-token"))
+		})
+
+		It("rejects a missing primary registry credential", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			manager.SetVault(&files.InstallVault{})
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(MatchError(ContainSubstring("a credential is required for the primary registry")))
+		})
+
+		It("asks for a registry username and password when using another main registry", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 8) +
+				"mirror.example.net\nyes\nmirror-user\nmirror-token\nno\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(manager.GetInstallConfig().Registry.Server).To(Equal("mirror.example.net"))
+			Expect(manager.GetVault().Password(files.SecretRegistryUsername)).To(Equal("mirror-user"))
+			Expect(manager.GetVault().Password(files.SecretRegistryPassword)).To(Equal("mirror-token"))
+		})
+
+		It("defaults the workspace base domain to a subdomain of the main domain", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			config := manager.GetInstallConfig()
+			config.Codesphere.Domain = "platform.example.net"
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.platform.example.net"))
 		})
 
 		It("should preserve existing MetalLB pools as prompt defaults", func() {
@@ -296,8 +377,8 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Expect(config.Ceph.Hosts[0].IsMaster).To(BeTrue())
 
 			// Codesphere
-			Expect(config.Codesphere.Plans.HostingPlans).To(HaveLen(1))
-			Expect(config.Codesphere.Plans.WorkspacePlans).To(HaveLen(1))
+			Expect(config.Codesphere.Plans.HostingPlans).To(HaveLen(3))
+			Expect(config.Codesphere.Plans.WorkspacePlans).To(HaveLen(3))
 		})
 	})
 })

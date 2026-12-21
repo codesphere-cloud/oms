@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/codesphere-cloud/oms/internal/bootstrap"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/datacenter"
 	"github.com/codesphere-cloud/oms/internal/codesphere"
 	"github.com/codesphere-cloud/oms/internal/installer"
@@ -218,7 +217,7 @@ const CodesphereRegistryName = files.CodesphereRegistryName
 
 // CodesphereRegistryUsername is the user every installation logs in to the Codesphere registry
 // with; the OMS portal API key is its password.
-const CodesphereRegistryUsername = "oms-gcp-bootstrap@codesphere.com"
+const CodesphereRegistryUsername = installer.CodesphereRegistryUsername
 
 // applyCodesphereRegistry adds the Codesphere registry to additionalRegistries and its
 // credentials to the vault. Every installation logs in to the Codesphere registry, so both the
@@ -346,8 +345,9 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	dc.InstallConfig.Cluster.Gateway.Override = gatewayIPOverride(dc.InstallConfig.Cluster.Gateway.Override, dc.GatewayIP)
 	dc.InstallConfig.Cluster.PublicGateway.Override = gatewayIPOverride(dc.InstallConfig.Cluster.PublicGateway.Override, dc.PublicGatewayIP)
 
-	b.applyPcAppsDefaults(dc)
-	b.applyManagedServiceDefaults(dc)
+	applySSHProxyServiceDefaults(dc)
+	dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, installer.PcAppsDependencyDefaults(b.Env.InstallVersion))
+	installer.ApplyManagedServiceDefaults(dc.InstallConfig, b.Env.InstallVersion)
 
 	if err := b.applyCertificateConfig(dc); err != nil {
 		return err
@@ -370,8 +370,8 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	dc.InstallConfig.Codesphere.PublicIP = dc.PublicGatewayIP
 
 	dc.InstallConfig.Codesphere.DNSServers = []string{"8.8.8.8"}
-	dc.InstallConfig.Codesphere.DeployConfig = bootstrap.DefaultCodesphereDeployConfig()
-	dc.InstallConfig.Codesphere.Plans = bootstrap.DefaultCodespherePlans()
+	dc.InstallConfig.Codesphere.DeployConfig = installer.DefaultCodesphereDeployConfig()
+	dc.InstallConfig.Codesphere.Plans = installer.DefaultCodespherePlans()
 
 	dc.InstallConfig.Codesphere.GitProviders = &files.GitProvidersConfig{}
 	if b.Env.GitHubAppName != "" && b.Env.GitHubAppClientID != "" && b.Env.GitHubAppClientSecret != "" {
@@ -453,22 +453,8 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	}
 
 	if b.Env.OidcIssuerURL != "" && b.Env.OidcClientID != "" && b.Env.OidcClientSecret != "" {
-		name := b.Env.OidcProviderName
-		if name == "" {
-			name = files.DefaultOidcProviderName
-		}
-
-		dc.InstallConfig.Codesphere.OAuth = &files.OAuthProvidersConfig{
-			Oidc: &files.OidcOAuthProvider{
-				Type:      "oidc",
-				Enabled:   true,
-				Name:      name,
-				IssuerURL: b.Env.OidcIssuerURL,
-				Scopes:    []string{"openid", "profile", "email"},
-			},
-		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientID, Fields: &files.SecretFields{Password: b.Env.OidcClientID}})
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientSecret, Fields: &files.SecretFields{Password: b.Env.OidcClientSecret}})
+		installer.ConfigureOIDC(&dc.InstallConfig.Codesphere, dc.ConfigManager.GetVault(),
+			b.Env.OidcProviderName, b.Env.OidcIssuerURL, b.Env.OidcClientID, b.Env.OidcClientSecret)
 	}
 
 	if b.Env.CentralOtelPassword != "" || b.Env.LocalTraceEndpoint != "" {
@@ -852,106 +838,6 @@ func applySSHProxyServiceDefaults(dc *datacenter.DataCenter) {
 	}
 
 	service.Annotations["cloud.google.com/load-balancer-ipv4"] = dc.SSHProxyIP
-}
-
-func (b *Bootstrapper) applyPcAppsDefaults(dc *datacenter.DataCenter) {
-	applySSHProxyServiceDefaults(dc)
-	dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
-		"applications": map[string]any{
-			"rabbitmq-operator": map[string]any{
-				"enabled": true,
-			},
-			"ms-backend-k8s": map[string]any{
-				"enabled": true,
-			},
-			"ms-backend-opensearch": map[string]any{
-				"enabled": true,
-			},
-			// KubeVirt and CDI are needed for VM image import/DataVolumes; the
-			// pc-applications chart ships both disabled by default.
-			"kubevirt-operator": map[string]any{
-				"enabled": true,
-			},
-			"kubevirt-cr": map[string]any{
-				"enabled": true,
-			},
-			"cdi-operator": map[string]any{
-				"enabled": true,
-			},
-			"cdi-cr": map[string]any{
-				"enabled": true,
-			},
-		},
-	})
-
-	if util.InstallVersionAtLeast(b.Env.InstallVersion, clickhouseMinInstallVersion) {
-		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
-			"applications": map[string]any{
-				"ms-backend-clickhouse": map[string]any{
-					"enabled": true,
-				},
-			},
-		})
-	}
-
-	if util.InstallVersionAtLeast(b.Env.InstallVersion, documentdbMinInstallVersion) {
-		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
-			"applications": map[string]any{
-				"ms-backend-postgres": map[string]any{
-					"valuesObject": map[string]any{
-						"documentdb": map[string]any{
-							"enabled": true,
-						},
-					},
-				},
-			},
-		})
-	}
-
-	// Flux installs the Helm releases of the vcluster-helm-integration flag. The pc-applications
-	// chart ships it disabled by default.
-	if util.InstallVersionAtLeast(b.Env.InstallVersion, bootstrap.FluxMinInstallVersion) {
-		dc.InstallConfig.PcApps = util.DeepMergeMaps(dc.InstallConfig.PcApps, files.ChartValues{
-			"applications": map[string]any{
-				"flux2": map[string]any{
-					"enabled": true,
-				},
-			},
-		})
-	}
-}
-
-const clickhouseMinInstallVersion = "v1.119.0"
-
-const documentdbMinInstallVersion = "v1.119.0"
-
-func (b *Bootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
-	if dc.InstallConfig.Codesphere.ManagedServices == nil {
-		ms := []files.ManagedServiceConfig{
-			{Name: "postgres", SchemaVersion: "v1"},
-			{Name: "babelfish", SchemaVersion: "v1"},
-			{Name: "s3", SchemaVersion: "v1"},
-			{Name: "virtual-k8s", SchemaVersion: "v1"},
-			{Name: "ferretdb", SchemaVersion: "v0"},
-			{Name: "opensearch", SchemaVersion: "v0"},
-			{Name: "valkey", SchemaVersion: "v0"},
-			{Name: "rabbitmq", SchemaVersion: "v0"},
-		}
-
-		if util.InstallVersionAtLeast(b.Env.InstallVersion, "v1.106.0") {
-			ms = append(ms, files.ManagedServiceConfig{Name: "url-shortener", SchemaVersion: "v0"})
-		}
-
-		if util.InstallVersionAtLeast(b.Env.InstallVersion, clickhouseMinInstallVersion) {
-			ms = append(ms, files.ManagedServiceConfig{Name: "clickhouse", SchemaVersion: "v1beta1"})
-		}
-
-		if util.InstallVersionAtLeast(b.Env.InstallVersion, documentdbMinInstallVersion) {
-			ms = append(ms, files.ManagedServiceConfig{Name: "documentdb", SchemaVersion: "v1beta1"})
-		}
-
-		dc.InstallConfig.Codesphere.ManagedServices = ms
-	}
 }
 
 // openfgaBackupSAName is the service account whose HMAC key authenticates OpenFGA

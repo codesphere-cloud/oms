@@ -17,6 +17,9 @@ const DefaultRegistryURL = "ghcr.io"
 // CodesphereRegistryURL is the Codesphere registry that Codesphere images are migrating to from GHCR.
 const CodesphereRegistryURL = "registry.codesphere.com"
 
+// CodesphereRegistryUsername is the registry username used with an OMS Portal API key.
+const CodesphereRegistryUsername = "oms-gcp-bootstrap@codesphere.com"
+
 // codesphereRepository is the repository path below which Codesphere images and charts live.
 const codesphereRepository = "codesphere-cloud/"
 

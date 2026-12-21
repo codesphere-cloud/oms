@@ -9,10 +9,15 @@ package prompt
 import (
 	"bufio"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"strconv"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 // Prompter asks the operator a question and returns their answer, falling back to the
@@ -84,6 +89,36 @@ func (p *StdinPrompter) String(prompt, defaultValue string) string {
 	}
 
 	return input
+}
+
+// Secret asks for a line without echo on a terminal. Piped input uses the same
+// buffered reader as the other questions.
+func (p *StdinPrompter) Secret(question string) (string, error) {
+	if !p.interactive {
+		return "", nil
+	}
+
+	p.exitIfInterrupted()
+	log.Printf("%s: ", question)
+
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		line, err := p.reader.ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("read secret: %w", err)
+		}
+
+		if line, ok := strings.CutSuffix(line, "\n"); ok {
+			return strings.TrimSuffix(line, "\r"), nil
+		}
+
+		return line, nil
+	}
+
+	secret, err := ReadPassword(p.ctx, OSTerminal{}, fd)
+	_, _ = fmt.Fprintln(os.Stderr)
+
+	return string(secret), err
 }
 
 // Int asks for a number, falling back to the default when the answer is not one.

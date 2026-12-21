@@ -6,6 +6,7 @@ package prompt
 import (
 	"bufio"
 	"context"
+	"os"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -13,6 +14,30 @@ import (
 )
 
 var _ = Describe("Prompter", func() {
+	It("preserves piped secret whitespace and leaves the next answer buffered", func() {
+		reader, writer, err := os.Pipe()
+		Expect(err).NotTo(HaveOccurred())
+
+		originalStdin := os.Stdin
+		os.Stdin = reader
+
+		DeferCleanup(func() {
+			os.Stdin = originalStdin
+
+			Expect(reader.Close()).To(Succeed())
+		})
+
+		_, err = writer.WriteString("  token \t\r\nnext\n")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(writer.Close()).To(Succeed())
+
+		p := NewPrompter(context.Background(), true)
+		secret, err := p.Secret("Secret")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(secret).To(Equal("  token \t"))
+		Expect(p.String("Next", "")).To(Equal("next"))
+	})
+
 	Describe("NewPrompter", func() {
 		It("creates a non-interactive prompter", func() {
 			p := NewPrompter(context.Background(), false)

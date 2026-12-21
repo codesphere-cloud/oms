@@ -18,6 +18,8 @@ const (
 	ProfileMinimal     = "minimal"
 )
 
+const defaultWorkspaceDomain = "ws.local"
+
 func (g *InstallConfig) applyCommonProperties() {
 	if g.Config == nil {
 		g.Config = &files.RootConfig{}
@@ -124,7 +126,8 @@ func (g *InstallConfig) applyCommonProperties() {
 	}
 
 	if g.Config.Codesphere.WorkspaceHostingBaseDomain == "" {
-		g.Config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+		g.Config.Codesphere.WorkspaceHostingBaseDomain = defaultWorkspaceDomain
+		g.profileWorkspaceDomain = true
 	}
 
 	if g.Config.Codesphere.PublicIP == "" {
@@ -164,45 +167,16 @@ func (g *InstallConfig) applyCommonProperties() {
 	}
 
 	if g.Config.Codesphere.DeployConfig.Images == nil {
-		g.Config.Codesphere.DeployConfig = files.DeployConfig{
-			Images: map[string]files.ImageConfig{
-				"ubuntu-24.04": {
-					Name:           "Ubuntu 24.04",
-					SupportedUntil: "2028-05-31",
-					Flavors: map[string]files.FlavorConfig{
-						"default": {
-							Image: files.ImageRef{
-								BomRef: "workspace-agent-24.04",
-							},
-							Pool: map[int]int{1: 1},
-						},
-					},
-				},
-			},
-		}
+		g.Config.Codesphere.DeployConfig = DefaultCodesphereDeployConfig()
 	}
 
+	plans := DefaultCodespherePlans()
 	if g.Config.Codesphere.Plans.HostingPlans == nil {
-		g.Config.Codesphere.Plans.HostingPlans = map[int]files.HostingPlan{
-			1: {
-				CPUTenth:      10,
-				GPUParts:      0,
-				MemoryMb:      2048,
-				StorageMb:     20480,
-				TempStorageMb: 1024,
-			},
-		}
+		g.Config.Codesphere.Plans.HostingPlans = plans.HostingPlans
 	}
 
 	if g.Config.Codesphere.Plans.WorkspacePlans == nil {
-		g.Config.Codesphere.Plans.WorkspacePlans = map[int]files.WorkspacePlan{
-			1: {
-				Name:          "Standard",
-				HostingPlanID: 1,
-				MaxReplicas:   3,
-				OnDemand:      true,
-			},
-		}
+		g.Config.Codesphere.Plans.WorkspacePlans = plans.WorkspacePlans
 	}
 
 	if g.Config.ManagedServiceBackends == nil {
@@ -260,14 +234,19 @@ func (g *InstallConfig) ensureMonitoringDefaults(clusterName string, loki, grafa
 
 // ensureWorkspacePlans sets the default workspace plan for plan ID 1.
 func (g *InstallConfig) ensureWorkspacePlans(name string, maxReplicas int) {
-	g.Config.Codesphere.Plans.WorkspacePlans = map[int]files.WorkspacePlan{
-		1: {
-			Name:          name,
-			HostingPlanID: 1,
-			MaxReplicas:   maxReplicas,
-			OnDemand:      true,
-		},
+	plan, exists := g.Config.Codesphere.Plans.WorkspacePlans[1]
+	if !exists {
+		defaults := DefaultCodespherePlans()
+
+		plan = defaults.WorkspacePlans[1]
+		if _, exists := g.Config.Codesphere.Plans.HostingPlans[plan.HostingPlanID]; !exists {
+			g.Config.Codesphere.Plans.HostingPlans[plan.HostingPlanID] = defaults.HostingPlans[plan.HostingPlanID]
+		}
 	}
+
+	plan.Name = name
+	plan.MaxReplicas = maxReplicas
+	g.Config.Codesphere.Plans.WorkspacePlans[1] = plan
 }
 
 func (g *InstallConfig) applyProfileDev() error {

@@ -230,15 +230,12 @@ export OMS_PORTAL_API_KEY='<portal-api-key>'
 
 The API key must remain set for subsequent OMS portal operations. Supply it through an approved secret manager or protected session setup, and do not commit it to a shell profile, image, or source repository.
 
-## 8. Prepare access to GitHub Container Registry
+## 8. Prepare registry access
 
-Codesphere images are pulled directly from GitHub Container Registry. Every k0s node must have outbound HTTPS access to `ghcr.io` and the related GitHub package endpoints.
+- Use the wizard default, `registry.codesphere.com`, on Kubernetes 1.34 and newer with mutating admission policies enabled. Set `OMS_PORTAL_API_KEY` before starting the wizard. When prompted, you can have OMS issue a key for the installation or enter an existing key.
+- On Kubernetes 1.31–1.33 or clusters without mutating admission policies, select `ghcr.io`. Request a GHCR username and token with access to private Codesphere packages before starting the wizard. A GitHub token you create yourself does not automatically have that access.
 
-Request the GHCR username and token from Codesphere before generating the install configuration. Customer-created GitHub personal access tokens do not automatically have access to the private Codesphere packages.
-
-> **Registry authentication is currently in a transitional stage.** For now, Codesphere provides separate GHCR credentials, and the token must be supplied to the install-configuration workflow as the registry password. A future version will use OMS portal authentication for registry access, removing the need to request and configure a separate GHCR token.
-
-Keep the token ready for the configuration-generation step, but do not write it into shell history or `config.yaml`. Store it only in `prod.vault.yaml` as `registryPassword`, as shown below. Unauthenticated pulls or a token without package access will cause the platform installation to fail.
+Every Kubernetes node needs outbound HTTPS access to the selected registry. Enter credentials at the wizard prompts so they go into `prod.vault.yaml` instead of `config.yaml` or shell history.
 
 ## 9. Generate the install configuration and secrets
 
@@ -300,34 +297,22 @@ The vault holds two SSH keys that OMS generates: the cephadm key that Ceph uses 
 
 The key type only affects keys the vault does not have yet. `oms update install-config` accepts the same flag for missing keys and keeps existing ones, so an installation created with RSA keys keeps them.
 
-After generation, set the registry section in `config.yaml` to:
+### Review the registry and vault
 
-```yaml
-registry:
-  server: ghcr.io
-  replaceImagesInBom: false
-  loadContainerImages: false
-```
+The wizard writes the registry settings and credentials for the selected registry. If you generate the files non-interactively or edit them by hand, use the corresponding settings:
+
+| `registry.server` | `registry.replaceImagesInBom` | `registryUsername` | `registryPassword` |
+| --- | --- | --- | --- |
+| `registry.codesphere.com` | `true` | `oms-gcp-bootstrap@codesphere.com` | Installation's OMS Portal API key |
+| `ghcr.io` | `false` | GHCR username supplied by Codesphere | GHCR token supplied by Codesphere |
+
+Store both credential entries in `prod.vault.yaml`. Each entry uses `fields.password`, including `registryUsername`.
 
 `oms init install-config` defaults `pcApps.chartsRegistry` to
 `<registry.server>/codesphere-cloud/charts`, preserving an existing override.
 If you change `registry.server` afterwards, update `pcApps.chartsRegistry` too.
 For older configs without this value, installation defaults child chart sources
 to Argo CD's configured OCI repository. `--pc-apps-values` can override it.
-
-As part of install-config generation, set the existing registry entries in `prod.vault.yaml` to the GHCR username and token supplied by Codesphere. The token is the registry password:
-
-```yaml
-secrets:
-  - name: registryUsername
-    fields:
-      password: <codesphere-provided-ghcr-username>
-  - name: registryPassword
-    fields:
-      password: <codesphere-provided-ghcr-token>
-```
-
-The username is intentionally stored in the `password` field used by the installer secret format. Keep both values in the vault and never place the token directly in `config.yaml`.
 
 Review the generated files and ensure they describe the actual infrastructure:
 
@@ -366,7 +351,7 @@ Review the generated files and ensure they describe the actual infrastructure:
 - The workspace SSH proxy application is enabled and assigned its reserved address.
 - ACME or another certificate issuer is configured for the selected DNS and load-balancer design.
 - Git provider and OIDC redirect URLs use the final `https://cs.<base-domain>` address.
-- The registry server is `ghcr.io`, `replaceImagesInBom` and `loadContainerImages` are `false`, and the vault contains valid `registryUsername` and `registryPassword` entries.
+- The registry server and image replacement match the selected registry, and the vault contains its `registryUsername` and `registryPassword` entries.
 
 Use only annotations supported by the selected load-balancer implementation, or omit annotations when the implementation honors `loadBalancerIP` directly.
 
@@ -436,7 +421,7 @@ test -r /etc/codesphere/secrets/age_key.txt
 test -r /etc/codesphere/secrets/prod.vault.yaml
 ```
 
-Run the installation from the jumpbox. The lite package does not contain the platform container images, so skip `load-container-images`; the cluster pulls them directly from GHCR using the credentials in the vault:
+Run the installation from the jumpbox. The lite package does not contain the platform container images, so skip `load-container-images`; the cluster pulls them from the configured registry using the credentials in the vault:
 
 ```bash
 oms install codesphere \
@@ -465,7 +450,7 @@ The supported skip names are:
 | --- | --- |
 | `copy-dependencies` | Copying packaged installation dependencies to the target hosts |
 | `extract-dependencies` | Extracting the packaged dependencies on the target hosts |
-| `load-container-images` | Loading images bundled in the deprecated full installer package; current lite packages pull images from GHCR, so skip this step |
+| `load-container-images` | Loading images bundled in the deprecated full installer package; current lite packages pull images from the configured registry, so skip this step |
 | `sops` | Installing the SOPS dependency used for encrypted installation secrets |
 | `docker` | Installing and configuring Docker on the target hosts |
 | `postgres` | Installing and configuring the PostgreSQL instance described by the install configuration |
@@ -483,7 +468,7 @@ For the installation in this guide, only `load-container-images` is skipped beca
 The combined command installs in this order:
 
 1. Copies and extracts dependencies.
-2. Skips loading bundled container images because the nodes pull them from GHCR.
+2. Skips loading bundled container images because the nodes pull them from the configured registry.
 3. Installs SOPS and the container runtime dependencies.
 4. Installs or configures PostgreSQL.
 5. Installs and configures Ceph.
@@ -594,6 +579,11 @@ For example, select existing CSI storage with `--storage-engine existing-csi`,
 `--workspace-storage-class customer-rwx`, and `--rwo-storage-class customer-rwo`.
 Supply the existing cluster's CIDRs with `--k8s-pod-cidr` and `--k8s-service-cidr`
 when generating the config non-interactively.
+
+If this existing cluster requires `ghcr.io` for image pulls, you can still fetch
+charts from `registry.codesphere.com`. Add it as an additional registry named
+`codesphere` and supply an OMS Portal API key for it. OMS uses that entry for
+prerequisite charts and defaults `pcApps.chartsRegistry` to its chart repository.
 
 PostgreSQL and Prometheus both inherit `--rwo-storage-class`. Set
 `--postgres-storage-class` or `--prometheus-storage-class` when a component

@@ -742,7 +742,7 @@ func (b *Bootstrapper) UpdateInstallConfig() error {
 
 	b.Env.InstallConfig.Codesphere.DNSServers = []string{"8.8.8.8"}
 
-	defaultImages := bootstrap.DefaultCodesphereDeployConfig().Images
+	defaultImages := installer.DefaultCodesphereDeployConfig().Images
 	if b.Env.InstallConfig.Codesphere.DeployConfig.Images == nil {
 		b.Env.InstallConfig.Codesphere.DeployConfig.Images = defaultImages
 	} else {
@@ -753,7 +753,7 @@ func (b *Bootstrapper) UpdateInstallConfig() error {
 		}
 	}
 
-	b.Env.InstallConfig.Codesphere.Plans = bootstrap.DefaultCodespherePlans()
+	b.Env.InstallConfig.Codesphere.Plans = installer.DefaultCodespherePlans()
 
 	b.configureStorageValues()
 	b.Env.InstallConfig.Codesphere.Preview = util.StringSliceToBoolMap(b.Env.PreviewFlags)
@@ -800,12 +800,7 @@ func configureVirtualMachineApps(config *files.RootConfig) {
 	}
 
 	config.PcApps = util.DeepMergeMaps(config.PcApps, files.ChartValues{
-		"applications": map[string]any{
-			"kubevirt-operator": map[string]any{"enabled": true},
-			"kubevirt-cr":       map[string]any{"enabled": true},
-			"cdi-operator":      map[string]any{"enabled": true},
-			"cdi-cr":            map[string]any{"enabled": true},
-		},
+		"applications": installer.VirtualMachineAppDefaults(),
 	})
 }
 
@@ -817,7 +812,7 @@ func configureHelmIntegrationApps(config *files.RootConfig, installVersion, inst
 		return
 	}
 
-	if installLocal == "" && !util.InstallVersionAtLeast(installVersion, bootstrap.FluxMinInstallVersion) {
+	if installLocal == "" && !util.InstallVersionAtLeast(installVersion, installer.FluxMinInstallVersion) {
 		return
 	}
 
