@@ -4,6 +4,7 @@
 package gcp
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -194,14 +195,7 @@ func (e *CodesphereEnvironment) HostOSFor(role VMRole) HostOS {
 		selected = e.CephHostOS
 	}
 
-	switch {
-	case selected != "":
-		return selected
-	case e.HostOS != "":
-		return e.HostOS
-	default:
-		return defaultHostOSes[role]
-	}
+	return cmp.Or(selected, e.HostOS, defaultHostOSes[role])
 }
 
 // ResolveHostOSes validates the host OS selections and records the host OS of every role that this
