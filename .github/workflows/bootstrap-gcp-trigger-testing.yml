@@ -25,7 +25,9 @@ on:
         type: boolean
         default: false
       rhel:
-        description: Boot all VMs with RHEL 9 (--os=rhel-9) instead of Ubuntu 22.04 on the Ceph VMs and 24.04 on all others.
+        description: >-
+          Boot all VMs with RHEL 9 (--os=rhel-9) instead of Ubuntu 22.04 on
+          the Ceph VMs and 24.04 on all others.
         type: boolean
         default: false
       prevent_destroy:
