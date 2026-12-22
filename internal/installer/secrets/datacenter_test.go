@@ -42,7 +42,6 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 		Entry("kubeconfig", files.SecretKubeConfig, true),
 		Entry("acme EAB mac key", files.SecretAcmeEabMacKey, true),
 		Entry("nix signing key", files.SecretPrivNixSigningKey, true),
-		Entry("agent grant id secret", files.SecretWsProxyAgentGrantIDSecret, true),
 		Entry("ceph fs id", "cephFsId", true),
 		Entry("cephfs admin", "cephfsAdminCodesphere", true),
 		Entry("csi provisioner", "csiRbdProvisioner", true),
@@ -60,6 +59,10 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 		Entry("registry password", files.SecretRegistryPassword, false),
 		Entry("ssh workspace proxy host key", files.SecretSSHWorkspaceProxyHostKey, false),
 	)
+
+	It("scopes the agent grant id secret to a data center", func() {
+		Expect(secrets.IsDataCenterScopedSecret(files.SecretWsProxyAgentGrantIDSecret)).To(BeTrue())
+	})
 })
 
 var _ = Describe("DeriveDataCenterVault", func() {
@@ -121,13 +124,20 @@ var _ = Describe("DeriveDataCenterVault", func() {
 			files.SecretSelfSignedCaKeyPem,
 			files.SecretCephSSHPrivateKey,
 			files.SecretKubeConfig,
-			files.SecretWsProxyAgentGrantIDSecret,
 			"cephFsId",
 			"csiRbdNode",
 			"rgwAdminSecretKey",
 		} {
 			Expect(derived.GetSecret(name)).To(BeNil(), "%s should be dropped", name)
 		}
+	})
+
+	It("drops the agent grant id secret", func() {
+		Expect(primary.GetSecret(files.SecretWsProxyAgentGrantIDSecret)).ToNot(BeNil())
+
+		derived := secrets.DeriveDataCenterVault(primary)
+
+		Expect(derived.GetSecret(files.SecretWsProxyAgentGrantIDSecret)).To(BeNil())
 	})
 
 	It("does not alias the primary vault", func() {
