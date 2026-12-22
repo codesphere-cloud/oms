@@ -206,7 +206,7 @@ func EnsureMounterHmacSecret(vault *files.InstallVault) error {
 // session grant ids from, as 64 hex characters. Idempotent: with a new key, the grants of open
 // agent sessions can no longer be renewed.
 func EnsureWsProxyAgentGrantIDSecret(vault *files.InstallVault) error {
-	if vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret) != nil {
+	if vault.Password(files.SecretWsProxyAgentGrantIDSecret) != "" {
 		return nil
 	}
 

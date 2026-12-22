@@ -6,6 +6,7 @@ package cmd
 import (
 	"fmt"
 	"log"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -549,13 +550,10 @@ func missingSecrets(config *files.RootConfig, vault *files.InstallVault, sshKeyT
 	return addMissingSecrets(configCopy, vault.Clone(), sshKeyType)
 }
 
-// addMissingSecrets generates the secrets the vault does not have yet and returns their
-// names. EnsureSecrets keeps what is already there, so this only ever adds.
+// addMissingSecrets generates the secrets the vault does not have yet, or has without a value,
+// and returns their names. EnsureSecrets keeps the values that are already there.
 func addMissingSecrets(config *files.RootConfig, vault *files.InstallVault, sshKeyType secrets.SSHKeyType) ([]string, error) {
-	existing := make(map[string]bool, len(vault.Secrets))
-	for _, secret := range vault.Secrets {
-		existing[secret.Name] = true
-	}
+	before := vault.Clone()
 
 	if err := secrets.EnsureSecrets(vault, config, sshKeyType); err != nil {
 		return nil, fmt.Errorf("ensure secrets: %w", err)
@@ -564,7 +562,7 @@ func addMissingSecrets(config *files.RootConfig, vault *files.InstallVault, sshK
 	added := []string{}
 
 	for _, secret := range vault.Secrets {
-		if !existing[secret.Name] {
+		if !reflect.DeepEqual(before.GetSecret(secret.Name), &secret) {
 			added = append(added, secret.Name)
 		}
 	}

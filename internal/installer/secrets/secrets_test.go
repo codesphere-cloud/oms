@@ -145,6 +145,14 @@ var _ = Describe("EnsureWsProxyAgentGrantIDSecret", func() {
 		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
 		Expect(vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret).Fields.Password).To(Equal("current-value"))
 	})
+
+	It("fills in an entry without a password", func() {
+		vault := newVault()
+		vault.SetSecret(files.SecretEntry{Name: files.SecretWsProxyAgentGrantIDSecret})
+
+		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
+		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(MatchRegexp("^[0-9a-f]{64}$"))
+	})
 })
 
 var _ = Describe("EnsureOpenFgaPresharedKey", func() {
