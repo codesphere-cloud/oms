@@ -20,20 +20,29 @@ import (
 
 const (
 	localCSIReleaseName = "local-csi-provisioner"
-	localCSIVersion     = "0.2.0"
+	localCSIVersion     = "0.5.0-svm.1"
 
-	// LocalCSINamespace contains the local NFS server and its CSI driver.
+	// LocalCSINamespace contains the local NFS and TopoLVM drivers.
 	LocalCSINamespace = "local-csi"
 )
 
-// LocalCSIChart builds the shared NFS CSI release for a node-local directory.
+// LocalCSIChart builds the single-node CSI release with separate workspace and block storage.
 func LocalCSIChart(repository string, storage files.DeploymentStorageConfig, isDefault bool) ChartConfig {
 	chart := ChartConfig{
 		ReleaseName: localCSIReleaseName, ChartName: "oci://" + repository + "/" + localCSIReleaseName,
 		Namespace: LocalCSINamespace, Version: localCSIVersion, CreateNamespace: true,
-		Values: map[string]any{"storageClass": map[string]any{"name": files.LocalStorageClass, "isDefault": isDefault}},
+		Values: map[string]any{"storageClass": map[string]any{"name": files.LocalStorageClass}},
 	}
+	// Keep the default designation in Helm so upgrades preserve it.
+	block := map[string]any{"enabled": true, "storageClasses": []any{
+		map[string]any{"name": files.LocalBlockStorageClass, "storageClass": map[string]any{
+			"fsType": "ext4", "reclaimPolicy": "Delete", "volumeBindingMode": "WaitForFirstConsumer", "allowVolumeExpansion": true, "isDefaultClass": isDefault,
+		}},
+	}}
+
+	chart.Values["topolvm"] = block
 	if storage.KubeletDir != "" {
+		block["node"] = map[string]any{"kubeletWorkDirectory": storage.KubeletDir}
 		chart.Values["nfsCSI"] = map[string]any{"kubeletDir": storage.KubeletDir}
 	}
 
@@ -44,7 +53,7 @@ func LocalCSIChart(repository string, storage files.DeploymentStorageConfig, isD
 	return chart
 }
 
-// InstallLocalCSIStorage reconciles the NFS server and its CSI driver without
+// InstallLocalCSIStorage reconciles NFS and TopoLVM without
 // changing the cluster's default StorageClass.
 func InstallLocalCSIStorage(ctx context.Context, helm HelmClient, cfg files.RootConfig, vault *files.InstallVault) error {
 	repository, username, password, err := PrerequisiteChartRegistry(cfg, vault)
@@ -167,4 +176,12 @@ func patchLocalCSIDeployment(deployment unstructured.Unstructured, exportPath st
 	}
 
 	return nil, fmt.Errorf("local CSI NFS server has no export volume")
+}
+
+// LocalVClusterStorage keeps tenant-facing class names separate from host storage.
+func LocalVClusterStorage(workspace, block string) map[string]any {
+	return map[string]any{
+		"controlPlaneStorageClass": block,
+		"storageClassMappings":     map[string]any{"codesphere": workspace, "codesphere-rbd": block},
+	}
 }

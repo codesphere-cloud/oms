@@ -327,6 +327,19 @@ func (b *Bootstrapper) installSingleVMCodesphere(registryUser, storageEngine str
 		return fmt.Errorf("registry password was not forwarded to the VM: %w", err)
 	}
 
+	// The local CSI chart runs LVM commands in the host mount namespace.
+	if storageEngine == files.StorageLocal && b.Env.HostOS != HostOSRHEL9 {
+		settings, err := b.Env.HostOS.settings()
+		if err != nil {
+			return fmt.Errorf("resolve local storage host OS: %w", err)
+		}
+
+		settings.hostPackages = []string{"lvm2", "thin-provisioning-tools"}
+		if err := ensureHostPackages(n, settings); err != nil {
+			return fmt.Errorf("prepare local block storage: %w", err)
+		}
+	}
+
 	args := []string{
 		"oms beta bootstrap-local --yes --k0s",
 		"--install-local " + singleVMPackagePath,
