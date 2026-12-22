@@ -185,9 +185,9 @@ License URL: https://github.com/asaskevich/govalidator/blob/a9d515a09cc2/LICENSE
  
 ----------
 Module: github.com/avast/retry-go/v5
-Version: v5.0.0
+Version: v5.1.1
 License: MIT
-License URL: https://github.com/avast/retry-go/blob/v5.0.0/LICENSE
+License URL: https://github.com/avast/retry-go/blob/v5.1.1/LICENSE
  
 ----------
 Module: github.com/beorn7/perks/quantile
@@ -275,27 +275,27 @@ License URL: https://github.com/cloudflare/circl/blob/v1.6.4/LICENSE
  
 ----------
 Module: github.com/cloudnative-pg/barman-cloud/pkg/api
-Version: v0.5.1
+Version: v0.7.0
 License: Apache-2.0
-License URL: https://github.com/cloudnative-pg/barman-cloud/blob/v0.5.1/LICENSE
+License URL: https://github.com/cloudnative-pg/barman-cloud/blob/v0.7.0/LICENSE
  
 ----------
 Module: github.com/cloudnative-pg/cloudnative-pg
-Version: v1.30.0
+Version: v1.31.0
 License: Apache-2.0
-License URL: https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.30.0/LICENSE
+License URL: https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.31.0/LICENSE
  
 ----------
 Module: github.com/cloudnative-pg/cnpg-i/pkg/identity
-Version: v0.5.0
+Version: v0.6.0
 License: Apache-2.0
-License URL: https://github.com/cloudnative-pg/cnpg-i/blob/v0.5.0/LICENSE
+License URL: https://github.com/cloudnative-pg/cnpg-i/blob/v0.6.0/LICENSE
  
 ----------
 Module: github.com/cloudnative-pg/machinery/pkg
-Version: v0.5.0
+Version: v0.7.1
 License: Apache-2.0
-License URL: https://github.com/cloudnative-pg/machinery/blob/v0.5.0/LICENSE
+License URL: https://github.com/cloudnative-pg/machinery/blob/v0.7.1/LICENSE
  
 ----------
 Module: github.com/codesphere-cloud/cs-go
@@ -539,15 +539,15 @@ License URL: https://github.com/go-openapi/jsonreference/blob/v1.0.3/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/v0.29.1/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/v0.29.2/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/cmdutils
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/cmdutils/v0.29.1/cmdutils/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/cmdutils/v0.29.2/cmdutils/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/conv
@@ -557,9 +557,9 @@ License URL: https://github.com/go-openapi/swag/blob/conv/v0.29.2/conv/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/fileutils
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/fileutils/v0.29.1/fileutils/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/fileutils/v0.29.2/fileutils/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/jsonutils
@@ -569,21 +569,21 @@ License URL: https://github.com/go-openapi/swag/blob/jsonutils/v0.29.2/jsonutils
  
 ----------
 Module: github.com/go-openapi/swag/loading
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/loading/v0.29.1/loading/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/loading/v0.29.2/loading/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/mangling
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/mangling/v0.29.1/mangling/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/mangling/v0.29.2/mangling/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/netutils
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/netutils/v0.29.1/netutils/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/netutils/v0.29.2/netutils/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/pools
@@ -593,9 +593,9 @@ License URL: https://github.com/go-openapi/swag/blob/pools/v0.29.2/pools/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/stringutils
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/stringutils/v0.29.1/stringutils/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/stringutils/v0.29.2/stringutils/LICENSE
  
 ----------
 Module: github.com/go-openapi/swag/typeutils
@@ -605,9 +605,9 @@ License URL: https://github.com/go-openapi/swag/blob/typeutils/v0.29.2/typeutils
  
 ----------
 Module: github.com/go-openapi/swag/yamlutils
-Version: v0.29.1
+Version: v0.29.2
 License: Apache-2.0
-License URL: https://github.com/go-openapi/swag/blob/yamlutils/v0.29.1/yamlutils/LICENSE
+License URL: https://github.com/go-openapi/swag/blob/yamlutils/v0.29.2/yamlutils/LICENSE
  
 ----------
 Module: github.com/go-redis/cache/v9
@@ -740,6 +740,12 @@ Module: github.com/gosuri/uitable/util/wordwrap
 Version: v0.0.4
 License: MIT
 License URL: https://github.com/gosuri/uitable/blob/v0.0.4/util/wordwrap/LICENSE.md
+ 
+----------
+Module: github.com/grpc-ecosystem/grpc-gateway/v2
+Version: v2.31.0
+License: BSD-3-Clause
+License URL: https://github.com/grpc-ecosystem/grpc-gateway/blob/v2.31.0/LICENSE
  
 ----------
 Module: github.com/hashicorp/errwrap
@@ -929,9 +935,9 @@ License URL: https://github.com/kube-object-storage/lib-bucket-provisioner/blob/
  
 ----------
 Module: github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1
-Version: v8.6.0
+Version: v8.7.0
 License: Apache-2.0
-License URL: https://github.com/kubernetes-csi/external-snapshotter/blob/client/v8.6.0/client/LICENSE
+License URL: https://github.com/kubernetes-csi/external-snapshotter/blob/client/v8.7.0/client/LICENSE
  
 ----------
 Module: github.com/kylelemons/godebug
@@ -1127,9 +1133,9 @@ License URL: https://github.com/pmezard/go-difflib/blob/5d4384ee4fb2/LICENSE
  
 ----------
 Module: github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring
-Version: v0.92.0
+Version: v0.95.2
 License: Apache-2.0
-License URL: https://github.com/prometheus-operator/prometheus-operator/blob/pkg/apis/monitoring/v0.92.0/pkg/apis/monitoring/LICENSE
+License URL: https://github.com/prometheus-operator/prometheus-operator/blob/pkg/apis/monitoring/v0.95.2/pkg/apis/monitoring/LICENSE
  
 ----------
 Module: github.com/prometheus/client_golang/internal/github.com/golang/gddo/httputil
@@ -1354,6 +1360,18 @@ License: Apache-2.0
 License URL: https://github.com/open-telemetry/opentelemetry-go-instrumentation/blob/sdk/v1.2.2/sdk/LICENSE
  
 ----------
+Module: go.opentelemetry.io/contrib/bridges/otelzap
+Version: v0.21.0
+License: Apache-2.0
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/bridges/otelzap/v0.21.0/bridges/otelzap/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/contrib/bridges/otelzap
+Version: v0.21.0
+License: BSD-3-Clause
+License URL: https://github.com/open-telemetry/opentelemetry-go-contrib/blob/bridges/otelzap/v0.21.0/bridges/otelzap/LICENSE
+ 
+----------
 Module: go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
 Version: v0.72.0
 License: Apache-2.0
@@ -1390,6 +1408,30 @@ License: BSD-3-Clause
 License URL: https://github.com/open-telemetry/opentelemetry-go/blob/v1.48.0/LICENSE
  
 ----------
+Module: go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc
+Version: v0.23.0
+License: Apache-2.0
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlplog/otlploggrpc/v0.23.0/exporters/otlp/otlplog/otlploggrpc/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc
+Version: v0.23.0
+License: BSD-3-Clause
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlplog/otlploggrpc/v0.23.0/exporters/otlp/otlplog/otlploggrpc/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp
+Version: v0.23.0
+License: Apache-2.0
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlplog/otlploghttp/v0.23.0/exporters/otlp/otlplog/otlploghttp/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp
+Version: v0.23.0
+License: BSD-3-Clause
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/exporters/otlp/otlplog/otlploghttp/v0.23.0/exporters/otlp/otlplog/otlploghttp/LICENSE
+ 
+----------
 Module: go.opentelemetry.io/otel/log
 Version: v1.48.0
 License: Apache-2.0
@@ -1412,6 +1454,30 @@ Module: go.opentelemetry.io/otel/metric
 Version: v1.48.0
 License: BSD-3-Clause
 License URL: https://github.com/open-telemetry/opentelemetry-go/blob/metric/v1.48.0/metric/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/sdk
+Version: v1.48.0
+License: Apache-2.0
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/sdk/v1.48.0/sdk/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/sdk
+Version: v1.48.0
+License: BSD-3-Clause
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/sdk/v1.48.0/sdk/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/sdk/log
+Version: v1.47.0
+License: Apache-2.0
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/sdk/log/v1.47.0/sdk/log/LICENSE
+ 
+----------
+Module: go.opentelemetry.io/otel/sdk/log
+Version: v1.47.0
+License: BSD-3-Clause
+License URL: https://github.com/open-telemetry/opentelemetry-go/blob/sdk/log/v1.47.0/sdk/log/LICENSE
  
 ----------
 Module: go.opentelemetry.io/otel/trace
@@ -1427,15 +1493,15 @@ License URL: https://github.com/open-telemetry/opentelemetry-go/blob/trace/v1.48
  
 ----------
 Module: go.opentelemetry.io/proto/otlp
-Version: v1.11.0
+Version: v1.11.1
 License: Apache-2.0
-License URL: https://github.com/open-telemetry/opentelemetry-proto-go/blob/otlp/v1.11.0/otlp/LICENSE
+License URL: https://github.com/open-telemetry/opentelemetry-proto-go/blob/otlp/v1.11.1/otlp/LICENSE
  
 ----------
 Module: go.uber.org/atomic
-Version: v1.11.0
+Version: v1.12.0
 License: MIT
-License URL: https://github.com/uber-go/atomic/blob/v1.11.0/LICENSE.txt
+License URL: https://github.com/uber-go/atomic/blob/v1.12.0/LICENSE.txt
  
 ----------
 Module: go.uber.org/multierr
@@ -1751,9 +1817,9 @@ License URL: https://github.com/oras-project/oras-go/blob/v2.6.2/LICENSE
  
 ----------
 Module: sigs.k8s.io/controller-runtime
-Version: v0.24.1
+Version: v0.25.3
 License: Apache-2.0
-License URL: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.24.1/LICENSE
+License URL: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/LICENSE
  
 ----------
 Module: sigs.k8s.io/gateway-api/apis/v1
@@ -1763,15 +1829,15 @@ License URL: https://github.com/kubernetes-sigs/gateway-api/blob/v1.7.1/LICENSE
  
 ----------
 Module: sigs.k8s.io/json
-Version: v0.0.0-20250730193827-2d320260d730
+Version: v0.0.0-20260909141634-11ed52e25bc5
 License: Apache-2.0
-License URL: https://github.com/kubernetes-sigs/json/blob/2d320260d730/LICENSE
+License URL: https://github.com/kubernetes-sigs/json/blob/11ed52e25bc5/LICENSE
  
 ----------
 Module: sigs.k8s.io/json
-Version: v0.0.0-20250730193827-2d320260d730
+Version: v0.0.0-20260909141634-11ed52e25bc5
 License: BSD-3-Clause
-License URL: https://github.com/kubernetes-sigs/json/blob/2d320260d730/LICENSE
+License URL: https://github.com/kubernetes-sigs/json/blob/11ed52e25bc5/LICENSE
  
 ----------
 Module: sigs.k8s.io/kustomize/api
