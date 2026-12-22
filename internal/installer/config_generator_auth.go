@@ -43,17 +43,23 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 		return fmt.Errorf("enable email sign-in or OpenID Connect sign-in")
 	}
 
-	if useOIDC {
-		if err := g.collectOIDCConfig(prompter, oidc); err != nil {
-			return err
-		}
-	} else {
-		oidc.Enabled = false
+	if err := g.configureOIDCSignIn(prompter, oidc, useOIDC); err != nil {
+		return err
 	}
 
 	if signUp || useOIDC {
 		return collectAllowedSignUpDomains(prompter, config)
 	}
+
+	return nil
+}
+
+func (g *InstallConfig) configureOIDCSignIn(prompter *prompt.StdinPrompter, oidc *files.OidcOAuthProvider, enabled bool) error {
+	if enabled {
+		return g.collectOIDCConfig(prompter, oidc)
+	}
+
+	oidc.Enabled = false
 
 	return nil
 }
@@ -133,7 +139,8 @@ func (g *InstallConfig) collectOIDCConfig(prompter *prompt.StdinPrompter, existi
 
 	log.Println("Register a confidential web application in your identity provider and enable Authorization Code flow with client secret authentication.")
 	log.Printf("Register this exact redirect URI: %s", redirectURI)
-	log.Printf("Allow PKCE with S256 and these scopes: %s. The provider must return the user's email address.", strings.Join(existing.EffectiveScopes(), ", "))
+	log.Println("Allow S256 PKCE if supported by your Codesphere release. Require it at the identity provider only when all clients support it.")
+	log.Printf("Allow these scopes: %s. The provider must return the user's email address.", strings.Join(existing.EffectiveScopes(), ", "))
 
 	name := prompter.String("OIDC provider display name", cmp.Or(existing.Name, files.DefaultOidcProviderName))
 

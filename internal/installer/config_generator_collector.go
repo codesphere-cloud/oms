@@ -31,8 +31,14 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 	g.collectK8sConfig(prompter)
 	g.collectGatewayConfig(prompter)
 	g.collectMetalLBConfig(prompter)
-	g.collectACMEConfig(prompter)
-	g.collectCodesphereConfig(prompter)
+
+	if err := g.collectACMEConfig(prompter); err != nil {
+		return err
+	}
+
+	if err := g.collectCodesphereConfig(prompter); err != nil {
+		return err
+	}
 
 	if err := g.collectAuthenticationConfig(prompter); err != nil {
 		return fmt.Errorf("collect authentication configuration: %w", err)
@@ -348,7 +354,7 @@ func (g *InstallConfig) collectMetalLBConfig(prompter prompt.Prompter) {
 	}
 }
 
-func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
+func (g *InstallConfig) collectACMEConfig(prompter *prompt.StdinPrompter) error {
 	log.Println("\n=== ACME Certificate Configuration (Optional) ===")
 
 	certIssuer := g.Config.Codesphere.EnsureCertIssuer()
@@ -363,7 +369,7 @@ func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
 		certIssuer.Acme = nil
 		certIssuer.Type = files.CertIssuerTypeSelfSigned
 
-		return
+		return nil
 	}
 
 	certIssuer.Type = files.CertIssuerTypeACME
@@ -397,21 +403,8 @@ func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
 	certIssuer.Acme.EABKeyID = ""
 	if hasEAB {
 		certIssuer.Acme.EABKeyID = g.collectString(prompter, "EAB Key ID", certIssuer.Acme.EABKeyID)
-		existingEabKey := ""
-
-		if g.Vault != nil {
-			if s := g.Vault.GetSecret(files.SecretAcmeEabMacKey); s != nil && s.Fields != nil {
-				existingEabKey = s.Fields.Password
-			}
-		}
-
-		newEabKey := g.collectString(prompter, "EAB MAC Key", existingEabKey)
-		if newEabKey != "" {
-			if g.Vault == nil {
-				g.Vault = &files.InstallVault{}
-			}
-
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretAcmeEabMacKey, Fields: &files.SecretFields{Password: newEabKey}})
+		if err := g.collectVaultSecret(prompter, "EAB MAC Key", files.SecretAcmeEabMacKey); err != nil {
+			return err
 		}
 	}
 
@@ -423,21 +416,8 @@ func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
 	certIssuer.Acme.CustomDomainsEABKeyID = ""
 	if hasCustomDomainsEAB {
 		certIssuer.Acme.CustomDomainsEABKeyID = g.collectString(prompter, "Custom Domains EAB Key ID", certIssuer.Acme.CustomDomainsEABKeyID)
-		existingCustomDomainsEabKey := ""
-
-		if g.Vault != nil {
-			if s := g.Vault.GetSecret(files.SecretAcmeCustomDomainsEabMacKey); s != nil && s.Fields != nil {
-				existingCustomDomainsEabKey = s.Fields.Password
-			}
-		}
-
-		newCustomDomainsEabKey := g.collectString(prompter, "Custom Domains EAB MAC Key", existingCustomDomainsEabKey)
-		if newCustomDomainsEabKey != "" {
-			if g.Vault == nil {
-				g.Vault = &files.InstallVault{}
-			}
-
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretAcmeCustomDomainsEabMacKey, Fields: &files.SecretFields{Password: newCustomDomainsEabKey}})
+		if err := g.collectVaultSecret(prompter, "Custom Domains EAB MAC Key", files.SecretAcmeCustomDomainsEabMacKey); err != nil {
+			return err
 		}
 	}
 
@@ -451,7 +431,7 @@ func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
 	useDNS01 := prompter.Bool("Configure DNS-01 challenge solver", certIssuer.Acme.Solver.DNS01.Provider != "")
 	if !useDNS01 {
 		certIssuer.Acme.Solver.DNS01 = nil
-		return
+		return nil
 	}
 
 	providerOptions := []string{"route53", "cloudflare", "azure", "gcp", "other"}
@@ -465,9 +445,11 @@ func (g *InstallConfig) collectACMEConfig(prompter prompt.Prompter) {
 
 	log.Println("Note: Additional DNS provider configuration will need to be added to the vault file.")
 	log.Println("Provider config and secrets should be added manually after generation.")
+
+	return nil
 }
 
-func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
+func (g *InstallConfig) collectCodesphereConfig(prompter *prompt.StdinPrompter) error {
 	log.Println("\n=== Codesphere Application Configuration ===")
 
 	defaultDomain := g.Config.Codesphere.Domain
@@ -547,8 +529,11 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 		},
 	}
 
-	g.collectOpenBaoConfig(prompter)
-	g.collectOpenfgaBackupsConfig(prompter)
+	if err := g.collectOpenBaoConfig(prompter); err != nil {
+		return err
+	}
+
+	return g.collectOpenfgaBackupsConfig(prompter)
 }
 
 func (g *InstallConfig) collectSSHWorkspaceProxyConfig(prompter prompt.Prompter) {
@@ -569,13 +554,13 @@ func (g *InstallConfig) collectSSHWorkspaceProxyConfig(prompter prompt.Prompter)
 	service.LoadBalancerIP = loadBalancerIP
 }
 
-func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
+func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter *prompt.StdinPrompter) error {
 	log.Println("\n=== OpenFGA Database Backups (Optional) ===")
 
 	hasBackups := prompter.Bool("Configure OpenFGA database backups", g.Config.Codesphere.OpenfgaBackups != nil && g.Config.Codesphere.OpenfgaBackups.Enabled)
 	if !hasBackups {
 		g.Config.Codesphere.OpenfgaBackups = nil
-		return
+		return nil
 	}
 
 	if g.Config.Codesphere.OpenfgaBackups == nil {
@@ -591,43 +576,22 @@ func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
 	ob.RetentionPolicy = g.collectString(prompter, "Retention policy (e.g. 7d, empty for chart default)", ob.RetentionPolicy)
 
 	accessKeyID := ""
-	secretAccessKey := ""
-
 	if g.Vault != nil {
-		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyID); s != nil && s.Fields != nil {
-			accessKeyID = s.Fields.Password
-		}
-
-		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupSecretAccessKey); s != nil && s.Fields != nil {
-			secretAccessKey = s.Fields.Password
-		}
+		accessKeyID = g.Vault.Password(files.SecretOpenfgaDbBackupAccessKeyID)
 	}
 
-	accessKeyID = g.collectString(prompter, "S3 access key ID", accessKeyID)
-	secretAccessKey = g.collectString(prompter, "S3 secret access key", secretAccessKey)
+	g.setVaultPassword(files.SecretOpenfgaDbBackupAccessKeyID, g.collectString(prompter, "S3 access key ID", accessKeyID))
 
-	if accessKeyID != "" || secretAccessKey != "" {
-		if g.Vault == nil {
-			g.Vault = &files.InstallVault{}
-		}
-
-		if accessKeyID != "" {
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyID, Fields: &files.SecretFields{Password: accessKeyID}})
-		}
-
-		if secretAccessKey != "" {
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupSecretAccessKey, Fields: &files.SecretFields{Password: secretAccessKey}})
-		}
-	}
+	return g.collectVaultSecret(prompter, "S3 secret access key", files.SecretOpenfgaDbBackupSecretAccessKey)
 }
 
-func (g *InstallConfig) collectOpenBaoConfig(prompter prompt.Prompter) {
+func (g *InstallConfig) collectOpenBaoConfig(prompter *prompt.StdinPrompter) error {
 	log.Println("\n=== OpenBao Configuration (Optional) ===")
 
 	hasOpenBao := prompter.Bool("Configure OpenBao integration", g.Config.Codesphere.OpenBao != nil && g.Config.Codesphere.OpenBao.URI != "")
 	if !hasOpenBao {
 		g.Config.Codesphere.OpenBao = nil
-		return
+		return nil
 	}
 
 	if g.Config.Codesphere.OpenBao == nil {
@@ -638,12 +602,28 @@ func (g *InstallConfig) collectOpenBaoConfig(prompter prompt.Prompter) {
 	g.Config.Codesphere.OpenBao.Engine = g.collectString(prompter, "OpenBao engine name", "cs-secrets-engine")
 	g.Config.Codesphere.OpenBao.User = g.collectString(prompter, "OpenBao username", "admin")
 
-	openBaoPassword := g.collectString(prompter, "OpenBao password", "")
-	if openBaoPassword != "" {
-		if g.Vault == nil {
-			g.Vault = &files.InstallVault{}
-		}
+	return g.collectVaultSecret(prompter, "OpenBao password", files.SecretOpenBaoPassword)
+}
 
-		g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenBaoPassword, Fields: &files.SecretFields{Password: openBaoPassword}})
+func (g *InstallConfig) collectVaultSecret(prompter *prompt.StdinPrompter, question, key string) error {
+	secret, err := prompter.Secret(question + " (leave blank to keep any saved value)")
+	if err != nil {
+		return fmt.Errorf("read %s: %w", question, err)
 	}
+
+	g.setVaultPassword(key, secret)
+
+	return nil
+}
+
+func (g *InstallConfig) setVaultPassword(key, password string) {
+	if password == "" {
+		return
+	}
+
+	if g.Vault == nil {
+		g.Vault = &files.InstallVault{}
+	}
+
+	g.Vault.SetSecret(files.SecretEntry{Name: key, Fields: &files.SecretFields{Password: password}})
 }

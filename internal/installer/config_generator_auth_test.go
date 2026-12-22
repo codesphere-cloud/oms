@@ -21,7 +21,7 @@ var _ = Describe("Install config authentication", func() {
 		Expect(config.ApplyProfile(ProfileDev)).To(Succeed())
 	})
 
-	collect := func(answers string) error {
+	answersFrom := func(answers string) *prompt.StdinPrompter {
 		reader, writer, err := os.Pipe()
 		Expect(err).NotTo(HaveOccurred())
 
@@ -38,8 +38,24 @@ var _ = Describe("Install config authentication", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(writer.Close()).To(Succeed())
 
-		return config.collectAuthenticationConfig(prompt.NewPrompter(context.Background(), true))
+		return prompt.NewPrompter(context.Background(), true)
 	}
+
+	collect := func(answers string) error {
+		return config.collectAuthenticationConfig(answersFrom(answers))
+	}
+
+	It("keeps saved vault secrets on blank input and accepts a replacement", func() {
+		const key = files.SecretOpenBaoPassword
+		config.setVaultPassword(key, "saved-password")
+
+		prompter := answersFrom("\nreplacement-password\n")
+
+		Expect(config.collectVaultSecret(prompter, "OpenBao password", key)).To(Succeed())
+		Expect(config.Vault.Password(key)).To(Equal("saved-password"))
+		Expect(config.collectVaultSecret(prompter, "OpenBao password", key)).To(Succeed())
+		Expect(config.Vault.Password(key)).To(Equal("replacement-password"))
+	})
 
 	It("allows restricting email sign-up to exact domains", func() {
 		Expect(collect("yes\nyes\nno\nyes\nExample.com, @example.com, corp.example.net\n")).To(Succeed())
