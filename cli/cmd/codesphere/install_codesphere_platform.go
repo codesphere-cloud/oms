@@ -48,6 +48,10 @@ func (c *InstallCodespherePlatformCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
+	if err := requireAgentSessionRenewSecret(effectiveOpts, cfg); err != nil {
+		return err
+	}
+
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}
@@ -183,6 +187,36 @@ func newKubeClient(opts *InstallCodesphereOpts, cfg files.RootConfig) (client.Cl
 	}
 
 	return kubeClient, nil
+}
+
+// requireAgentSessionRenewSecret fails for a vault without the secret, because the workspace-proxy
+// pods cannot start without it. The packaged installer would add it only to the vault file, after
+// syncPlatformVault has published the vault to the cluster.
+func requireAgentSessionRenewSecret(opts *InstallCodesphereOpts, cfg files.RootConfig) error {
+	if installer.IsStepSkipped(cfg, opts.SkipSteps, installer.CodesphereStep) {
+		return nil
+	}
+
+	vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
+	if err != nil {
+		return fmt.Errorf("resolve vault path: %w", err)
+	}
+
+	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: vaultPath, AgeKey: opts.PrivKey})
+	if err != nil {
+		return fmt.Errorf("initialize vault backend: %w", err)
+	}
+
+	installVault, err := store.Load()
+	if err != nil {
+		return fmt.Errorf("load vault %s: %w", vaultPath, err)
+	}
+
+	if installVault.Password(files.SecretWsProxyAgentSessionRenewSecret) == "" {
+		return fmt.Errorf("vault %s has no %q secret: run `oms update install-config` to generate it, then install again", vaultPath, files.SecretWsProxyAgentSessionRenewSecret)
+	}
+
+	return nil
 }
 
 // syncPlatformVault publishes the vault and tells the charts to refresh their ExternalSecrets.

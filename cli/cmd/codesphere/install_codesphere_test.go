@@ -55,6 +55,8 @@ var _ = Describe("InstallCodesphereCmd", func() {
 
 		It("calls GetOmsWorkdir and fails on non-linux platform", func() {
 			c.Opts.Package = "test-package.tar.gz"
+			// Without the codesphere step the install needs no vault.
+			c.Opts.SkipSteps = []string{"codesphere"}
 
 			tempConfigFile, err := os.CreateTemp("", "test-config.yaml")
 			Expect(err).To(BeNil())

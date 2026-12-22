@@ -202,9 +202,9 @@ func EnsureMounterHmacSecret(vault *files.InstallVault) error {
 	return nil
 }
 
-// EnsureWsProxyAgentSessionRenewSecret generates the key the workspace-proxy signs agent
-// session grant receipts with, as 64 hex characters. Idempotent: a new key ends the grant
-// renewals of every open agent session.
+// EnsureWsProxyAgentSessionRenewSecret generates the key the workspace-proxy derives agent
+// session grant ids from, as 64 hex characters. Idempotent: with a new key, the grants of open
+// agent sessions can no longer be renewed.
 func EnsureWsProxyAgentSessionRenewSecret(vault *files.InstallVault) error {
 	if vault.GetSecret(files.SecretWsProxyAgentSessionRenewSecret) != nil {
 		return nil
