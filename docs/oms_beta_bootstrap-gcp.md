@@ -82,7 +82,7 @@ oms beta bootstrap-gcp [flags]
       --os string                                 Operating system of all VMs (options: rhel-9, ubuntu). rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Existing VMs keep their OS (default "ubuntu")
       --pc-apps-values stringArray                pc-apps values YAML file passed unchanged to the Codesphere installation (can be specified multiple times, optional)
       --preemptible[=true|false]                  Use preemptible VMs for Codesphere infrastructure. Mutually exclusive with --spot-vms (default: false)
-      --preview-flags stringArray                 Preview flags to enable in Codesphere installation (optional) (default [openfga-authz,secret-management,sub-path-mount,workspace-ssh,virtual-machines])
+      --preview-flags stringArray                 Preview flags to enable in Codesphere installation (optional) (default [secret-management,sub-path-mount,workspace-ssh,virtual-machines])
       --priv-key string                           Age private key for --vault (or use the age key environment variable)
       --project-name string                       Unique GCP Project Name (required)
       --project-ttl string                        Time to live for the GCP project. Cleanup workflows will remove it afterwards. (default: 2 hours) (default "2h")
