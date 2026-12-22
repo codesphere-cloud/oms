@@ -377,6 +377,10 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 	}
 
 	if c.Opts.Interactive {
+		if err := icg.LoadVaultFromFileOrCreate(c.Opts.VaultFile); err != nil {
+			return fmt.Errorf("prepare vault for interactive configuration: %w", err)
+		}
+
 		err = icg.CollectInteractively(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to collect configuration interactively: %w", err)

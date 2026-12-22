@@ -67,7 +67,7 @@ var _ = Describe("Install config authentication", func() {
 	It("retries a mistyped restriction answer and invalid email domain", func() {
 		config.Config.Codesphere.SignUp = &files.SignUpConfig{Email: &files.SignUpEmailConfig{AllowedDomains: []string{"@existing.example.com"}}}
 
-		Expect(collect("yes\nyes\nno\nye\nyes\nbad domain\nnew.example.com\n")).To(Succeed())
+		Expect(collect("ye\nyes\nyes\nno\nye\nyes\nbad domain\nnew.example.com\n")).To(Succeed())
 		Expect(config.Config.Codesphere.SignUp.Email.AllowedDomains).To(Equal([]string{"@new.example.com"}))
 	})
 

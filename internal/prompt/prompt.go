@@ -245,8 +245,28 @@ func (p *StdinPrompter) StringSlice(prompt string, defaultValue []string) []stri
 	return result
 }
 
-// Bool asks a yes/no question. Only "y" and "yes" are a yes, only "n" and "no" a no;
-// anything else falls back to the default.
+// ReadYesNo asks for confirmation and retries answers other than yes or no.
+func (p *StdinPrompter) ReadYesNo(question string, defaultValue bool) (bool, error) {
+	defaultAnswer := "no"
+	if defaultValue {
+		defaultAnswer = "yes"
+	}
+
+	return ReadValidated(p, question+" (yes/no)", defaultAnswer, parseYesNo)
+}
+
+func parseYesNo(answer string) (bool, error) {
+	switch strings.ToLower(answer) {
+	case "y", "yes":
+		return true, nil
+	case "n", "no":
+		return false, nil
+	default:
+		return false, fmt.Errorf("enter yes or no")
+	}
+}
+
+// Bool asks a yes/no question. A blank answer uses the default. Only "y" and "yes" are affirmative.
 func (p *StdinPrompter) Bool(prompt string, defaultValue bool) bool {
 	if !p.interactive {
 		return defaultValue
@@ -262,13 +282,15 @@ func (p *StdinPrompter) Bool(prompt string, defaultValue bool) bool {
 	log.Printf("%s (y/n, default: %s): ", prompt, defaultStr)
 
 	input, _ := p.reader.ReadString('\n')
-	input = strings.TrimSpace(strings.ToLower(input))
+	input = strings.TrimSpace(input)
 
 	if input == "" {
 		return defaultValue
 	}
 
-	return input == "y" || input == "yes"
+	answer, _ := parseYesNo(input)
+
+	return answer
 }
 
 // Choice asks for one of the given options, falling back to the default when the answer

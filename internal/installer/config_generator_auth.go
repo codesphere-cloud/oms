@@ -26,19 +26,27 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 	log.Println("\n=== Sign-in and Sign-up Configuration ===")
 
 	config := &g.Config.Codesphere
-	signIn, configured := config.Features[emailSignInFeature]
-	signIn = prompter.Bool("Enable email and password sign-in", signIn || !configured)
-	config.Features[emailSignInFeature] = signIn
-	signUp, configured := config.Features[emailSignUpFeature]
-	signUp = prompter.Bool("Enable email and password sign-up", signUp || !configured)
-	config.Features[emailSignUpFeature] = signUp
+
+	signIn, err := collectEmailAuthFeature(prompter, config, emailSignInFeature, "Enable email and password sign-in")
+	if err != nil {
+		return err
+	}
+
+	signUp, err := collectEmailAuthFeature(prompter, config, emailSignUpFeature, "Enable email and password sign-up")
+	if err != nil {
+		return err
+	}
 
 	oidc := &files.OidcOAuthProvider{}
 	if config.OAuth != nil && config.OAuth.Oidc != nil {
 		oidc = config.OAuth.Oidc
 	}
 
-	useOIDC := prompter.Bool("Enable sign-in with an OpenID Connect identity provider", oidc.Enabled)
+	useOIDC, err := prompter.ReadYesNo("Enable sign-in with an OpenID Connect identity provider", oidc.Enabled)
+	if err != nil {
+		return fmt.Errorf("read OIDC sign-in choice: %w", err)
+	}
+
 	if !signIn && !useOIDC {
 		return fmt.Errorf("enable email sign-in or OpenID Connect sign-in")
 	}
@@ -52,6 +60,19 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 	}
 
 	return nil
+}
+
+func collectEmailAuthFeature(prompter *prompt.StdinPrompter, config *files.CodesphereConfig, feature, question string) (bool, error) {
+	value, configured := config.Features[feature]
+
+	enabled, err := prompter.ReadYesNo(question, value || !configured)
+	if err != nil {
+		return false, fmt.Errorf("read %s choice: %w", feature, err)
+	}
+
+	config.Features[feature] = enabled
+
+	return enabled, nil
 }
 
 func (g *InstallConfig) configureOIDCSignIn(prompter *prompt.StdinPrompter, oidc *files.OidcOAuthProvider, enabled bool) error {
@@ -70,12 +91,7 @@ func collectAllowedSignUpDomains(prompter *prompt.StdinPrompter, config *files.C
 		existing = config.SignUp.Email.AllowedDomains
 	}
 
-	defaultAnswer := "no"
-	if len(existing) > 0 {
-		defaultAnswer = "yes"
-	}
-
-	restrict, err := prompt.ReadValidated(prompter, "Restrict email sign-up and new OIDC accounts to specific email domains (yes/no)", defaultAnswer, parseYesNo)
+	restrict, err := prompter.ReadYesNo("Restrict email sign-up and new OIDC accounts to specific email domains", len(existing) > 0)
 	if err != nil {
 		return fmt.Errorf("read sign-up restriction choice: %w", err)
 	}
@@ -96,17 +112,6 @@ func collectAllowedSignUpDomains(prompter *prompt.StdinPrompter, config *files.C
 	config.SignUp = &files.SignUpConfig{Email: &files.SignUpEmailConfig{AllowedDomains: suffixes}}
 
 	return nil
-}
-
-func parseYesNo(answer string) (bool, error) {
-	switch strings.ToLower(answer) {
-	case "y", "yes":
-		return true, nil
-	case "n", "no":
-		return false, nil
-	default:
-		return false, fmt.Errorf("enter yes or no")
-	}
 }
 
 func parseAllowedDomains(answer string) ([]string, error) {

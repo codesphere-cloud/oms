@@ -143,12 +143,54 @@ var _ = Describe("Interactive profile usage", func() {
 		})
 	})
 
+	It("keeps existing vault credentials when rerunning the wizard with blank answers", func() {
+		configPath, vaultPath := newTempConfigVaultPair()
+		seed := newPlainInstallConfigManager()
+		seed.GetVault().SetSecret(files.SecretEntry{
+			Name: files.SecretOpenBaoPassword, Fields: &files.SecretFields{Password: "saved-password"},
+		})
+		Expect(seed.WriteVault(vaultPath, false)).To(Succeed())
+
+		stdin, err := os.Open(os.DevNull)
+		Expect(err).NotTo(HaveOccurred())
+
+		originalStdin := os.Stdin
+		os.Stdin = stdin
+
+		DeferCleanup(func() {
+			os.Stdin = originalStdin
+
+			Expect(stdin.Close()).To(Succeed())
+		})
+
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{
+			GlobalOptions: &util.GlobalOptions{}, Profile: "dev", Interactive: true,
+			ConfigFile: configPath, VaultFile: vaultPath,
+		}}
+		Expect(command.InitInstallConfig(context.Background(), newPlainInstallConfigManager())).To(Succeed())
+
+		reloaded := newPlainInstallConfigManager()
+		Expect(reloaded.LoadVaultFromFile(vaultPath)).To(Succeed())
+		Expect(reloaded.GetVault().Password(files.SecretOpenBaoPassword)).To(Equal("saved-password"))
+	})
+
+	It("stops before prompting when the existing vault cannot be loaded", func() {
+		manager := installer.NewMockInstallConfigManager(GinkgoT())
+		manager.EXPECT().ApplyProfile("dev").Return(nil)
+		manager.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(os.ErrPermission)
+
+		command := InitInstallConfigCmd{Opts: &InitInstallConfigOpts{Profile: "dev", Interactive: true, VaultFile: "vault.yaml"}}
+
+		Expect(command.InitInstallConfig(context.Background(), manager)).To(MatchError(os.ErrPermission))
+	})
+
 	Context("when interactive mode has validation warnings", func() {
 		It("should generate config files despite validation errors", func() {
 			mockIcg := installer.NewMockInstallConfigManager(GinkgoT())
 			config := &files.RootConfig{Registry: &files.RegistryConfig{Server: "mirror.example.com/team"}}
 
 			mockIcg.EXPECT().ApplyProfile("dev").Return(nil)
+			mockIcg.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
 			mockIcg.EXPECT().CollectInteractively(context.Background()).Return(nil)
 			mockIcg.EXPECT().GetInstallConfig().Return(config)
 			mockIcg.EXPECT().ValidateInstallConfig().Return([]string{"configuration validation failed"})
@@ -456,6 +498,7 @@ var _ = Describe("init install-config package selection", func() {
 		}
 
 		if interactive {
+			manager.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
 			manager.EXPECT().CollectInteractively(context.Background()).Run(func(context.Context) {
 				Expect(cfg.Operations.Codesphere).To(Equal(files.CodespherePackageConfig{Version: "1.111.0", Hash: hash}))
 
@@ -496,6 +539,7 @@ var _ = Describe("init install-config package selection", func() {
 		cfg := &files.RootConfig{}
 
 		manager.EXPECT().ApplyProfile("dev").Return(nil)
+		manager.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
 		manager.EXPECT().CollectInteractively(context.Background()).Return(nil)
 		manager.EXPECT().GetInstallConfig().Return(cfg)
 		manager.EXPECT().ValidateInstallConfig().Return(nil)
