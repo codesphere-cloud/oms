@@ -702,6 +702,7 @@ var _ = Describe("ConfigManager", func() {
 				Expect(errors).To(ContainElement(ContainSubstring("selfSignedCaKeyPem")))
 				Expect(errors).To(ContainElement(ContainSubstring("domainAuthPrivateKey")))
 				Expect(errors).To(ContainElement(ContainSubstring("domainAuthPublicKey")))
+				Expect(errors).To(ContainElement(ContainSubstring("wsProxyAgentGrantIdSecret")))
 			})
 		})
 
@@ -715,6 +716,7 @@ var _ = Describe("ConfigManager", func() {
 						{Name: "selfSignedCaKeyPem"},
 						{Name: "domainAuthPrivateKey"},
 						{Name: "domainAuthPublicKey"},
+						{Name: "wsProxyAgentGrantIdSecret"},
 					},
 				}
 			})
@@ -747,7 +749,7 @@ var _ = Describe("ConfigManager", func() {
 					},
 				}
 				errors := configManager.ValidateVault()
-				Expect(errors).To(HaveLen(4))
+				Expect(errors).To(HaveLen(5))
 				Expect(errors).To(ContainElement(ContainSubstring("domainAuthPrivateKey")))
 				Expect(errors).To(ContainElement(ContainSubstring("domainAuthPublicKey")))
 			})

@@ -147,6 +147,28 @@ var _ = Describe("EnsureOpenFgaPresharedKey", func() {
 	})
 })
 
+var _ = Describe("EnsureSecrets and the agent grant id secret", func() {
+	It("generates a 64-character hex secret", func() {
+		vault := newVault()
+
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
+
+		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(MatchRegexp("^[0-9a-f]{64}$"))
+	})
+
+	It("keeps an existing secret", func() {
+		vault := newVault()
+		vault.SetSecret(files.SecretEntry{
+			Name:   files.SecretWsProxyAgentGrantIDSecret,
+			Fields: &files.SecretFields{Password: "current-value"},
+		})
+
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
+
+		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(Equal("current-value"))
+	})
+})
+
 // remoteOpenFgaConfig is the config of a data center that calls another data center's OpenFGA.
 func remoteOpenFgaConfig() *files.RootConfig {
 	deploy := false

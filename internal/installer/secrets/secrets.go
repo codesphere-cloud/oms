@@ -57,6 +57,10 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyTy
 		return fmt.Errorf("ensure hmac secret: %w", err)
 	}
 
+	if err := ensureWsProxyAgentGrantIDSecret(vault); err != nil {
+		return fmt.Errorf("ensure agent grant id secret: %w", err)
+	}
+
 	// A data center that calls another's OpenFGA must use that one's key; one generated here
 	// would never match it.
 	if config.Codesphere.OpenFga.DeploysOpenFga() {
@@ -194,6 +198,19 @@ func EnsureMounterHmacSecret(vault *files.InstallVault) error {
 		Name:   files.SecretMounterHmacSecret,
 		Fields: &files.SecretFields{Password: hex.EncodeToString(b)},
 	})
+
+	return nil
+}
+
+// ensureWsProxyAgentGrantIDSecret keeps an existing secret, because a new one would stop the
+// grants of open agent sessions from being renewed.
+func ensureWsProxyAgentGrantIDSecret(vault *files.InstallVault) error {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Errorf("read random bytes: %w", err)
+	}
+
+	setPasswordIfAbsent(vault, files.SecretWsProxyAgentGrantIDSecret, hex.EncodeToString(b))
 
 	return nil
 }
