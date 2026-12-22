@@ -998,7 +998,7 @@ var _ = Describe("Installconfig & Secrets", func() {
 					Expect(bs.Env.InstallConfig.Codesphere.OAuth.Oidc.Enabled).To(BeTrue())
 					Expect(bs.Env.InstallConfig.Codesphere.OAuth.Oidc.Name).To(Equal("MyIDP"))
 					Expect(bs.Env.InstallConfig.Codesphere.OAuth.Oidc.IssuerURL).To(Equal("https://dev-idp.example.com"))
-					Expect(bs.Env.InstallConfig.Codesphere.OAuth.Oidc.Scopes).To(Equal([]string{"openid", "email", "profile"}))
+					Expect(bs.Env.InstallConfig.Codesphere.OAuth.Oidc.Scopes).To(HaveExactElements("openid", "email", "profile"))
 					Expect(vault.GetSecret(files.SecretOidcClientID).Fields.Password).To(Equal("oidc-client-id"))
 					Expect(vault.GetSecret(files.SecretOidcClientSecret).Fields.Password).To(Equal("oidc-client-secret"))
 				})

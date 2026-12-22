@@ -80,7 +80,7 @@ var _ = Describe("Install config authentication", func() {
 
 		Expect(collect("yes\nno\nyes\nSSO\nhttp://idp.example.com\nhttps://idp.example.com\nclient-id\nclient-secret\nno\n")).To(Succeed())
 		Expect(config.Config.Codesphere.OAuth.Oidc.IssuerURL).To(Equal("https://idp.example.com"))
-		Expect(config.Config.Codesphere.OAuth.Oidc.Scopes).To(Equal([]string{"openid", "company-profile", "email"}))
+		Expect(config.Config.Codesphere.OAuth.Oidc.Scopes).To(HaveExactElements("openid", "company-profile", "email"))
 	})
 
 	It("requires a sign-in method", func() {

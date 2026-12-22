@@ -900,11 +900,19 @@ const DefaultOidcProviderName = "OIDC"
 
 // OidcOAuthProvider configures an OpenID Connect provider.
 type OidcOAuthProvider struct {
-	Type      string   `yaml:"type"`
-	Enabled   bool     `yaml:"enabled"`
-	Name      string   `yaml:"name"`
-	IssuerURL string   `yaml:"issuerUrl"`
-	Scopes    []string `yaml:"scopes,omitempty"`
+	Type      string     `yaml:"type"`
+	Enabled   bool       `yaml:"enabled"`
+	Name      string     `yaml:"name"`
+	IssuerURL string     `yaml:"issuerUrl"`
+	Scopes    OIDCScopes `yaml:"scopes,omitempty"`
+}
+
+// OIDCScopes distinguishes an omitted scope list from an explicit empty one.
+type OIDCScopes []string
+
+// IsZero tells YAML to omit only an unspecified scope list.
+func (s OIDCScopes) IsZero() bool {
+	return s == nil
 }
 
 // EffectiveScopes returns the configured scopes or the defaults when none were specified.
