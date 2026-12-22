@@ -19,6 +19,21 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+var _ = Describe("SingleNodeInstallArgs", func() {
+	It("passes a custom pod limit as one kubelet argument", func() {
+		Expect(k0s.SingleNodeInstallArgs(200)).To(Equal([]string{
+			"install", "controller", "--single", "--enable-worker", "--no-taints=true",
+			"--kubelet-extra-args=--max-pods=200",
+		}))
+	})
+
+	It("omits extra kubelet arguments for the default limit of 110 pods", func() {
+		Expect(k0s.SingleNodeInstallArgs(110)).To(Equal([]string{
+			"install", "controller", "--single", "--enable-worker", "--no-taints=true",
+		}))
+	})
+})
+
 var _ = Describe("K0s", func() {
 	var (
 		k0sManager     k0s.Manager

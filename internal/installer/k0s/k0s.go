@@ -29,6 +29,16 @@ const (
 	k0sBinaryName     = "k0s"
 )
 
+// SingleNodeInstallArgs builds the k0s command that creates the systemd unit.
+func SingleNodeInstallArgs(maxPods int32) []string {
+	args := []string{"install", "controller", "--single", "--enable-worker", "--no-taints=true"}
+	if maxPods != DefaultMaxPods {
+		args = append(args, fmt.Sprintf("--kubelet-extra-args=--max-pods=%d", maxPods))
+	}
+
+	return args
+}
+
 // Manager resolves k0s versions and downloads the k0s binary and airgap bundle.
 //
 //mockery:generate: true
