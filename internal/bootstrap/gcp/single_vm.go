@@ -348,8 +348,13 @@ func (b *Bootstrapper) installSingleVMCodesphere(registryUser, storageEngine str
 		"--registry-user " + shellQuote(registryUser),
 		"--ceph-device-filter " + shellQuote("^sdb$"),
 		"--storage-engine " + shellQuote(storageEngine),
-		"--expose-shared",
 	}
+	if b.Env.MergedGateway {
+		args = append(args, "--merged-gateway")
+	} else {
+		args = append(args, "--expose-shared")
+	}
+
 	if stepTimer {
 		args = append(args, "--timer")
 	}
