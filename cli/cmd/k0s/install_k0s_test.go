@@ -156,6 +156,21 @@ var _ = Describe("InstallK0sCmd", func() {
 			Entry("--install-config", "--install-config", "config.yaml"),
 		)
 
+		It("accepts a node mask alongside a single-node pod limit", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--single", "--max-pods", "300", "--node-cidr-mask-size", "23"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(Succeed())
+		})
+
+		It("rejects a node mask flag with --install-config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--install-config", "config.yaml", "--node-cidr-mask-size", "23"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("node-cidr-mask-size")))
+		})
+
+		It("rejects a node mask flag with --config", func() {
+			Expect(installK0sCmd.ParseFlags([]string{"--config", "k0sctl.yaml", "--node-cidr-mask-size", "23"})).To(Succeed())
+			Expect(installK0sCmd.ValidateFlagGroups()).To(MatchError(ContainSubstring("node-cidr-mask-size")))
+		})
+
 		It("accepts a custom pod limit with --single", func() {
 			Expect(installK0sCmd.ParseFlags([]string{"--single", "--max-pods", "200"})).To(Succeed())
 			Expect(installK0sCmd.ValidateFlagGroups()).To(Succeed())

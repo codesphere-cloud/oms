@@ -307,6 +307,7 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 
 	dc.InstallConfig.Kubernetes = files.KubernetesConfig{
 		MaxPods:             dc.InstallConfig.Kubernetes.MaxPods,
+		NodeCIDRMaskSize:    dc.InstallConfig.Kubernetes.NodeCIDRMaskSize,
 		ManagedByCodesphere: true,
 		APIServerHost:       dc.ControlPlaneNodes[0].GetInternalIP(),
 		ControlPlanes: []files.K8sNode{
