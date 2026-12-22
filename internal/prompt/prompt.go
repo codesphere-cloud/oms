@@ -8,6 +8,8 @@ package prompt
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -73,22 +75,55 @@ func (p *StdinPrompter) String(prompt, defaultValue string) string {
 		return defaultValue
 	}
 
+	input, _ := p.readString(prompt, defaultValue)
+
+	return cmp.Or(input, defaultValue)
+}
+
+// ValidatedString retries an invalid answer. EOF can accept the initial default,
+// but cannot accept a default after an invalid answer.
+func (p *StdinPrompter) ValidatedString(question, defaultValue string, validate func(string) error) (string, error) {
+	if !p.interactive {
+		return defaultValue, validate(defaultValue)
+	}
+
+	var validationErr error
+
+	for {
+		input, err := p.readString(question, defaultValue)
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				return "", fmt.Errorf("read answer: %w", err)
+			}
+
+			if input == "" && validationErr != nil {
+				return "", validationErr
+			}
+		}
+
+		answer := cmp.Or(input, defaultValue)
+
+		validationErr = validate(answer)
+		if validationErr == nil || errors.Is(err, io.EOF) {
+			return answer, validationErr
+		}
+
+		log.Print(validationErr)
+	}
+}
+
+func (p *StdinPrompter) readString(question, defaultValue string) (string, error) {
 	p.exitIfInterrupted()
 
 	if defaultValue != "" {
-		log.Printf("%s (default: %s): ", prompt, defaultValue)
+		log.Printf("%s (default: %s): ", question, defaultValue)
 	} else {
-		log.Printf("%s: ", prompt)
+		log.Printf("%s: ", question)
 	}
 
-	input, _ := p.reader.ReadString('\n')
-	input = strings.TrimSpace(input)
+	input, err := p.reader.ReadString('\n')
 
-	if input == "" {
-		return defaultValue
-	}
-
-	return input
+	return strings.TrimSpace(input), err
 }
 
 // Secret asks for a line without echo on a terminal. Piped input uses the same
@@ -103,22 +138,44 @@ func (p *StdinPrompter) Secret(question string) (string, error) {
 
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		line, err := p.reader.ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", fmt.Errorf("read secret: %w", err)
-		}
-
-		if line, ok := strings.CutSuffix(line, "\n"); ok {
-			return strings.TrimSuffix(line, "\r"), nil
-		}
-
-		return line, nil
+		return p.readBufferedSecret()
 	}
+
+	return p.readTerminalSecret(fd)
+}
+
+func (p *StdinPrompter) readBufferedSecret() (string, error) {
+	line, err := p.reader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read secret: %w", err)
+	}
+
+	if line, ok := strings.CutSuffix(line, "\n"); ok {
+		return strings.TrimSuffix(line, "\r"), nil
+	}
+
+	return line, nil
+}
+
+func (p *StdinPrompter) readTerminalSecret(fd int) (string, error) {
+	// A previous prompt may have read ahead. Consume any buffered part of the
+	// secret before reading the rest from the terminal with echo disabled.
+	buffered, _ := p.reader.Peek(p.reader.Buffered())
+	if bytes.IndexByte(buffered, '\n') >= 0 {
+		return p.readBufferedSecret()
+	}
+
+	prefix := string(buffered)
+	_, _ = p.reader.Discard(len(buffered))
 
 	secret, err := ReadPassword(p.ctx, OSTerminal{}, fd)
 	_, _ = fmt.Fprintln(os.Stderr)
 
-	return string(secret), err
+	if err != nil {
+		return "", err
+	}
+
+	return prefix + string(secret), nil
 }
 
 // Int asks for a number, falling back to the default when the answer is not one.

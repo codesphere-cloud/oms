@@ -38,6 +38,17 @@ var _ = Describe("Prompter", func() {
 		Expect(p.String("Next", "")).To(Equal("next"))
 	})
 
+	It("uses a buffered terminal secret without reading the terminal again", func() {
+		p := &StdinPrompter{reader: bufio.NewReader(strings.NewReader("buffered password\nnext\n")), interactive: true}
+		_, err := p.reader.Peek(1)
+		Expect(err).NotTo(HaveOccurred())
+
+		secret, err := p.readTerminalSecret(-1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(secret).To(Equal("buffered password"))
+		Expect(p.String("Next", "")).To(Equal("next"))
+	})
+
 	Describe("NewPrompter", func() {
 		It("creates a non-interactive prompter", func() {
 			p := NewPrompter(context.Background(), false)

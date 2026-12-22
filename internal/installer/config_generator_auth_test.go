@@ -48,7 +48,20 @@ var _ = Describe("Install config authentication", func() {
 		Expect(config.Config.Codesphere.SignUp.Email.AllowedDomains).To(Equal([]string{"@example.com", "@corp.example.net"}))
 	})
 
+	It("retries a mistyped restriction answer and invalid email domain", func() {
+		config.Config.Codesphere.SignUp = &files.SignUpConfig{Email: &files.SignUpEmailConfig{AllowedDomains: []string{"@existing.example.com"}}}
+
+		Expect(collect("yes\nyes\nno\nye\nyes\nbad domain\nnew.example.com\n")).To(Succeed())
+		Expect(config.Config.Codesphere.SignUp.Email.AllowedDomains).To(Equal([]string{"@new.example.com"}))
+	})
+
+	It("requires an answer after a restriction prompt typo", func() {
+		Expect(collect("yes\nyes\nno\nye\n")).To(MatchError(ContainSubstring("enter yes or no")))
+	})
+
 	It("configures OIDC-only sign-in and keeps the credentials in the vault", func() {
+		config.Vault = nil
+
 		Expect(collect("no\nno\nyes\nCompany SSO\nhttps://idp.example.com/issuer\nclient-id\nclient-secret\nno\n")).To(Succeed())
 		Expect(config.Config.Codesphere.Features).To(HaveKeyWithValue("email-signin", false))
 		Expect(config.Config.Codesphere.Features).To(HaveKeyWithValue("email-signup", false))
@@ -58,6 +71,16 @@ var _ = Describe("Install config authentication", func() {
 		}))
 		Expect(config.Vault.Password(files.SecretOidcClientID)).To(Equal("client-id"))
 		Expect(config.Vault.Password(files.SecretOidcClientSecret)).To(Equal("client-secret"))
+	})
+
+	It("retries the OIDC issuer and preserves existing custom scopes", func() {
+		config.Config.Codesphere.OAuth = &files.OAuthProvidersConfig{Oidc: &files.OidcOAuthProvider{
+			Enabled: true, Scopes: []string{"openid", "company-profile", "email"},
+		}}
+
+		Expect(collect("yes\nno\nyes\nSSO\nhttp://idp.example.com\nhttps://idp.example.com\nclient-id\nclient-secret\nno\n")).To(Succeed())
+		Expect(config.Config.Codesphere.OAuth.Oidc.IssuerURL).To(Equal("https://idp.example.com"))
+		Expect(config.Config.Codesphere.OAuth.Oidc.Scopes).To(Equal([]string{"openid", "company-profile", "email"}))
 	})
 
 	It("requires a sign-in method", func() {
