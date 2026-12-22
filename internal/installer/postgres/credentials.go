@@ -135,8 +135,11 @@ func (b *Database) waitForSuperuserPassword() (string, error) {
 		lastErr  error
 	)
 
-	err := wait.PollUntilContextTimeout(b.Context, cnpgReadyPollInterval, cnpgReadyTimeout, true, func(context.Context) (bool, error) {
-		password, lastErr = b.ReadSuperuserPassword()
+	err := wait.PollUntilContextTimeout(b.Context, cnpgReadyPollInterval, cnpgReadyTimeout, true, func(ctx context.Context) (bool, error) {
+		database := *b
+		database.Context = ctx
+
+		password, lastErr = database.ReadSuperuserPassword()
 		if apierrors.IsForbidden(lastErr) || apierrors.IsUnauthorized(lastErr) {
 			return false, lastErr
 		}

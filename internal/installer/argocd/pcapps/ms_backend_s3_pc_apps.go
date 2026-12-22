@@ -9,9 +9,6 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
-// clusterSecretStore is the ClusterSecretStore that reads the cs-vault secret.
-const clusterSecretStore = "kubernetes-in-cluster"
-
 func msBackendS3Config(config *files.RootConfig) *files.S3ManagedServiceConfig {
 	if config.ManagedServiceBackends == nil {
 		return nil
@@ -39,7 +36,7 @@ func msBackendS3Values(config *files.RootConfig) files.ChartValues {
 		"extraSecrets": []any{
 			map[string]any{
 				"name":  "app-secrets",
-				"store": clusterSecretStore,
+				"store": vault.InClusterSecretStoreName,
 				"secretKeys": []any{
 					vaultSecretKey("RGW_ADMIN_ACCESS_KEY_ID", files.SecretRgwAdminAccessKey),
 					vaultSecretKey("RGW_ADMIN_SECRET_ACCESS_KEY", files.SecretRgwAdminSecretKey),
