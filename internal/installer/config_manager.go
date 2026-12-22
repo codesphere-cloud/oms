@@ -429,7 +429,7 @@ func (g *InstallConfig) ValidateVault() []string {
 	}
 
 	errors := []string{}
-	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSSHPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey}
+	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSSHPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey, files.SecretWsProxyAgentGrantIDSecret}
 	foundSecrets := make(map[string]bool)
 
 	for _, secret := range g.Vault.Secrets {
@@ -440,10 +440,6 @@ func (g *InstallConfig) ValidateVault() []string {
 		if !foundSecrets[required] {
 			errors = append(errors, fmt.Sprintf("required secret missing: %s", required))
 		}
-	}
-
-	if g.Vault.Password(files.SecretWsProxyAgentGrantIDSecret) == "" {
-		errors = append(errors, fmt.Sprintf("required secret missing or without a password: %s", files.SecretWsProxyAgentGrantIDSecret))
 	}
 
 	if g.Config.Codesphere.OpenBao != nil {

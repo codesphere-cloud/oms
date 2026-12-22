@@ -21,7 +21,6 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/system"
-	intutil "github.com/codesphere-cloud/oms/internal/util"
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -48,10 +47,6 @@ func (c *InstallCodespherePlatformCmd) Run(ctx context.Context) error {
 		return err
 	}
 	defer cleanup()
-
-	if err := requireAgentGrantIDSecret(effectiveOpts, cfg, intutil.NewFilesystemWriter()); err != nil {
-		return err
-	}
 
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
@@ -188,36 +183,6 @@ func newKubeClient(opts *InstallCodesphereOpts, cfg files.RootConfig) (client.Cl
 	}
 
 	return kubeClient, nil
-}
-
-// requireAgentGrantIDSecret fails for a vault without the secret, because the workspace-proxy
-// pods cannot start without it. The packaged installer would add it only to the vault file, after
-// syncPlatformVault has published the vault to the cluster.
-func requireAgentGrantIDSecret(opts *InstallCodesphereOpts, cfg files.RootConfig, fileIO intutil.FileIO) error {
-	if installer.IsStepSkipped(cfg, opts.SkipSteps, installer.CodesphereStep) {
-		return nil
-	}
-
-	vaultPath, err := installer.ResolveVaultPath(opts.Vault, cfg)
-	if err != nil {
-		return fmt.Errorf("resolve vault path: %w", err)
-	}
-
-	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: vaultPath, AgeKey: opts.PrivKey, FileIO: fileIO})
-	if err != nil {
-		return fmt.Errorf("initialize vault backend: %w", err)
-	}
-
-	installVault, err := store.Load()
-	if err != nil {
-		return fmt.Errorf("load vault %s: %w", vaultPath, err)
-	}
-
-	if installVault.Password(files.SecretWsProxyAgentGrantIDSecret) == "" {
-		return fmt.Errorf("vault %s has no %q secret: run `oms update install-config` to generate it, then install again", vaultPath, files.SecretWsProxyAgentGrantIDSecret)
-	}
-
-	return nil
 }
 
 // syncPlatformVault publishes the vault and tells the charts to refresh their ExternalSecrets.

@@ -57,7 +57,7 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyTy
 		return fmt.Errorf("ensure hmac secret: %w", err)
 	}
 
-	if err := EnsureWsProxyAgentGrantIDSecret(vault); err != nil {
+	if err := ensureWsProxyAgentGrantIDSecret(vault); err != nil {
 		return fmt.Errorf("ensure agent grant id secret: %w", err)
 	}
 
@@ -202,20 +202,15 @@ func EnsureMounterHmacSecret(vault *files.InstallVault) error {
 	return nil
 }
 
-// EnsureWsProxyAgentGrantIDSecret generates the key the workspace-proxy derives agent
-// session grant ids from, as 64 hex characters. Idempotent: with a new key, the grants of open
-// agent sessions can no longer be renewed.
-func EnsureWsProxyAgentGrantIDSecret(vault *files.InstallVault) error {
-	if vault.Password(files.SecretWsProxyAgentGrantIDSecret) != "" {
-		return nil
-	}
-
+// ensureWsProxyAgentGrantIDSecret keeps an existing secret, because a new one would stop the
+// grants of open agent sessions from being renewed.
+func ensureWsProxyAgentGrantIDSecret(vault *files.InstallVault) error {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return fmt.Errorf("read random bytes: %w", err)
 	}
 
-	setPassword(vault, files.SecretWsProxyAgentGrantIDSecret, hex.EncodeToString(b))
+	setPasswordIfAbsent(vault, files.SecretWsProxyAgentGrantIDSecret, hex.EncodeToString(b))
 
 	return nil
 }

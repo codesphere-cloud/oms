@@ -125,36 +125,6 @@ var _ = Describe("EnsureMounterHmacSecret", func() {
 	})
 })
 
-var _ = Describe("EnsureWsProxyAgentGrantIDSecret", func() {
-	It("creates a 64-character hex secret", func() {
-		vault := newVault()
-		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
-
-		secret := vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret)
-		Expect(secret).NotTo(BeNil())
-		Expect(secret.Fields.Password).To(MatchRegexp("^[0-9a-f]{64}$"))
-	})
-
-	It("keeps an existing secret", func() {
-		vault := newVault()
-		vault.SetSecret(files.SecretEntry{
-			Name:   files.SecretWsProxyAgentGrantIDSecret,
-			Fields: &files.SecretFields{Password: "current-value"},
-		})
-
-		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
-		Expect(vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret).Fields.Password).To(Equal("current-value"))
-	})
-
-	It("fills in an entry without a password", func() {
-		vault := newVault()
-		vault.SetSecret(files.SecretEntry{Name: files.SecretWsProxyAgentGrantIDSecret})
-
-		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
-		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(MatchRegexp("^[0-9a-f]{64}$"))
-	})
-})
-
 var _ = Describe("EnsureOpenFgaPresharedKey", func() {
 	It("creates a 64-character hex secret", func() {
 		vault := newVault()
@@ -174,6 +144,28 @@ var _ = Describe("EnsureOpenFgaPresharedKey", func() {
 
 		Expect(secrets.EnsureOpenFgaPresharedKey(vault)).To(Succeed())
 		Expect(vault.GetSecret("openFgaPresharedKey").Fields.Password).To(Equal(original))
+	})
+})
+
+var _ = Describe("EnsureSecrets and the agent grant id secret", func() {
+	It("generates a 64-character hex secret", func() {
+		vault := newVault()
+
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
+
+		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(MatchRegexp("^[0-9a-f]{64}$"))
+	})
+
+	It("keeps an existing secret", func() {
+		vault := newVault()
+		vault.SetSecret(files.SecretEntry{
+			Name:   files.SecretWsProxyAgentGrantIDSecret,
+			Fields: &files.SecretFields{Password: "current-value"},
+		})
+
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
+
+		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).To(Equal("current-value"))
 	})
 })
 

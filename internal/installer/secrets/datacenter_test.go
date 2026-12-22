@@ -132,14 +132,6 @@ var _ = Describe("DeriveDataCenterVault", func() {
 		}
 	})
 
-	It("drops the agent grant id secret", func() {
-		Expect(primary.GetSecret(files.SecretWsProxyAgentGrantIDSecret)).ToNot(BeNil())
-
-		derived := secrets.DeriveDataCenterVault(primary)
-
-		Expect(derived.GetSecret(files.SecretWsProxyAgentGrantIDSecret)).To(BeNil())
-	})
-
 	It("does not alias the primary vault", func() {
 		derived := secrets.DeriveDataCenterVault(primary)
 

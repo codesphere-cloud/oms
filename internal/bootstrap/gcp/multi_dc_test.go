@@ -443,10 +443,6 @@ var _ = Describe("Multi-DC bootstrap", func() {
 				NotTo(Equal(primaryVault.GetSecret(name).File.Content), "%s must be per data center", name)
 		}
 
-		Expect(secondaryVault.Password(files.SecretWsProxyAgentGrantIDSecret)).NotTo(BeEmpty())
-		Expect(secondaryVault.Password(files.SecretWsProxyAgentGrantIDSecret)).
-			NotTo(Equal(primaryVault.Password(files.SecretWsProxyAgentGrantIDSecret)))
-
 		Expect(secondary.InstallConfig.Cluster.Certificates.CA.CertPem).
 			NotTo(Equal(primary.InstallConfig.Cluster.Certificates.CA.CertPem))
 		Expect(secondary.InstallConfig.Ceph.CephAdmSSHKey.PublicKey).

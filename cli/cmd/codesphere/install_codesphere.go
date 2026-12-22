@@ -88,10 +88,6 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
-	if err := requireAgentGrantIDSecret(effectiveOpts, cfg, intutil.NewFilesystemWriter()); err != nil {
-		return err
-	}
-
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}

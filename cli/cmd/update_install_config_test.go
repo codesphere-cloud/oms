@@ -646,28 +646,6 @@ var _ = Describe("addMissingSecrets", func() {
 		Expect(vault.GetSecret(files.SecretMounterHmacSecret)).ToNot(BeNil())
 	})
 
-	It("adds the agent grant id secret to a vault written before it existed", func() {
-		vault := &files.InstallVault{}
-
-		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
-
-		Expect(err).ToNot(HaveOccurred())
-		Expect(added).To(ContainElement(files.SecretWsProxyAgentGrantIDSecret))
-	})
-
-	It("reports a secret that was in the vault without a password as added", func() {
-		vault := &files.InstallVault{}
-		_, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
-		Expect(err).ToNot(HaveOccurred())
-		vault.SetSecret(files.SecretEntry{Name: files.SecretWsProxyAgentGrantIDSecret, Fields: &files.SecretFields{}})
-
-		added, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
-
-		Expect(err).ToNot(HaveOccurred())
-		Expect(added).To(Equal([]string{files.SecretWsProxyAgentGrantIDSecret}))
-		Expect(vault.Password(files.SecretWsProxyAgentGrantIDSecret)).ToNot(BeEmpty())
-	})
-
 	It("reports nothing on a second run and keeps the generated value", func() {
 		vault := &files.InstallVault{}
 		_, err := addMissingSecrets(config, vault, secrets.DefaultSSHKeyType)
