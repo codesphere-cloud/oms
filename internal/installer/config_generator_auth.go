@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"log"
 	"net/url"
-	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/prompt"
+	"github.com/codesphere-cloud/oms/internal/util"
 )
 
 const (
@@ -27,7 +27,8 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 
 	config := &g.Config.Codesphere
 	signIn, configured := config.Features[emailSignInFeature]
-	config.Features[emailSignInFeature] = prompter.Bool("Enable email and password sign-in", signIn || !configured)
+	signIn = prompter.Bool("Enable email and password sign-in", signIn || !configured)
+	config.Features[emailSignInFeature] = signIn
 	signUp, configured := config.Features[emailSignUpFeature]
 	signUp = prompter.Bool("Enable email and password sign-up", signUp || !configured)
 	config.Features[emailSignUpFeature] = signUp
@@ -38,7 +39,7 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 	}
 
 	useOIDC := prompter.Bool("Enable sign-in with an OpenID Connect identity provider", oidc.Enabled)
-	if !config.Features[emailSignInFeature] && !useOIDC {
+	if !signIn && !useOIDC {
 		return fmt.Errorf("enable email sign-in or OpenID Connect sign-in")
 	}
 
@@ -46,8 +47,8 @@ func (g *InstallConfig) collectAuthenticationConfig(prompter *prompt.StdinPrompt
 		if err := g.collectOIDCConfig(prompter, oidc); err != nil {
 			return err
 		}
-	} else if config.OAuth != nil && config.OAuth.Oidc != nil {
-		config.OAuth.Oidc.Enabled = false
+	} else {
+		oidc.Enabled = false
 	}
 
 	if signUp || useOIDC {
@@ -68,12 +69,11 @@ func collectAllowedSignUpDomains(prompter *prompt.StdinPrompter, config *files.C
 		defaultAnswer = "yes"
 	}
 
-	answer, err := prompter.ValidatedString("Restrict email sign-up and new OIDC accounts to specific email domains (yes/no)", defaultAnswer, validateYesNo)
+	restrict, err := prompt.ReadValidated(prompter, "Restrict email sign-up and new OIDC accounts to specific email domains (yes/no)", defaultAnswer, parseYesNo)
 	if err != nil {
 		return fmt.Errorf("read sign-up restriction choice: %w", err)
 	}
 
-	restrict := strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes")
 	if !restrict {
 		if config.SignUp != nil {
 			config.SignUp.Email = nil
@@ -82,15 +82,7 @@ func collectAllowedSignUpDomains(prompter *prompt.StdinPrompter, config *files.C
 		return nil
 	}
 
-	var suffixes []string
-
-	_, err = prompter.ValidatedString("Allowed email domains (comma-separated, e.g. example.com)", strings.Join(existing, ", "), func(answer string) error {
-		var err error
-
-		suffixes, err = parseAllowedDomains(answer)
-
-		return err
-	})
+	suffixes, err := prompt.ReadValidated(prompter, "Allowed email domains (comma-separated, e.g. example.com)", strings.Join(existing, ", "), parseAllowedDomains)
 	if err != nil {
 		return fmt.Errorf("read allowed email domains: %w", err)
 	}
@@ -100,20 +92,21 @@ func collectAllowedSignUpDomains(prompter *prompt.StdinPrompter, config *files.C
 	return nil
 }
 
-func validateYesNo(answer string) error {
+func parseYesNo(answer string) (bool, error) {
 	switch strings.ToLower(answer) {
-	case "y", "yes", "n", "no":
-		return nil
+	case "y", "yes":
+		return true, nil
+	case "n", "no":
+		return false, nil
 	default:
-		return fmt.Errorf("enter yes or no")
+		return false, fmt.Errorf("enter yes or no")
 	}
 }
 
 func parseAllowedDomains(answer string) ([]string, error) {
-	domains := strings.Split(answer, ",")
+	var suffixes []string
 
-	suffixes := make([]string, 0, len(domains))
-	for _, entry := range domains {
+	for entry := range strings.SplitSeq(answer, ",") {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
@@ -125,10 +118,7 @@ func parseAllowedDomains(answer string) ([]string, error) {
 		}
 
 		// Codesphere checks email suffixes. Include the @ to match the exact domain.
-		suffix := "@" + domain
-		if !slices.Contains(suffixes, suffix) {
-			suffixes = append(suffixes, suffix)
-		}
+		suffixes = util.AppendUnique(suffixes, "@"+domain)
 	}
 
 	if len(suffixes) == 0 {
@@ -143,11 +133,11 @@ func (g *InstallConfig) collectOIDCConfig(prompter *prompt.StdinPrompter, existi
 
 	log.Println("Register a confidential web application in your identity provider and enable Authorization Code flow with client secret authentication.")
 	log.Printf("Register this exact redirect URI: %s", redirectURI)
-	log.Printf("Allow PKCE with S256 and these scopes: %s. The provider must return the user's email address.", strings.Join(oidcScopes(existing), ", "))
+	log.Printf("Allow PKCE with S256 and these scopes: %s. The provider must return the user's email address.", strings.Join(existing.EffectiveScopes(), ", "))
 
 	name := prompter.String("OIDC provider display name", cmp.Or(existing.Name, files.DefaultOidcProviderName))
 
-	issuerURL, err := prompter.ValidatedString("OIDC issuer URL from the identity provider", existing.IssuerURL, validateOIDCIssuer)
+	issuerURL, err := prompt.ReadValidated(prompter, "OIDC issuer URL from the identity provider", existing.IssuerURL, parseOIDCIssuer)
 	if err != nil {
 		return fmt.Errorf("read OIDC issuer URL: %w", err)
 	}
@@ -173,22 +163,14 @@ func (g *InstallConfig) collectOIDCConfig(prompter *prompt.StdinPrompter, existi
 	return nil
 }
 
-func validateOIDCIssuer(issuerURL string) error {
+func parseOIDCIssuer(issuerURL string) (string, error) {
 	issuer, err := url.Parse(issuerURL)
 	if err != nil || issuer.Hostname() == "" || issuer.Scheme != "https" ||
 		issuer.User != nil || issuer.RawQuery != "" || issuer.ForceQuery || issuer.Fragment != "" {
-		return fmt.Errorf("OIDC issuer URL must be an absolute HTTPS URL without credentials, a query or a fragment")
+		return "", fmt.Errorf("OIDC issuer URL must be an absolute HTTPS URL without credentials, a query or a fragment")
 	}
 
-	return nil
-}
-
-func oidcScopes(provider *files.OidcOAuthProvider) []string {
-	if provider != nil && len(provider.Scopes) > 0 {
-		return provider.Scopes
-	}
-
-	return []string{"openid", "profile", "email"}
+	return issuerURL, nil
 }
 
 // ConfigureOIDC sets up the provider and stores its credentials in the install vault.
@@ -202,7 +184,7 @@ func ConfigureOIDC(config *files.CodesphereConfig, vault *files.InstallVault, na
 		Enabled:   true,
 		Name:      cmp.Or(name, files.DefaultOidcProviderName),
 		IssuerURL: issuerURL,
-		Scopes:    oidcScopes(config.OAuth.Oidc),
+		Scopes:    config.OAuth.Oidc.EffectiveScopes(),
 	}
 	vault.SetSecret(files.SecretEntry{Name: files.SecretOidcClientID, Fields: &files.SecretFields{Password: clientID}})
 	vault.SetSecret(files.SecretEntry{Name: files.SecretOidcClientSecret, Fields: &files.SecretFields{Password: clientSecret}})

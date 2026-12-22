@@ -67,7 +67,7 @@ var _ = Describe("Install config authentication", func() {
 		Expect(config.Config.Codesphere.Features).To(HaveKeyWithValue("email-signup", false))
 		Expect(config.Config.Codesphere.OAuth.Oidc).To(Equal(&files.OidcOAuthProvider{
 			Type: "oidc", Enabled: true, Name: "Company SSO", IssuerURL: "https://idp.example.com/issuer",
-			Scopes: []string{"openid", "profile", "email"},
+			Scopes: []string{"openid", "email", "profile"},
 		}))
 		Expect(config.Vault.Password(files.SecretOidcClientID)).To(Equal("client-id"))
 		Expect(config.Vault.Password(files.SecretOidcClientSecret)).To(Equal("client-secret"))

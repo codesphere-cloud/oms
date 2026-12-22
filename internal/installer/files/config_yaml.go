@@ -907,6 +907,15 @@ type OidcOAuthProvider struct {
 	Scopes    []string `yaml:"scopes,omitempty"`
 }
 
+// EffectiveScopes returns the configured scopes or the defaults when none were specified.
+func (p *OidcOAuthProvider) EffectiveScopes() []string {
+	if p != nil && p.Scopes != nil {
+		return p.Scopes
+	}
+
+	return []string{"openid", "email", "profile"}
+}
+
 // CertIssuerType identifies the mechanism used to issue certificates.
 type CertIssuerType string
 

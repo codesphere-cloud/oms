@@ -80,35 +80,37 @@ func (p *StdinPrompter) String(prompt, defaultValue string) string {
 	return cmp.Or(input, defaultValue)
 }
 
-// ValidatedString retries an invalid answer. EOF can accept the initial default,
-// but cannot accept a default after an invalid answer.
-func (p *StdinPrompter) ValidatedString(question, defaultValue string, validate func(string) error) (string, error) {
+// ReadValidated parses an answer and retries invalid input. EOF can accept the
+// initial default, but cannot accept a default after an invalid answer.
+func ReadValidated[T any](p *StdinPrompter, question, defaultValue string, parse func(string) (T, error)) (T, error) {
 	if !p.interactive {
-		return defaultValue, validate(defaultValue)
+		return parse(defaultValue)
 	}
 
-	var validationErr error
+	var (
+		zero     T
+		parseErr error
+	)
 
 	for {
 		input, err := p.readString(question, defaultValue)
-		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				return "", fmt.Errorf("read answer: %w", err)
-			}
 
-			if input == "" && validationErr != nil {
-				return "", validationErr
-			}
+		eof := errors.Is(err, io.EOF)
+		if err != nil && !eof {
+			return zero, fmt.Errorf("read answer: %w", err)
 		}
 
-		answer := cmp.Or(input, defaultValue)
+		if eof && input == "" && parseErr != nil {
+			return zero, parseErr
+		}
 
-		validationErr = validate(answer)
-		if validationErr == nil || errors.Is(err, io.EOF) {
+		answer, validationErr := parse(cmp.Or(input, defaultValue))
+		if validationErr == nil || eof {
 			return answer, validationErr
 		}
 
 		log.Print(validationErr)
+		parseErr = validationErr
 	}
 }
 
