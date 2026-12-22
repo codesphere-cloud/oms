@@ -673,7 +673,7 @@ StorageClass overrides select existing classes for consumers. Rook still creates
 For a single-node installation, set `deployment.storage.engine: local`.
 Set `deployment.storage.localPath` to an absolute directory on the node.
 The default NFS export is `/var/lib/local-csi-provisioner`. Workspace
-PVCs use `local-rwx`. TopoLVM supplies `local-rbd` for databases, monitoring,
+PVCs use `local-rwx`. TopoLVM supplies `local-rwo` for databases, monitoring,
 vCluster control planes and other single-writer volumes. The name describes
 the role of the class. It uses ext4 on node-local LVM and provides no
 replication. Existing volumes require a separate migration.

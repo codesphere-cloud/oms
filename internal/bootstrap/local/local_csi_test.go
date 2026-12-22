@@ -38,7 +38,7 @@ var _ = Describe("local CSI storage", func() {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
 
 			return ok && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
-				cfg.Version == "0.5.0-svm.2" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
+				cfg.Version == "0.5.0-svm.3" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
 				storageClass["name"] == "local-rwx" && cfg.Values["topolvm"] != nil
 		}), installer.InstallChartOptions{}).Return(nil)
 		b := &Bootstrapper{
@@ -140,12 +140,12 @@ var _ = Describe("local CSI storage", func() {
 		b.configureStorageValues()
 		Expect(b.storageClassName()).To(Equal(files.LocalBlockStorageClass))
 		apps := b.Env.InstallConfig.PcApps["applications"].(map[string]any)
-		Expect(apps["ms-backend-opensearch"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rbd")))
-		Expect(apps["ms-backend-postgres"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rbd")))
-		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override["global"]).To(HaveKeyWithValue("storageClass", "local-rbd"))
+		Expect(apps["ms-backend-opensearch"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
+		Expect(apps["ms-backend-postgres"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
+		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override["global"]).To(HaveKeyWithValue("storageClass", "local-rwo"))
 		global := b.Env.InstallConfig.Codesphere.Override["global"].(map[string]any)
-		Expect(global["workspaceObservability"]).To(HaveKeyWithValue("openSearchStorageClass", "local-rbd"))
-		Expect(global["vcluster"]).To(HaveKeyWithValue("controlPlaneStorageClass", "local-rbd"))
+		Expect(global["workspaceObservability"]).To(HaveKeyWithValue("openSearchStorageClass", "local-rwo"))
+		Expect(global["vcluster"]).To(HaveKeyWithValue("controlPlaneStorageClass", "local-rwo"))
 		Expect(b.Env.InstallConfig.Codesphere.Internal).To(Equal([]string{"existing", "workspace-pvc-storage"}))
 		ceph := b.Env.InstallConfig.Codesphere.Override["global"].(map[string]any)["ceph"].(map[string]any)
 		Expect(ceph).To(HaveKeyWithValue("storageClass", localStorageClassName))
