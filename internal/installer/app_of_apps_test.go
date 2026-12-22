@@ -153,6 +153,18 @@ var _ = Describe("AppOfApps.Install", func() {
 			Expect([]string(app.Spec.SyncPolicy.SyncOptions)).To(ConsistOf("CreateNamespace=true", "ServerSideApply=true"))
 		})
 
+		It("retries failed syncs with backoff, since ArgoCD does not repeat a failed automated sync", func() {
+			Expect(apps.Install(context.Background())).To(Succeed())
+
+			retry := getApp().Spec.SyncPolicy.Retry
+			Expect(retry).ToNot(BeNil())
+			Expect(retry.Limit).To(BeNumerically("<", 0), "a negative limit retries without limit")
+			Expect(retry.Backoff).ToNot(BeNil())
+			Expect(retry.Backoff.Duration).To(Equal("10s"))
+			Expect(retry.Backoff.Factor).To(HaveValue(BeEquivalentTo(2)))
+			Expect(retry.Backoff.MaxDuration).To(Equal("3m"))
+		})
+
 		It("deploys into a custom destination namespace", func() {
 			apps = newAppOfApps(version, "platform", nil, nil)
 			Expect(apps.Install(context.Background())).To(Succeed())

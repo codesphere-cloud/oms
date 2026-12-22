@@ -460,10 +460,6 @@ jobs:
             --central-otel-password="$CENTRAL_OTEL_PASSWORD"
             --central-otel-endpoint=https://otel.tools.dev-codesphere.com
             --central-otel-span-metrics=true
-            --oidc-provider-name=CodesphereDev
-            --oidc-issuer-url=https://dev-idp.7.dev-codesphere.com
-            --oidc-client-id="$OIDC_CLIENT_ID"
-            --oidc-client-secret="$OIDC_CLIENT_SECRET"
             --external-loki-endpoint=https://loki.dev-codesphere.com/loki/api/v1/push
             --external-loki-secret="$EXTERNAL_LOKI_SECRET"
             --external-loki-user=loki
@@ -477,10 +473,19 @@ jobs:
             --write-config
           )
           # Airgapped installations use a self-signed ingress CA instead of ACME.
+          # They also leave out the dev OIDC provider: auth-service discovers every OIDC issuer
+          # when it starts, and the air-gapped cluster cannot reach the internet, so auth-service
+          # would never become ready and the codesphere Helm release would time out.
           if [ "$AIRGAPPED" = true ]; then
             args+=(--airgapped)
           else
-            args+=(--google-acme-issuer=true)
+            args+=(
+              --google-acme-issuer=true
+              --oidc-provider-name=CodesphereDev
+              --oidc-issuer-url=https://dev-idp.7.dev-codesphere.com
+              --oidc-client-id="$OIDC_CLIENT_ID"
+              --oidc-client-secret="$OIDC_CLIENT_SECRET"
+            )
           fi
           if [ -n "$INSTALL_HASH" ]; then
             args+=(--install-hash="$INSTALL_HASH")
