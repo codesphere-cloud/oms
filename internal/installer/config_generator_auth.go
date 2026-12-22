@@ -139,7 +139,6 @@ func (g *InstallConfig) collectOIDCConfig(prompter *prompt.StdinPrompter, existi
 
 	log.Println("Register a confidential web application in your identity provider and enable Authorization Code flow with client secret authentication.")
 	log.Printf("Register this exact redirect URI: %s", redirectURI)
-	log.Println("Allow S256 PKCE if supported by your Codesphere release. Require it at the identity provider only when all clients support it.")
 	log.Printf("Allow these scopes: %s. The provider must return the user's email address.", strings.Join(existing.EffectiveScopes(), ", "))
 
 	name := prompter.String("OIDC provider display name", cmp.Or(existing.Name, files.DefaultOidcProviderName))
