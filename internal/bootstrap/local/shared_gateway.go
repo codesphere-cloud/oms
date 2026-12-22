@@ -32,13 +32,15 @@ const (
 	sharedSSHPort               = 2222
 	edgeName                    = "codesphere-edge"
 	sharedEdgeTLSChart          = "shared-edge-tls"
-	sharedEdgeTLSVersion        = "0.1.0"
 	platformGateway             = "gateway-controller"
 	publicGateway               = "public-gateway-controller"
 	sharedTLSHandoffTimeout     = 2 * time.Minute
 	sharedTLSRollbackTimeout    = 5 * time.Minute
 	sharedTLSRollbackPollPeriod = 2 * time.Second
 )
+
+// Single-VM CI can pin an unpublished chart preview with the Go linker.
+var sharedEdgeTLSVersion = "0.1.0"
 
 // Keep the two existing GatewayClasses and EnvoyProxy configurations intact.
 // Only their generated Services become internal backends of the edge Gateway.
