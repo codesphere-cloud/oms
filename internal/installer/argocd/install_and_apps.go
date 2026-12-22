@@ -285,6 +285,22 @@ func NewAppInstaller(cfg AppInstallerConfig) *AppInstaller {
 	return &AppInstaller{cfg: cfg}
 }
 
+// waitForCRDs waits until the named CustomResourceDefinitions are established; kind names them in
+// logs and errors.
+func (i *AppInstaller) waitForCRDs(ctx context.Context, kind string, names ...string) error {
+	if i.cfg.HelmClient == nil {
+		return fmt.Errorf("helm client is required to wait for %s CRDs", kind)
+	}
+
+	log.Printf("Waiting for %s CRDs to be ready: %v", kind, names)
+
+	if err := i.cfg.HelmClient.WaitForResources(ctx, "apiextensions.k8s.io/v1", "CustomResourceDefinition", names, applicationReadyTimeout); err != nil {
+		return fmt.Errorf("waiting for %s CRDs: %w", kind, err)
+	}
+
+	return nil
+}
+
 // InstallArgoCD installs or upgrades ArgoCD and waits for its Application CRD.
 func (i *AppInstaller) InstallArgoCD(ctx context.Context) error {
 	if i.cfg.Installer == nil {
