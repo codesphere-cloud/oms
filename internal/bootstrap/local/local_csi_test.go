@@ -38,7 +38,7 @@ var _ = Describe("local CSI storage", func() {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
 
 			return ok && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
-				cfg.Version == "0.5.0-svm.1" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
+				cfg.Version == "0.5.0-svm.2" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
 				storageClass["name"] == "local-rwx" && cfg.Values["topolvm"] != nil
 		}), installer.InstallChartOptions{}).Return(nil)
 		b := &Bootstrapper{
