@@ -320,7 +320,35 @@ var _ = Describe("GCE", func() {
 		It("fails for an unsupported host OS", func() {
 			csEnv.HostOS = "debian-12"
 			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
-			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --os: unsupported host OS "debian-12" (supported: rhel-9, ubuntu)`)))
+			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --os: unsupported host OS "debian-12" (supported: rhel-9, ubuntu, ubuntu-24.04)`)))
+		})
+
+		It("names --ceph-os when the Ceph host OS is unsupported", func() {
+			csEnv.CephHostOS = "debian-12"
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
+			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --ceph-os: unsupported host OS "debian-12"`)))
+		})
+
+		It("names --k0s-os when the k0s host OS is unsupported", func() {
+			csEnv.K0sHostOS = "debian-12"
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
+			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --k0s-os: unsupported host OS "debian-12"`)))
+		})
+
+		It("records the default host OS of every role", func() {
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
+			Expect(bs.ValidateInput()).To(Succeed())
+			Expect(csEnv.CephHostOS).To(Equal(gcp.HostOSUbuntu))
+			Expect(csEnv.K0sHostOS).To(Equal(gcp.HostOSUbuntu2404))
+		})
+
+		It("records --os as the host OS of every role it is not overridden for", func() {
+			csEnv.HostOS = gcp.HostOSRHEL9
+			csEnv.K0sHostOS = gcp.HostOSUbuntu2404
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
+			Expect(bs.ValidateInput()).To(Succeed())
+			Expect(csEnv.CephHostOS).To(Equal(gcp.HostOSRHEL9))
+			Expect(csEnv.K0sHostOS).To(Equal(gcp.HostOSUbuntu2404))
 		})
 
 		It("fails when both spot and preemptible are set", func() {
@@ -776,10 +804,10 @@ var _ = Describe("GCE", func() {
 			})
 
 			Context("When the host OS is selected", func() {
-				var sourceImages []string
+				var sourceImageByVM map[string]string
 
 				BeforeEach(func() {
-					sourceImages = nil
+					sourceImageByVM = map[string]string{}
 					mu := sync.Mutex{}
 
 					fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
@@ -789,23 +817,42 @@ var _ = Describe("GCE", func() {
 							mu.Lock()
 							defer mu.Unlock()
 
-							sourceImages = append(sourceImages, instance.GetDisks()[0].GetInitializeParams().GetSourceImage())
+							sourceImageByVM[instance.GetName()] = instance.GetDisks()[0].GetInitializeParams().GetSourceImage()
 
 							return nil
 						},
 					).Times(8)
 				})
 
-				It("boots Ubuntu when no host OS is set", func() {
+				It("boots Ubuntu 22.04 on the Ceph VMs and Ubuntu 24.04 on all others when no host OS is set", func() {
 					Expect(bs.EnsureComputeInstances()).To(Succeed())
-					Expect(sourceImages).To(HaveEach("projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"))
+
+					ubuntu2204 := "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"
+					ubuntu2404 := "projects/ubuntu-os-cloud/global/images/family/ubuntu-2404-lts-amd64"
+					Expect(sourceImageByVM).To(Equal(map[string]string{
+						"ceph-1": ubuntu2204, "ceph-2": ubuntu2204, "ceph-3": ubuntu2204,
+						"k0s-1": ubuntu2404, "k0s-2": ubuntu2404, "k0s-3": ubuntu2404,
+						"jumpbox": ubuntu2404, "postgres": ubuntu2404,
+					}))
+				})
+
+				It("boots the host OS selected per role", func() {
+					csEnv.HostOS = gcp.HostOSUbuntu
+					csEnv.CephHostOS = gcp.HostOSRHEL9
+
+					Expect(bs.EnsureComputeInstances()).To(Succeed())
+					Expect(sourceImageByVM).To(HaveKeyWithValue("ceph-1", "projects/rhel-cloud/global/images/family/rhel-9-6-eus"))
+					Expect(sourceImageByVM).To(HaveKeyWithValue("k0s-1", "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"))
+					Expect(sourceImageByVM).To(HaveKeyWithValue("jumpbox", "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"))
+					Expect(sourceImageByVM).To(HaveKeyWithValue("postgres", "projects/ubuntu-os-cloud/global/images/family/ubuntu-2204-lts"))
 				})
 
 				It("boots RHEL 9.6 with Extended Update Support for rhel-9", func() {
 					csEnv.HostOS = gcp.HostOSRHEL9
 
 					Expect(bs.EnsureComputeInstances()).To(Succeed())
-					Expect(sourceImages).To(HaveEach("projects/rhel-cloud/global/images/family/rhel-9-6-eus"))
+					Expect(sourceImageByVM).To(HaveLen(8))
+					Expect(sourceImageByVM).To(HaveEach("projects/rhel-cloud/global/images/family/rhel-9-6-eus"))
 				})
 			})
 
@@ -1017,6 +1064,32 @@ var _ = Describe("GCE", func() {
 
 				err := bs.EnsureComputeInstances()
 				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("refuses to reuse VMs whose boot disk has another distribution than their role resolves to", func() {
+				csEnv.CephHostOS = gcp.HostOSRHEL9
+				ubuntuResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
+				ubuntuResp.Disks = []*computepb.AttachedDisk{{
+					Boot:     protoBool(true),
+					Licenses: []string{"https://www.googleapis.com/compute/v1/projects/ubuntu-os-cloud/global/licenses/ubuntu-2204-lts"},
+				}}
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).Return(ubuntuResp, nil).Maybe()
+				fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAAA...  \n"), nil)
+
+				err := bs.EnsureComputeInstances()
+				Expect(err).To(MatchError(MatchRegexp(`instance ceph-\d already exists with a ubuntu boot disk, but its role resolves to rhel-9`)))
+			})
+
+			It("reuses VMs on another release of the same distribution", func() {
+				ubuntu2204Resp := makeRunningInstance("10.0.0.x", "1.2.3.x")
+				ubuntu2204Resp.Disks = []*computepb.AttachedDisk{{
+					Boot:     protoBool(true),
+					Licenses: []string{"https://www.googleapis.com/compute/v1/projects/ubuntu-os-cloud/global/licenses/ubuntu-2204-lts"},
+				}}
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).Return(ubuntu2204Resp, nil).Times(16)
+				fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAAA...  \n"), nil)
+
+				Expect(bs.EnsureComputeInstances()).To(Succeed())
 			})
 
 			It("handles VMs in intermediate states (STAGING/PROVISIONING)", func() {

@@ -25,7 +25,9 @@ on:
         type: boolean
         default: false
       rhel:
-        description: Boot all VMs with RHEL 9 instead of Ubuntu (--os=rhel-9).
+        description: >-
+          Boot all VMs with RHEL 9 (--os=rhel-9) instead of Ubuntu 22.04 on
+          the Ceph VMs and 24.04 on all others.
         type: boolean
         default: false
       prevent_destroy:
@@ -98,7 +100,7 @@ jobs:
       oms-version: ${{ inputs.oms_version || 'source' }}
       install-version: ${{ inputs.install_version || '' }}
       airgapped: ${{ inputs.airgapped || false }}
-      os: ${{ inputs.rhel && 'rhel-9' || 'ubuntu' }}
+      os: ${{ inputs.rhel && 'rhel-9' || '' }}
       prevent-destroy: ${{ inputs.prevent_destroy || false }}
       keep-on-failure: ${{ github.event_name == 'pull_request' }}
       # A RHEL bootstrap takes almost 2h, so 2h would delete a failed project right after it failed.
