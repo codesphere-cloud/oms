@@ -57,8 +57,8 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyTy
 		return fmt.Errorf("ensure hmac secret: %w", err)
 	}
 
-	if err := EnsureWsProxyAgentSessionRenewSecret(vault); err != nil {
-		return fmt.Errorf("ensure agent session renew secret: %w", err)
+	if err := EnsureWsProxyAgentGrantIDSecret(vault); err != nil {
+		return fmt.Errorf("ensure agent grant id secret: %w", err)
 	}
 
 	// A data center that calls another's OpenFGA must use that one's key; one generated here
@@ -202,11 +202,11 @@ func EnsureMounterHmacSecret(vault *files.InstallVault) error {
 	return nil
 }
 
-// EnsureWsProxyAgentSessionRenewSecret generates the key the workspace-proxy derives agent
+// EnsureWsProxyAgentGrantIDSecret generates the key the workspace-proxy derives agent
 // session grant ids from, as 64 hex characters. Idempotent: with a new key, the grants of open
 // agent sessions can no longer be renewed.
-func EnsureWsProxyAgentSessionRenewSecret(vault *files.InstallVault) error {
-	if vault.GetSecret(files.SecretWsProxyAgentSessionRenewSecret) != nil {
+func EnsureWsProxyAgentGrantIDSecret(vault *files.InstallVault) error {
+	if vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret) != nil {
 		return nil
 	}
 
@@ -215,7 +215,7 @@ func EnsureWsProxyAgentSessionRenewSecret(vault *files.InstallVault) error {
 		return fmt.Errorf("read random bytes: %w", err)
 	}
 
-	setPassword(vault, files.SecretWsProxyAgentSessionRenewSecret, hex.EncodeToString(b))
+	setPassword(vault, files.SecretWsProxyAgentGrantIDSecret, hex.EncodeToString(b))
 
 	return nil
 }

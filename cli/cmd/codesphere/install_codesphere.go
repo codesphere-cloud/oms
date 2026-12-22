@@ -88,7 +88,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
-	if err := requireAgentSessionRenewSecret(effectiveOpts, cfg); err != nil {
+	if err := requireAgentGrantIDSecret(effectiveOpts, cfg); err != nil {
 		return err
 	}
 

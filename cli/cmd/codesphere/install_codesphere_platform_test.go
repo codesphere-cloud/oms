@@ -14,7 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("requireAgentSessionRenewSecret", func() {
+var _ = Describe("requireAgentGrantIDSecret", func() {
 	optsWithVault := func(entries ...files.SecretEntry) *InstallCodesphereOpts {
 		vaultYAML, err := (&files.InstallVault{Secrets: entries}).Marshal()
 		Expect(err).ToNot(HaveOccurred())
@@ -27,31 +27,31 @@ var _ = Describe("requireAgentSessionRenewSecret", func() {
 
 	It("given a vault with the secret, when checked, then the install may continue", func() {
 		opts := optsWithVault(files.SecretEntry{
-			Name:   files.SecretWsProxyAgentSessionRenewSecret,
-			Fields: &files.SecretFields{Password: "codesphere-test-renew-secret"},
+			Name:   files.SecretWsProxyAgentGrantIDSecret,
+			Fields: &files.SecretFields{Password: "codesphere-test-grant-id-secret"},
 		})
 
-		Expect(requireAgentSessionRenewSecret(opts, files.RootConfig{})).To(Succeed())
+		Expect(requireAgentGrantIDSecret(opts, files.RootConfig{})).To(Succeed())
 	})
 
 	It("given a vault written before the secret existed, when checked, then the error names the command that adds it", func() {
 		opts := optsWithVault()
 
-		Expect(requireAgentSessionRenewSecret(opts, files.RootConfig{})).To(MatchError(And(
-			ContainSubstring(files.SecretWsProxyAgentSessionRenewSecret),
+		Expect(requireAgentGrantIDSecret(opts, files.RootConfig{})).To(MatchError(And(
+			ContainSubstring(files.SecretWsProxyAgentGrantIDSecret),
 			ContainSubstring("oms update install-config"),
 		)))
 	})
 
 	It("given a secret without a password, when checked, then it counts as missing", func() {
-		opts := optsWithVault(files.SecretEntry{Name: files.SecretWsProxyAgentSessionRenewSecret})
+		opts := optsWithVault(files.SecretEntry{Name: files.SecretWsProxyAgentGrantIDSecret})
 
-		Expect(requireAgentSessionRenewSecret(opts, files.RootConfig{})).To(MatchError(ContainSubstring("oms update install-config")))
+		Expect(requireAgentGrantIDSecret(opts, files.RootConfig{})).To(MatchError(ContainSubstring("oms update install-config")))
 	})
 
 	It("given a skipped codesphere step, when checked, then the vault is not needed", func() {
 		opts := &InstallCodesphereOpts{SkipSteps: []string{installer.CodesphereStep}}
 
-		Expect(requireAgentSessionRenewSecret(opts, files.RootConfig{})).To(Succeed())
+		Expect(requireAgentGrantIDSecret(opts, files.RootConfig{})).To(Succeed())
 	})
 })

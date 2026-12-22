@@ -55,7 +55,7 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 		Entry("token signing key", files.SecretTokenPrivateKey, false),
 		Entry("domain auth key", files.SecretDomainAuthPrivateKey, false),
 		Entry("mounter hmac", files.SecretMounterHmacSecret, false),
-		Entry("agent session renew secret", files.SecretWsProxyAgentSessionRenewSecret, false),
+		Entry("agent grant id secret", files.SecretWsProxyAgentGrantIDSecret, false),
 		Entry("managed service password encryption key", files.SecretMongoDbPasswordEncryptionKey, false),
 		Entry("registry password", files.SecretRegistryPassword, false),
 		Entry("ssh workspace proxy host key", files.SecretSSHWorkspaceProxyHostKey, false),
@@ -89,7 +89,7 @@ var _ = Describe("DeriveDataCenterVault", func() {
 			files.SecretDomainAuthPrivateKey,
 			files.SecretDomainAuthPublicKey,
 			files.SecretMounterHmacSecret,
-			files.SecretWsProxyAgentSessionRenewSecret,
+			files.SecretWsProxyAgentGrantIDSecret,
 			files.SecretMongoDbPasswordEncryptionKey,
 			files.SecretSSHWorkspaceProxyHostKey,
 		}

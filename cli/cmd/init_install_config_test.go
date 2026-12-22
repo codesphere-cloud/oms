@@ -360,9 +360,9 @@ codesphere:
     file:
       name: key.pem
       content: "-----BEGIN PUBLIC KEY-----\nDOMAIN-PUB\n-----END PUBLIC KEY-----"
-  - name: wsProxyAgentSessionRenewSecret
+  - name: wsProxyAgentGrantIdSecret
     fields:
-      password: codesphere-test-renew-secret
+      password: codesphere-test-grant-id-secret
 `
 	})
 

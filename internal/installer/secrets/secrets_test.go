@@ -125,12 +125,12 @@ var _ = Describe("EnsureMounterHmacSecret", func() {
 	})
 })
 
-var _ = Describe("EnsureWsProxyAgentSessionRenewSecret", func() {
+var _ = Describe("EnsureWsProxyAgentGrantIDSecret", func() {
 	It("creates a 64-character hex secret", func() {
 		vault := newVault()
-		Expect(secrets.EnsureWsProxyAgentSessionRenewSecret(vault)).To(Succeed())
+		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
 
-		secret := vault.GetSecret(files.SecretWsProxyAgentSessionRenewSecret)
+		secret := vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret)
 		Expect(secret).NotTo(BeNil())
 		Expect(secret.Fields.Password).To(MatchRegexp("^[0-9a-f]{64}$"))
 	})
@@ -138,12 +138,12 @@ var _ = Describe("EnsureWsProxyAgentSessionRenewSecret", func() {
 	It("keeps an existing secret", func() {
 		vault := newVault()
 		vault.SetSecret(files.SecretEntry{
-			Name:   files.SecretWsProxyAgentSessionRenewSecret,
+			Name:   files.SecretWsProxyAgentGrantIDSecret,
 			Fields: &files.SecretFields{Password: "current-value"},
 		})
 
-		Expect(secrets.EnsureWsProxyAgentSessionRenewSecret(vault)).To(Succeed())
-		Expect(vault.GetSecret(files.SecretWsProxyAgentSessionRenewSecret).Fields.Password).To(Equal("current-value"))
+		Expect(secrets.EnsureWsProxyAgentGrantIDSecret(vault)).To(Succeed())
+		Expect(vault.GetSecret(files.SecretWsProxyAgentGrantIDSecret).Fields.Password).To(Equal("current-value"))
 	})
 })
 
