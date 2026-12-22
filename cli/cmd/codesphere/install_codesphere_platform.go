@@ -21,6 +21,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/system"
+	intutil "github.com/codesphere-cloud/oms/internal/util"
 	"github.com/spf13/cobra"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
@@ -48,7 +49,7 @@ func (c *InstallCodespherePlatformCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
-	if err := requireAgentGrantIDSecret(effectiveOpts, cfg); err != nil {
+	if err := requireAgentGrantIDSecret(effectiveOpts, cfg, intutil.NewFilesystemWriter()); err != nil {
 		return err
 	}
 
@@ -192,7 +193,7 @@ func newKubeClient(opts *InstallCodesphereOpts, cfg files.RootConfig) (client.Cl
 // requireAgentGrantIDSecret fails for a vault without the secret, because the workspace-proxy
 // pods cannot start without it. The packaged installer would add it only to the vault file, after
 // syncPlatformVault has published the vault to the cluster.
-func requireAgentGrantIDSecret(opts *InstallCodesphereOpts, cfg files.RootConfig) error {
+func requireAgentGrantIDSecret(opts *InstallCodesphereOpts, cfg files.RootConfig, fileIO intutil.FileIO) error {
 	if installer.IsStepSkipped(cfg, opts.SkipSteps, installer.CodesphereStep) {
 		return nil
 	}
@@ -202,7 +203,7 @@ func requireAgentGrantIDSecret(opts *InstallCodesphereOpts, cfg files.RootConfig
 		return fmt.Errorf("resolve vault path: %w", err)
 	}
 
-	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: vaultPath, AgeKey: opts.PrivKey})
+	store, err := vault.NewFromString(opts.VaultType, vault.Options{Path: vaultPath, AgeKey: opts.PrivKey, FileIO: fileIO})
 	if err != nil {
 		return fmt.Errorf("initialize vault backend: %w", err)
 	}
