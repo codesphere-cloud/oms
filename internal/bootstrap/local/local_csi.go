@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer"
+	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/util"
 
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/client-go/util/retry"
@@ -53,7 +55,7 @@ func (b *Bootstrapper) localCSIStorage() files.DeploymentStorageConfig {
 }
 
 func (b *Bootstrapper) setLocalStorageClassDefault() error {
-	key := client.ObjectKey{Name: localStorageClassName}
+	key := client.ObjectKey{Name: files.LocalBlockStorageClass}
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		storageClass := &storagev1.StorageClass{}
 		if err := b.kubeClient.Get(b.ctx, key, storageClass); err != nil {
@@ -70,7 +72,7 @@ func (b *Bootstrapper) setLocalStorageClassDefault() error {
 
 		return b.kubeClient.Patch(b.ctx, storageClass, client.MergeFrom(before))
 	}); err != nil {
-		return fmt.Errorf("failed to make StorageClass %q the default: %w", localStorageClassName, err)
+		return fmt.Errorf("failed to make StorageClass %q the default: %w", files.LocalBlockStorageClass, err)
 	}
 
 	classes := &storagev1.StorageClassList{}
@@ -79,7 +81,7 @@ func (b *Bootstrapper) setLocalStorageClassDefault() error {
 	}
 
 	for _, class := range classes.Items {
-		if class.Name == localStorageClassName || !isDefaultStorageClass(class.Annotations) {
+		if class.Name == files.LocalBlockStorageClass || !isDefaultStorageClass(class.Annotations) {
 			continue
 		}
 
@@ -110,4 +112,30 @@ func (b *Bootstrapper) setLocalStorageClassDefault() error {
 func isDefaultStorageClass(annotations map[string]string) bool {
 	return strings.EqualFold(annotations[defaultStorageClassAnnotation], "true") ||
 		strings.EqualFold(annotations[legacyDefaultClassAnnotation], "true")
+}
+
+func configureLocalBlockStorage(cfg *files.RootConfig) {
+	const block = files.LocalBlockStorageClass
+
+	defaults := pcapps.ManagedBackendStorageDefaults(block, block)
+	defaults = util.DeepMergeMaps(defaults, files.ChartValues{"applications": map[string]any{
+		"openfga": map[string]any{"valuesObject": map[string]any{"postgres": map[string]any{"storage": map[string]any{"storageClass": block}}}},
+	}})
+
+	cfg.PcApps = util.DeepMergeMaps(defaults, cfg.PcApps)
+	if cfg.Cluster.Monitoring == nil {
+		cfg.Cluster.Monitoring = &files.MonitoringConfig{}
+	}
+
+	if cfg.Cluster.Monitoring.Prometheus == nil {
+		cfg.Cluster.Monitoring.Prometheus = &files.PrometheusConfig{}
+	}
+
+	prom := cfg.Cluster.Monitoring.Prometheus
+	prom.Override = util.DeepMergeMaps(files.ChartOverride{
+		"global": map[string]any{"storageClass": block},
+		"kube-prometheus-stack": map[string]any{"prometheus": map[string]any{"prometheusSpec": map[string]any{
+			"storageSpec": map[string]any{"volumeClaimTemplate": map[string]any{"spec": map[string]any{"storageClassName": block}}},
+		}}},
+	}, prom.Override)
 }

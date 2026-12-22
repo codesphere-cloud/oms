@@ -668,14 +668,21 @@ The legacy `provider: rook-ceph` setting also selects Rook. In either case,
 StorageClass overrides select existing classes for consumers. Rook still creates
 `codesphere` and `codesphere-rbd`.
 
-#### Provision local NFS storage
+#### Provision local storage on one node
 
 For a single-node installation, set `deployment.storage.engine: local`.
 Set `deployment.storage.localPath` to an absolute directory on the node.
-The default is `/var/lib/local-csi-provisioner`. The NFS CSI driver creates
-the `local-rwx` StorageClass. It is the fallback for both workspace and RWO
-claims in this mode. For an existing installation, move the data separately
-before pointing the NFS server at a different directory.
+The default NFS export is `/var/lib/local-csi-provisioner`. Workspace
+PVCs use `local-rwx`. TopoLVM supplies `local-rbd` for databases, monitoring,
+vCluster control planes and other single-writer volumes. The name describes
+the role of the class. It uses ext4 on node-local LVM and provides no
+replication. Existing volumes require a separate migration.
+
+Install LVM2, thin provisioning tools and util-linux on the host. A privileged
+init container attaches `/var/lib/codesphere-local-rbd/pool.img` at startup.
+Its sparse 104 GiB file contains a 100 GiB thin pool with 10x virtual
+overprovisioning. Monitor root disk free space and thin pool data and
+metadata usage separately. Keep the NFS export outside the pool directory.
 
 ```yaml
 deployment:
