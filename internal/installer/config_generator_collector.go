@@ -249,46 +249,57 @@ func (g *InstallConfig) collectCephConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectK8sConfig(prompter prompt.Prompter) {
 	log.Println("\n=== Kubernetes Configuration ===")
 
-	if g.Config.InCluster() {
-		g.Config.Kubernetes.ManagedByCodesphere = false
-	} else {
-		g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
-	}
+	g.Config.Kubernetes.ManagedByCodesphere = g.collectKubernetesOwnership(prompter)
 
 	if g.Config.Kubernetes.ManagedByCodesphere {
-		defaultAPIServerHost := g.Config.Kubernetes.APIServerHost
-		if defaultAPIServerHost == "" {
-			defaultAPIServerHost = "10.50.0.2"
-		}
+		g.collectManagedKubernetesConfig(prompter)
 
-		g.Config.Kubernetes.APIServerHost = g.collectString(prompter, "Kubernetes API server host (LB/DNS/IP)", defaultAPIServerHost)
-
-		defaultControlPlanes := k8sNodesToStringSlice(g.Config.Kubernetes.ControlPlanes)
-		if len(defaultControlPlanes) == 0 {
-			defaultControlPlanes = []string{"10.50.0.2"}
-		}
-
-		defaultWorkers := k8sNodesToStringSlice(g.Config.Kubernetes.Workers)
-
-		controlPlaneIPs := g.collectStringSlice(prompter, "Control plane IP addresses (comma-separated)", defaultControlPlanes)
-		workerIPs := g.collectStringSlice(prompter, "Worker node IP addresses (comma-separated)", defaultWorkers)
-
-		g.Config.Kubernetes.ControlPlanes = stringSliceToK8sNodes(controlPlaneIPs)
-		g.Config.Kubernetes.Workers = stringSliceToK8sNodes(workerIPs)
-		g.Config.Kubernetes.NeedsKubeConfig = false
-	} else {
-		g.Config.Kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", cmp.Or(g.Config.Kubernetes.PodCIDR, files.DefaultKubernetesPodCIDR))
-
-		g.Config.Kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", cmp.Or(g.Config.Kubernetes.ServiceCIDR, files.DefaultKubernetesServiceCIDR))
-		if g.Config.InCluster() {
-			g.Config.Kubernetes.APIServerHost = ""
-			g.Config.Kubernetes.ControlPlanes, g.Config.Kubernetes.Workers = nil, nil
-		}
-
-		g.Config.Kubernetes.NeedsKubeConfig = true
-
-		log.Println("Note: You'll need to provide kubeconfig in the vault file for external Kubernetes")
+		return
 	}
+
+	g.collectExternalKubernetesConfig(prompter)
+}
+
+func (g *InstallConfig) collectManagedKubernetesConfig(prompter prompt.Prompter) {
+	kubernetes := &g.Config.Kubernetes
+	defaultAPIServerHost := cmp.Or(kubernetes.APIServerHost, "10.50.0.2")
+	kubernetes.APIServerHost = g.collectString(prompter, "Kubernetes API server host (LB/DNS/IP)", defaultAPIServerHost)
+
+	defaultControlPlanes := k8sNodesToStringSlice(kubernetes.ControlPlanes)
+	if len(defaultControlPlanes) == 0 {
+		defaultControlPlanes = []string{"10.50.0.2"}
+	}
+
+	defaultWorkers := k8sNodesToStringSlice(kubernetes.Workers)
+	controlPlaneIPs := g.collectStringSlice(prompter, "Control plane IP addresses (comma-separated)", defaultControlPlanes)
+	workerIPs := g.collectStringSlice(prompter, "Worker node IP addresses (comma-separated)", defaultWorkers)
+
+	kubernetes.ControlPlanes = stringSliceToK8sNodes(controlPlaneIPs)
+	kubernetes.Workers = stringSliceToK8sNodes(workerIPs)
+	kubernetes.NeedsKubeConfig = false
+}
+
+func (g *InstallConfig) collectExternalKubernetesConfig(prompter prompt.Prompter) {
+	kubernetes := &g.Config.Kubernetes
+	kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", cmp.Or(kubernetes.PodCIDR, files.DefaultKubernetesPodCIDR))
+
+	kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", cmp.Or(kubernetes.ServiceCIDR, files.DefaultKubernetesServiceCIDR))
+	if g.Config.InCluster() {
+		kubernetes.APIServerHost = ""
+		kubernetes.ControlPlanes, kubernetes.Workers = nil, nil
+	}
+
+	kubernetes.NeedsKubeConfig = true
+
+	log.Println("Note: You'll need to provide kubeconfig in the vault file for external Kubernetes")
+}
+
+func (g *InstallConfig) collectKubernetesOwnership(prompter prompt.Prompter) bool {
+	if g.Config.InCluster() {
+		return false
+	}
+
+	return prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
 }
 
 func (g *InstallConfig) collectGatewayConfig(prompter prompt.Prompter) {
