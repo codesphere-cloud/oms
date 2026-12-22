@@ -20,7 +20,7 @@ import (
 
 const (
 	localCSIReleaseName = "local-csi-provisioner"
-	localCSIVersion     = "0.5.0-svm.1"
+	localCSIVersion     = "0.5.0"
 
 	// LocalCSINamespace contains the local NFS and TopoLVM drivers.
 	LocalCSINamespace = "local-csi"
