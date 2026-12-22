@@ -716,7 +716,7 @@ var _ = Describe("ConfigManager", func() {
 						{Name: "selfSignedCaKeyPem"},
 						{Name: "domainAuthPrivateKey"},
 						{Name: "domainAuthPublicKey"},
-						{Name: "wsProxyAgentGrantIdSecret"},
+						{Name: "wsProxyAgentGrantIdSecret", Fields: &files.SecretFields{Password: "codesphere-test-grant-id-secret"}},
 					},
 				}
 			})
@@ -724,6 +724,13 @@ var _ = Describe("ConfigManager", func() {
 			It("should return no errors", func() {
 				errors := configManager.ValidateVault()
 				Expect(errors).To(BeEmpty())
+			})
+
+			It("rejects an agent grant id secret without a password, as the install does", func() {
+				configManager.Vault.SetSecret(files.SecretEntry{Name: "wsProxyAgentGrantIdSecret"})
+
+				errors := configManager.ValidateVault()
+				Expect(errors).To(ConsistOf("required secret missing or without a password: wsProxyAgentGrantIdSecret"))
 			})
 
 			It("requires the username and password of every additional registry", func() {
