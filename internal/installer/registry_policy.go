@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -36,7 +37,14 @@ const (
 	codesphereRegistryPrefix   = CodesphereRegistryURL + "/" + codesphereRepository
 	registryPolicyReadyTimeout = 30 * time.Second
 	registryPolicyPollInterval = time.Second
+	// registryPolicyCleanupTimeout bounds the cleanup for the default registry, so an API
+	// server that is not reachable delays the installation by at most this long.
+	registryPolicyCleanupTimeout = time.Minute
 )
+
+// RegistryPolicyCleanupCommand removes the policy and binding that a custom registry
+// installed. Run it when the automatic cleanup for the default registry did not succeed.
+const RegistryPolicyCleanupCommand = "kubectl delete mutatingadmissionpolicybinding,mutatingadmissionpolicy " + registryPolicyName
 
 // codesphereImagePrefixes are the source repositories of Codesphere images. Images are
 // migrating from GHCR to the Codesphere registry, so both are mirrored below
@@ -67,7 +75,8 @@ type ClusterVersionClient interface {
 // After applying both resources, it verifies container and init-container mutation
 // through dry-run Pod admission, waiting at most 30 seconds before returning an error.
 // The default registry needs no rewriting: it removes an existing Codesphere policy
-// and binding left by a previous custom registry and otherwise changes nothing.
+// and binding left by a previous custom registry and otherwise changes nothing. That
+// cleanup is best effort, see cleanupDefaultRegistryPolicy.
 func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base string, versions ClusterVersionClient) error {
 	registry, err := NormalizeRegistry(base)
 	if err != nil {
@@ -75,7 +84,7 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 	}
 
 	if registry == DefaultRegistryURL {
-		return removeRegistryPolicy(ctx, client)
+		return cleanupDefaultRegistryPolicy(ctx, client)
 	}
 
 	apiVersion, err := registryPolicyAPIVersion(versions)
@@ -130,6 +139,29 @@ func EnsureRegistryPolicy(ctx context.Context, client RegistryPolicyClient, base
 	}
 
 	return waitForRegistryPolicy(ctx, client, registry)
+}
+
+// cleanupDefaultRegistryPolicy removes a policy left by a previous custom registry. Fresh
+// installations on the default registry have nothing to remove, so a failed cleanup, for
+// example because the API server is not reachable yet, is logged with the manual cleanup
+// command instead of stopping the installation. Only cancellation of ctx is returned.
+func cleanupDefaultRegistryPolicy(ctx context.Context, client RegistryPolicyClient) error {
+	cleanupCtx, cancel := context.WithTimeout(ctx, registryPolicyCleanupTimeout)
+	defer cancel()
+
+	err := removeRegistryPolicy(cleanupCtx, client)
+	if err == nil {
+		return nil
+	}
+
+	if ctx.Err() != nil {
+		return fmt.Errorf("image registry policy cleanup cancelled: %w", errors.Join(ctx.Err(), err))
+	}
+
+	log.Printf("WARNING: image registry policy cleanup failed, continuing: %v\n"+
+		"If this cluster previously used a custom registry, remove the leftover policy with: %s\n", err, RegistryPolicyCleanupCommand)
+
+	return nil
 }
 
 // removeRegistryPolicy deletes the binding before its policy so admission stops rewriting
