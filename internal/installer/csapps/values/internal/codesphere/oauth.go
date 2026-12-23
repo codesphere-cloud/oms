@@ -3,16 +3,10 @@
 
 package codesphere
 
-import (
-	"slices"
-
-	"github.com/codesphere-cloud/oms/internal/installer/files"
-)
+import "github.com/codesphere-cloud/oms/internal/installer/files"
 
 // baseOAuthProviders are the built-in OAuth providers, all disabled in private clouds.
 var baseOAuthProviders = []string{"bitbucket", "github", "gitlab", "google"}
-
-var defaultOIDCScopes = []string{"openid", "email", "profile"}
 
 // OAuth are the providers users sign in with.
 type OAuth struct {
@@ -52,17 +46,12 @@ func oauthValues(oauth *files.OAuthProvidersConfig) OAuth {
 		name = files.DefaultOidcProviderName
 	}
 
-	scopes := oidc.Scopes
-	if scopes == nil {
-		scopes = slices.Clone(defaultOIDCScopes)
-	}
-
 	values.AdditionalProviders[name] = OIDCProvider{
 		Type:      oidc.Type,
 		Enabled:   oidc.Enabled,
 		Name:      name,
 		IssuerURL: oidc.IssuerURL,
-		Scopes:    scopes,
+		Scopes:    oidc.EffectiveScopes(),
 	}
 
 	return values

@@ -17,6 +17,36 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+var _ = Describe("OIDC scope serialization", func() {
+	It("preserves an explicitly empty scope list across a config round trip", func() {
+		var config files.RootConfig
+
+		Expect(yaml.Unmarshal([]byte("codesphere:\n  oauth:\n    oidc:\n      scopes: []\n"), &config)).To(Succeed())
+		data, err := config.Marshal()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(data).To(ContainSubstring("scopes: []"))
+
+		var reloaded files.RootConfig
+
+		Expect(yaml.Unmarshal(data, &reloaded)).To(Succeed())
+		Expect(reloaded.Codesphere.OAuth.Oidc.EffectiveScopes()).To(Equal([]string{}))
+	})
+
+	It("omits an unspecified scope list so the defaults still apply on reload", func() {
+		config := files.RootConfig{Codesphere: files.CodesphereConfig{
+			OAuth: &files.OAuthProvidersConfig{Oidc: &files.OidcOAuthProvider{Enabled: true}},
+		}}
+		data, err := config.Marshal()
+		Expect(err).NotTo(HaveOccurred())
+		Expect(data).NotTo(ContainSubstring("scopes:"))
+
+		var reloaded files.RootConfig
+
+		Expect(yaml.Unmarshal(data, &reloaded)).To(Succeed())
+		Expect(reloaded.Codesphere.OAuth.Oidc.EffectiveScopes()).To(HaveExactElements("openid", "email", "profile"))
+	})
+})
+
 var _ = Describe("ConfigYaml", func() {
 	var (
 		rootConfig files.RootConfig
