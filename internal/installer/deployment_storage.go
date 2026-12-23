@@ -57,7 +57,8 @@ func DeploymentStorageClasses(storage files.DeploymentStorageConfig) files.Deplo
 		defaultRWO = files.RookPostgresClass
 	case files.StorageLocal:
 		storage.WorkspaceStorageClass = cmp.Or(storage.WorkspaceStorageClass, files.LocalStorageClass)
-		defaultRWO = files.LocalStorageClass
+		storage.RWOStorageClass = cmp.Or(storage.RWOStorageClass, files.LocalBlockStorageClass)
+		defaultRWO = storage.RWOStorageClass
 	}
 
 	storage.PostgresStorageClass = cmp.Or(storage.PostgresStorageClass, storage.RWOStorageClass, defaultRWO)

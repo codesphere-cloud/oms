@@ -247,11 +247,16 @@ var _ = Describe("Single-node GCP bootstrap options", func() {
 		command.CodesphereEnv.RegistryUser = "registry"
 	})
 
-	It("uses the same root disk default in single-VM mode", func() {
-		Expect(command.prepareBootstrapOptions()).To(Succeed())
-		Expect(command.validateSingleVMOptions()).To(Succeed())
+	It("keeps the existing root disk default for single-node Rook-Ceph", func() {
+		Expect(command.prepareSingleVMOptions()).To(Succeed())
 		Expect(command.CodesphereEnv.SingleVM).To(BeTrue())
 		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(50)))
+	})
+
+	It("defaults the single-node root disk to 300 GB for local storage", func() {
+		Expect(command.cmd.Flags().Set("storage-engine", "local")).To(Succeed())
+		Expect(command.prepareSingleVMOptions()).To(Succeed())
+		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(300)))
 	})
 
 	It("defaults to 110 pods per node", func() {
@@ -263,11 +268,11 @@ var _ = Describe("Single-node GCP bootstrap options", func() {
 		Expect(command.validateSingleVMOptions()).To(MatchError(ContainSubstring("--max-pods")))
 	})
 
-	It("preserves an explicit larger single-VM disk size", func() {
-		Expect(command.cmd.Flags().Set("root-disk-size", "100")).To(Succeed())
-		Expect(command.prepareBootstrapOptions()).To(Succeed())
-		Expect(command.validateSingleVMOptions()).To(Succeed())
-		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(100)))
+	It("preserves an explicit root disk size for single-node local storage", func() {
+		Expect(command.cmd.Flags().Set("storage-engine", "local")).To(Succeed())
+		Expect(command.cmd.Flags().Set("root-disk-size", "250")).To(Succeed())
+		Expect(command.prepareSingleVMOptions()).To(Succeed())
+		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(250)))
 	})
 
 	It("allows single-VM bootstrap without a local OMS binary", func() {
