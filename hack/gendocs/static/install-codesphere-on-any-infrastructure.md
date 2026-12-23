@@ -673,16 +673,18 @@ StorageClass overrides select existing classes for consumers. Rook still creates
 For a single-node installation, set `deployment.storage.engine: local`.
 Set `deployment.storage.localPath` to an absolute directory on the node.
 The default NFS export is `/var/lib/local-csi-provisioner`. Workspace
-PVCs use `local-rwx`. TopoLVM supplies `local-rwo` for databases, monitoring,
-vCluster control planes and other single-writer volumes. The name describes
-the role of the class. It uses ext4 on node-local LVM and provides no
-replication. Existing volumes require a separate migration.
+PVCs use `local-rwx`. OpenEBS Local PV Rawfile supplies `local-rwo` for
+databases, monitoring, vCluster control planes, and other single-writer
+volumes. It provisions ext4 on node-local, preallocated files with no
+replication.
 
-Install LVM2, thin provisioning tools and util-linux on the host. A privileged
-init container attaches `/var/lib/codesphere-local-rbd/pool.img` at startup.
-Its sparse 104 GiB file contains a 100 GiB thin pool with 10x virtual
-overprovisioning. Monitor root disk free space and thin pool data and
-metadata usage separately. Keep the NFS export outside the pool directory.
+Rawfile runs a privileged CSI node DaemonSet and requires Linux loop-device
+support. It uses `/var/local/openebs/rawfile/default-pool/` by default.
+Set `deployment.storage.kubeletDir` if kubelet uses a nonstandard directory,
+such as `/var/lib/k0s/kubelet` on k0s. Plan capacity for the requested PVC
+sizes, workspace data, and the OS. For the built-in `local-rwo` class OMS
+defaults Prometheus to a 10 GiB PVC and 8 GB size-based retention. Use
+`cluster.monitoring.prometheus.override` to size it for your installation.
 
 ```yaml
 deployment:

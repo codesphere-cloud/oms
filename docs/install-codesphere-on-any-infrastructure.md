@@ -676,7 +676,7 @@ The default NFS export is `/var/lib/local-csi-provisioner`. Workspace
 PVCs use `local-rwx`. OpenEBS Local PV Rawfile supplies `local-rwo` for
 databases, monitoring, vCluster control planes, and other single-writer
 volumes. It provisions ext4 on node-local, preallocated files with no
-replication. Existing volumes require a separate migration.
+replication.
 
 Rawfile runs a privileged CSI node DaemonSet and requires Linux loop-device
 support. It uses `/var/local/openebs/rawfile/default-pool/` by default.
