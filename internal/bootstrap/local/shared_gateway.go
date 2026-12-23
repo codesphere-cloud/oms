@@ -25,6 +25,10 @@ const (
 // configureMergedGateway uses the platform proxy for both Gateway resources.
 // The public Gateway retains its name so ListenerSets and ACME routes still attach.
 func configureMergedGateway(config *files.RootConfig) error {
+	if err := checkDomainVerification(config.Codesphere); err != nil {
+		return err
+	}
+
 	for _, override := range []files.ChartValues{config.Cluster.Gateway.Override, config.Cluster.PublicGateway.Override} {
 		if err := checkNonConfidentialGateway(override); err != nil {
 			return err
@@ -65,6 +69,19 @@ func configureMergedGateway(config *files.RootConfig) error {
 			},
 		},
 	})
+
+	return nil
+}
+
+func checkDomainVerification(config files.CodesphereConfig) error {
+	skip, _, err := unstructured.NestedBool(config.Override, "global", "customDomains", "insecureSkipDomainControlVerify")
+	if err != nil {
+		return fmt.Errorf("read custom domain verification override: %w", err)
+	}
+
+	if bypass := config.CustomDomains.InsecureSkipDomainControlVerify; skip || (bypass != nil && *bypass) {
+		return fmt.Errorf("--merged-gateway requires DNS ownership verification for custom domains, disable insecureSkipDomainControlVerify")
+	}
 
 	return nil
 }

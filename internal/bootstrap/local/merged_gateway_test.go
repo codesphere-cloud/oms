@@ -8,6 +8,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"k8s.io/utils/ptr"
 )
 
 var _ = Describe("Merged single-VM gateway", func() {
@@ -36,6 +37,31 @@ var _ = Describe("Merged single-VM gateway", func() {
 		Expect(global["networkPolicies"]).To(HaveKeyWithValue("workspacesGateway",
 			HaveKeyWithValue("podSelectors", ConsistOf(HaveKeyWithValue("matchLabels",
 				HaveKeyWithValue("codesphere.com/envoy-proxy", "codesphere-gateway"))))))
+	})
+
+	It("rejects skipped DNS verification before changing gateway settings", func() {
+		config.Codesphere.CustomDomains.InsecureSkipDomainControlVerify = ptr.To(true)
+		before := config.Cluster.Gateway.ServiceType
+		Expect(configureMergedGateway(&config)).To(MatchError(ContainSubstring("insecureSkipDomainControlVerify")))
+		Expect(config.Cluster.Gateway.ServiceType).To(Equal(before))
+	})
+
+	It("rejects a chart override that disables DNS verification", func() {
+		config.Codesphere.Override = files.ChartValues{"global": files.ChartValues{
+			"customDomains": files.ChartValues{"insecureSkipDomainControlVerify": true},
+		}}
+		Expect(configureMergedGateway(&config)).To(MatchError(ContainSubstring("insecureSkipDomainControlVerify")))
+	})
+
+	It("preserves verified custom domains and their ACME solver settings", func() {
+		config.Codesphere.CustomDomains.InsecureSkipDomainControlVerify = ptr.To(false)
+		domains := files.ChartValues{
+			"insecureSkipDomainControlVerify": false,
+			"gatewayApi":                      files.ChartValues{"acmeSolver": files.ChartValues{"gatewayName": "workspaces-gateway"}},
+		}
+		config.Codesphere.Override = files.ChartValues{"global": files.ChartValues{"customDomains": domains}}
+		Expect(configureMergedGateway(&config)).To(Succeed())
+		Expect(config.Codesphere.Override["global"]).To(HaveKeyWithValue("customDomains", domains))
 	})
 
 	It("rejects a confidential platform proxy before changing the service type", func() {
