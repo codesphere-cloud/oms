@@ -124,8 +124,11 @@ func (p *StdinPrompter) readString(question, defaultValue string) (string, error
 	}
 
 	input, err := p.reader.ReadString('\n')
+	if err != nil {
+		return strings.TrimSpace(input), fmt.Errorf("read input: %w", err)
+	}
 
-	return strings.TrimSpace(input), err
+	return strings.TrimSpace(input), nil
 }
 
 // Secret asks for a line without echo on a terminal. Piped input uses the same

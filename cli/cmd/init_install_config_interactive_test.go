@@ -149,6 +149,10 @@ var _ = Describe("Interactive profile usage", func() {
 		seed.GetVault().SetSecret(files.SecretEntry{
 			Name: files.SecretOpenBaoPassword, Fields: &files.SecretFields{Password: "saved-password"},
 		})
+		seed.GetVault().SetSecret(files.SecretEntry{Name: "custom", Fields: &files.SecretFields{Password: "keep"}})
+		seed.GetVault().SetSecret(files.SecretEntry{Name: files.SecretSelfSignedCaKeyPem, File: &files.SecretFile{Content: "old"}})
+		seed.GetVault().SetSecret(files.SecretEntry{Name: files.SecretCephSSHPrivateKey, File: &files.SecretFile{Content: "old"}})
+		seed.GetVault().SetSecret(files.SecretEntry{Name: files.SecretPostgresPassword, Fields: &files.SecretFields{Password: "saved-db"}})
 		Expect(seed.WriteVault(vaultPath, false)).To(Succeed())
 
 		stdin, err := os.Open(os.DevNull)
@@ -171,7 +175,20 @@ var _ = Describe("Interactive profile usage", func() {
 
 		reloaded := newPlainInstallConfigManager()
 		Expect(reloaded.LoadVaultFromFile(vaultPath)).To(Succeed())
-		Expect(reloaded.GetVault().Password(files.SecretOpenBaoPassword)).To(Equal("saved-password"))
+		Expect(reloaded.LoadInstallConfigFromFile(configPath)).To(Succeed())
+
+		saved := reloaded.GetVault()
+		config := reloaded.GetInstallConfig()
+
+		Expect(saved.Password(files.SecretOpenBaoPassword)).To(Equal("saved-password"))
+		Expect(saved.Password("custom")).To(Equal("keep"))
+		Expect(saved.Password(files.SecretPostgresPassword)).To(Equal("saved-db"))
+		Expect(secrets.ValidateCertKeyPair(config.Cluster.Certificates.CA.CertPem, saved.GetSecret(files.SecretSelfSignedCaKeyPem).File.Content)).To(Succeed())
+		Expect(config.Ceph.CephAdmSSHKey.PublicKey).NotTo(BeEmpty())
+		Expect(saved.GetSecret(files.SecretCephSSHPrivateKey).File.Content).NotTo(Equal("old"))
+		Expect(config.Postgres.Primary).NotTo(BeNil())
+		Expect(secrets.ValidateCertKeyPair(config.Postgres.CACertPem, saved.GetSecret(files.SecretPostgresCaKeyPem).File.Content)).To(Succeed())
+		Expect(secrets.ValidateCertKeyPair(config.Postgres.Primary.SSLConfig.ServerCertPem, saved.GetSecret(files.SecretPostgresPrimaryServerKeyPem).File.Content)).To(Succeed())
 	})
 
 	It("stops before prompting when the existing vault cannot be loaded", func() {
@@ -191,6 +208,7 @@ var _ = Describe("Interactive profile usage", func() {
 
 			mockIcg.EXPECT().ApplyProfile("dev").Return(nil)
 			mockIcg.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
+			mockIcg.EXPECT().GetVault().Return(&files.InstallVault{})
 			mockIcg.EXPECT().CollectInteractively(context.Background()).Return(nil)
 			mockIcg.EXPECT().GetInstallConfig().Return(config)
 			mockIcg.EXPECT().ValidateInstallConfig().Return([]string{"configuration validation failed"})
@@ -499,6 +517,7 @@ var _ = Describe("init install-config package selection", func() {
 
 		if interactive {
 			manager.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
+			manager.EXPECT().GetVault().Return(&files.InstallVault{})
 			manager.EXPECT().CollectInteractively(context.Background()).Run(func(context.Context) {
 				Expect(cfg.Operations.Codesphere).To(Equal(files.CodespherePackageConfig{Version: "1.111.0", Hash: hash}))
 
@@ -540,6 +559,7 @@ var _ = Describe("init install-config package selection", func() {
 
 		manager.EXPECT().ApplyProfile("dev").Return(nil)
 		manager.EXPECT().LoadVaultFromFileOrCreate("vault.yaml").Return(nil)
+		manager.EXPECT().GetVault().Return(&files.InstallVault{})
 		manager.EXPECT().CollectInteractively(context.Background()).Return(nil)
 		manager.EXPECT().GetInstallConfig().Return(cfg)
 		manager.EXPECT().ValidateInstallConfig().Return(nil)

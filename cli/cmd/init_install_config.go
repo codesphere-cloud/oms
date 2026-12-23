@@ -436,8 +436,17 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 
 	warnIfPublicIPUnreachable(config)
 
+	var passwords []files.SecretEntry
+	if c.Opts.Interactive {
+		passwords = installer.PrepareProfileVault(icg.GetVault(), &config.Postgres)
+	}
+
 	if err := icg.GenerateSecrets(sshKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
+	}
+
+	for _, entry := range passwords {
+		icg.GetVault().SetSecret(entry)
 	}
 
 	if err := icg.WriteInstallConfig(c.Opts.ConfigFile, c.Opts.WithComments); err != nil {

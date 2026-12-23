@@ -6,6 +6,7 @@ package prompt
 import (
 	"bufio"
 	"context"
+	"io"
 	"os"
 	"strings"
 
@@ -14,6 +15,14 @@ import (
 )
 
 var _ = Describe("Prompter", func() {
+	It("preserves the final answer and wraps EOF without a newline", func() {
+		p := &StdinPrompter{reader: bufio.NewReader(strings.NewReader("  yes ")), interactive: true}
+		answer, err := p.readString("Continue", "no")
+		Expect(answer).To(Equal("yes"))
+		Expect(err).To(MatchError(io.EOF))
+		Expect(err).NotTo(Equal(io.EOF))
+	})
+
 	It("preserves piped secret whitespace and leaves the next answer buffered", func() {
 		reader, writer, err := os.Pipe()
 		Expect(err).NotTo(HaveOccurred())
