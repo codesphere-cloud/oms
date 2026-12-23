@@ -332,6 +332,37 @@ pcApps:
 			})))))
 	})
 
+	It("sizes local Prometheus storage while preserving an explicit retention limit", func() {
+		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
+		input := []byte(`
+deployment: {mode: in-cluster, storage: {engine: local}}
+cluster:
+  monitoring:
+    prometheus:
+      override:
+        kube-prometheus-stack:
+          prometheus:
+            prometheusSpec:
+              retentionSize: 5GB
+`)
+		Expect(os.WriteFile(configPath, input, 0600)).To(Succeed())
+
+		var config files.RootConfig
+		Expect(yaml.Unmarshal(input, &config)).To(Succeed())
+		storage := installer.DeploymentStorageClasses(config.Deployment.Storage)
+		Expect(configureInClusterConfig(configPath, &config, storage)).To(Succeed())
+
+		prometheus := config.Cluster.Monitoring.Prometheus.Override["kube-prometheus-stack"]
+		Expect(prometheus).To(HaveKeyWithValue("prometheus", HaveKeyWithValue("prometheusSpec", And(
+			HaveKeyWithValue("retentionSize", "5GB"),
+			HaveKeyWithValue("storageSpec", HaveKeyWithValue("volumeClaimTemplate",
+				HaveKeyWithValue("spec", map[string]any{
+					"storageClassName": files.LocalBlockStorageClass,
+					"resources":        map[string]any{"requests": map[string]any{"storage": "10Gi"}},
+				}))),
+		))))
+	})
+
 	It("keeps the CNPG operator selection for Argo CD while disabling the packaged Helm install", func() {
 		configPath := filepath.Join(GinkgoT().TempDir(), "in-cluster.yaml")
 		input := []byte(`

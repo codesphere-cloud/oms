@@ -241,6 +241,11 @@ func configureInClusterConfig(path string, cfg *files.RootConfig, storage files.
 		defaults["codesphere"] = map[string]any{"override": map[string]any{"global": map[string]any{
 			"vcluster": installer.LocalVClusterStorage(storage.WorkspaceStorageClass, rwoClass),
 		}}}
+		if storage.PrometheusStorageClass == files.LocalBlockStorageClass {
+			defaults["cluster"] = map[string]any{"monitoring": map[string]any{"prometheus": map[string]any{
+				"override": installer.LocalPrometheusStorageDefaults(),
+			}}}
+		}
 	}
 
 	data, err := util.EditYAMLMapping(path, func(raw map[string]any) map[string]any {

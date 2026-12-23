@@ -22,7 +22,7 @@ const (
 	localCSIReleaseName = "local-csi-provisioner"
 	localCSIVersion     = "0.5.0"
 
-	// LocalCSINamespace contains the local NFS and TopoLVM drivers.
+	// LocalCSINamespace contains the local NFS and OpenEBS Rawfile drivers.
 	LocalCSINamespace = "local-csi"
 )
 
@@ -34,15 +34,9 @@ func LocalCSIChart(repository string, storage files.DeploymentStorageConfig, isD
 		Values: map[string]any{"storageClass": map[string]any{"name": files.LocalStorageClass}},
 	}
 	// Keep the default designation in Helm so upgrades preserve it.
-	block := map[string]any{"enabled": true, "storageClasses": []any{
-		map[string]any{"name": files.LocalBlockStorageClass, "storageClass": map[string]any{
-			"fsType": "ext4", "reclaimPolicy": "Delete", "volumeBindingMode": "WaitForFirstConsumer", "allowVolumeExpansion": true, "isDefaultClass": isDefault,
-		}},
-	}}
-
-	chart.Values["topolvm"] = block
+	chart.Values["rawfileStorageClass"] = map[string]any{"name": files.LocalBlockStorageClass, "isDefault": isDefault}
 	if storage.KubeletDir != "" {
-		block["node"] = map[string]any{"kubeletWorkDirectory": storage.KubeletDir}
+		chart.Values["rawfile"] = map[string]any{"node": map[string]any{"kubeletPath": storage.KubeletDir}}
 		chart.Values["nfsCSI"] = map[string]any{"kubeletDir": storage.KubeletDir}
 	}
 
@@ -53,7 +47,7 @@ func LocalCSIChart(repository string, storage files.DeploymentStorageConfig, isD
 	return chart
 }
 
-// InstallLocalCSIStorage reconciles NFS and TopoLVM without
+// InstallLocalCSIStorage reconciles NFS and Rawfile without
 // changing the cluster's default StorageClass.
 func InstallLocalCSIStorage(ctx context.Context, helm HelmClient, cfg files.RootConfig, vault *files.InstallVault) error {
 	repository, username, password, err := PrerequisiteChartRegistry(cfg, vault)
@@ -176,6 +170,18 @@ func patchLocalCSIDeployment(deployment unstructured.Unstructured, exportPath st
 	}
 
 	return nil, fmt.Errorf("local CSI NFS server has no export volume")
+}
+
+// LocalPrometheusStorageDefaults sizes Prometheus for a single node when it uses Rawfile.
+func LocalPrometheusStorageDefaults() files.ChartOverride {
+	return files.ChartOverride{
+		"kube-prometheus-stack": map[string]any{"prometheus": map[string]any{"prometheusSpec": map[string]any{
+			"retentionSize": "8GB",
+			"storageSpec": map[string]any{"volumeClaimTemplate": map[string]any{"spec": map[string]any{
+				"resources": map[string]any{"requests": map[string]any{"storage": "10Gi"}},
+			}}},
+		}}},
+	}
 }
 
 // LocalVClusterStorage keeps tenant-facing class names separate from host storage.

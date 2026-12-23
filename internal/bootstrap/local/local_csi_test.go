@@ -36,10 +36,12 @@ var _ = Describe("local CSI storage", func() {
 		helm.EXPECT().FindRelease(installer.LocalCSINamespace, "local-csi-provisioner").Return(nil, nil)
 		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
+			rawfileClass, rawfileOK := cfg.Values["rawfileStorageClass"].(map[string]any)
 
-			return ok && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
+			return ok && rawfileOK && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
 				cfg.Version == "0.5.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
-				storageClass["name"] == "local-rwx" && cfg.Values["topolvm"] != nil
+				storageClass["name"] == "local-rwx" &&
+				rawfileClass["name"] == files.LocalBlockStorageClass && rawfileClass["isDefault"] == true
 		}), installer.InstallChartOptions{}).Return(nil)
 		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm, kubeClient: kube,
@@ -107,10 +109,10 @@ var _ = Describe("local CSI storage", func() {
 		})
 	})
 
-	It("registers TopoLVM under the k0s kubelet directory", func() {
+	It("registers Rawfile under the k0s kubelet directory", func() {
 		b := &Bootstrapper{Env: &CodesphereEnvironment{K0s: true}}
 		chart := installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true)
-		Expect(chart.Values["topolvm"]).To(HaveKeyWithValue("node", HaveKeyWithValue("kubeletWorkDirectory", "/var/lib/k0s/kubelet")))
+		Expect(chart.Values["rawfile"]).To(HaveKeyWithValue("node", HaveKeyWithValue("kubeletPath", "/var/lib/k0s/kubelet")))
 	})
 
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
@@ -143,6 +145,10 @@ var _ = Describe("local CSI storage", func() {
 		Expect(apps["ms-backend-opensearch"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
 		Expect(apps["ms-backend-postgres"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
 		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override["global"]).To(HaveKeyWithValue("storageClass", "local-rwo"))
+		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override).To(HaveKeyWithValue("kube-prometheus-stack",
+			HaveKeyWithValue("prometheus", HaveKeyWithValue("prometheusSpec",
+				HaveKeyWithValue("storageSpec", HaveKeyWithValue("volumeClaimTemplate", HaveKeyWithValue("spec",
+					HaveKeyWithValue("resources", HaveKeyWithValue("requests", HaveKeyWithValue("storage", "10Gi"))))))))))
 		global := b.Env.InstallConfig.Codesphere.Override["global"].(map[string]any)
 		Expect(global["workspaceObservability"]).To(HaveKeyWithValue("openSearchStorageClass", "local-rwo"))
 		Expect(global["vcluster"]).To(HaveKeyWithValue("controlPlaneStorageClass", "local-rwo"))

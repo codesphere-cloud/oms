@@ -293,8 +293,6 @@ var _ = Describe("Single VM configuration", func() {
 
 	It("forwards the selected storage engine", func() {
 		nodeClient.EXPECT().RunCommand(n, "root", "test -n \"$OMS_REGISTRY_PASSWORD\"").Return(nil).Once()
-		nodeClient.EXPECT().RunCommand(n, "root", "apt-get update").Return(nil).Once()
-		nodeClient.EXPECT().RunCommand(n, "root", "apt-get install -y lvm2 thin-provisioning-tools").Return(nil).Once()
 		nodeClient.EXPECT().RunCommand(n, "root", mock.MatchedBy(func(command string) bool {
 			return strings.Contains(command, "--storage-engine 'local'") && strings.Contains(command, "--ceph-device-filter '^sdb$'")
 		})).Return(nil).Once()
@@ -305,8 +303,6 @@ var _ = Describe("Single VM configuration", func() {
 		b.Env.CodesphereViaArgoCD = true
 
 		nodeClient.EXPECT().RunCommand(n, "root", "test -n \"$OMS_REGISTRY_PASSWORD\"").Return(nil).Once()
-		nodeClient.EXPECT().RunCommand(n, "root", "apt-get update").Return(nil).Once()
-		nodeClient.EXPECT().RunCommand(n, "root", "apt-get install -y lvm2 thin-provisioning-tools").Return(nil).Once()
 		nodeClient.EXPECT().RunCommand(n, "root", mock.MatchedBy(func(command string) bool {
 			return strings.HasSuffix(command, " --codesphere-via-argocd")
 		})).Return(nil).Once()

@@ -132,10 +132,11 @@ func configureLocalBlockStorage(cfg *files.RootConfig) {
 	}
 
 	prom := cfg.Cluster.Monitoring.Prometheus
-	prom.Override = util.DeepMergeMaps(files.ChartOverride{
+	storage := util.DeepMergeMaps(installer.LocalPrometheusStorageDefaults(), files.ChartOverride{
 		"global": map[string]any{"storageClass": block},
 		"kube-prometheus-stack": map[string]any{"prometheus": map[string]any{"prometheusSpec": map[string]any{
 			"storageSpec": map[string]any{"volumeClaimTemplate": map[string]any{"spec": map[string]any{"storageClassName": block}}},
 		}}},
-	}, prom.Override)
+	})
+	prom.Override = util.DeepMergeMaps(storage, prom.Override)
 }
