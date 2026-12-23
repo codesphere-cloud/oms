@@ -52,7 +52,7 @@ func configureMergedGateway(config *files.RootConfig) error {
 	const className = "codesphere-gateway"
 
 	config.Cluster.Gateway.Override = util.DeepMergeMaps(config.Cluster.Gateway.Override, files.ChartValues{
-		"gateway": files.ChartValues{"name": className, "singleVM": true},
+		"gateway": files.ChartValues{"name": className, "shared": true},
 	})
 	config.Cluster.PublicGateway.Override = util.DeepMergeMaps(config.Cluster.PublicGateway.Override, files.ChartValues{
 		"gateway": files.ChartValues{"className": className, "dedicated": false},

@@ -25,7 +25,7 @@ var _ = Describe("Merged single-VM gateway", func() {
 		Expect(configureMergedGateway(&config)).To(Succeed())
 
 		Expect(config.Cluster.Gateway.ServiceType).To(Equal("ClusterIP"))
-		Expect(config.Cluster.Gateway.Override["gateway"]).To(HaveKeyWithValue("singleVM", true))
+		Expect(config.Cluster.Gateway.Override["gateway"]).To(HaveKeyWithValue("shared", true))
 		apps := pcapps.PublicGatewayPcAppsValues(&config)["applications"].(files.ChartValues)
 		values := apps[pcapps.PublicGatewayChartName].(files.ChartValues)["valuesObject"].(files.ChartValues)
 		Expect(values).To(HaveKeyWithValue("workspacesNamespace", "workspaces"))
