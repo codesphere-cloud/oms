@@ -615,6 +615,20 @@ var _ = Describe("Installconfig & Secrets", func() {
 				Expect(bs.Env.InstallConfig.PcApps["applications"]).To(HaveKeyWithValue("ms-backend-postgres",
 					HaveKeyWithValue("valuesObject", HaveKeyWithValue("documentdb", HaveKeyWithValue("enabled", true)))))
 			})
+			It("does not enable the removed FerretDB provider, also for releases that still ship it", func() {
+				csEnv.InstallVersion = "codesphere-v1.118.0"
+
+				icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
+				icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
+				icg.EXPECT().WriteVault("fake-secret", true).Return(nil)
+
+				nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
+
+				Expect(bs.UpdateInstallConfig()).To(Succeed())
+
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).To(ContainElement(HaveField("Name", "postgres")))
+				Expect(bs.Env.InstallConfig.Codesphere.ManagedServices).NotTo(ContainElement(HaveField("Name", "ferretdb")))
+			})
 			It("does not enable Flux for releases before v1.118.0", func() {
 				csEnv.InstallVersion = "codesphere-v1.117.0"
 

@@ -793,7 +793,7 @@ var _ = Describe("ManagedService plan parameters", func() {
 		yamlData := `
 codesphere:
   managedServices:
-    - name: ferretdb
+    - name: opensearch
       schemaVersion: v0
       resourceParameters:
         storage:
@@ -864,7 +864,7 @@ codesphere:
 		yamlData := `
 codesphere:
   managedServices:
-    - name: ferretdb
+    - name: opensearch
       schemaVersion: v0
       plans:
         - id: 0

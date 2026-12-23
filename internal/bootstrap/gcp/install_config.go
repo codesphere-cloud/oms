@@ -932,7 +932,6 @@ func (b *Bootstrapper) applyManagedServiceDefaults(dc *datacenter.DataCenter) {
 			{Name: "babelfish", SchemaVersion: "v1"},
 			{Name: "s3", SchemaVersion: "v1"},
 			{Name: "virtual-k8s", SchemaVersion: "v1"},
-			{Name: "ferretdb", SchemaVersion: "v0"},
 			{Name: "opensearch", SchemaVersion: "v0"},
 			{Name: "valkey", SchemaVersion: "v0"},
 			{Name: "rabbitmq", SchemaVersion: "v0"},
