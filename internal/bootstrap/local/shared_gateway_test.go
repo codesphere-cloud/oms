@@ -5,147 +5,297 @@ package local
 
 import (
 	"context"
-	"testing"
+	"fmt"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	synchealth "github.com/argoproj/argo-cd/gitops-engine/pkg/health"
+	argov1alpha1 "github.com/argoproj/argo-cd/v3/pkg/apis/application/v1alpha1"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	gwv1 "sigs.k8s.io/gateway-api/apis/v1"
 	gwalpha "sigs.k8s.io/gateway-api/apis/v1alpha2"
 )
 
-func TestSharedGatewayCreatesAndUpdatesResources(t *testing.T) {
-	scheme := runtime.NewScheme()
-	if err := gwv1.Install(scheme); err != nil {
-		t.Fatal(err)
+var _ = Describe("Shared gateway", func() {
+	const registry = "mirror.example.com/codesphere-cloud/charts"
+
+	var (
+		b    *Bootstrapper
+		ctx  context.Context
+		kube client.WithWatch
+	)
+
+	BeforeEach(func() {
+		scheme := runtime.NewScheme()
+		Expect(gwv1.Install(scheme)).To(Succeed())
+		Expect(gwalpha.Install(scheme)).To(Succeed())
+		Expect(corev1.AddToScheme(scheme)).To(Succeed())
+		Expect(argov1alpha1.AddToScheme(scheme)).To(Succeed())
+
+		ctx = context.Background()
+		secret := &corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "argocd-codesphere-oci-read", Namespace: "argocd"},
+			Data:       map[string][]byte{"url": []byte(registry)},
+		}
+		kube = fake.NewClientBuilder().WithScheme(scheme).
+			WithObjects(secret).WithStatusSubresource(&argov1alpha1.Application{}).Build()
+		config := files.NewRootConfig()
+		config.Codesphere.Domain = "cs.example.com"
+		config.Codesphere.WorkspaceHostingBaseDomain = "ws.example.com"
+		config.Codesphere.CustomDomains.CNameBaseDomain = "custom.example.com"
+		b = &Bootstrapper{ctx: ctx, kubeClient: kube, Env: &CodesphereEnvironment{InstallConfig: &config}}
+	})
+
+	It("creates an Argo CD Application with the configured OCI registry and edge TLS values", func() {
+		Expect(b.installSharedEdgeTLS("cs.example.com")).To(Succeed())
+
+		app := &argov1alpha1.Application{}
+		Expect(kube.Get(ctx, client.ObjectKey{Name: "shared-edge-tls", Namespace: "argocd"}, app)).To(Succeed())
+		Expect(app.Spec.Destination.Namespace).To(Equal(codesphereNamespace))
+		Expect(app.Spec.Source.RepoURL).To(Equal(registry))
+		Expect(app.Spec.Source.Chart).To(Equal("shared-edge-tls"))
+		Expect(app.Spec.Source.TargetRevision).To(Equal(sharedEdgeTLSVersion))
+		Expect(app.Spec.Source.Helm.ValuesObject.Raw).To(MatchJSON(`{
+			"chartsRegistry": "mirror.example.com/codesphere-cloud/charts",
+			"platformDomain": "cs.example.com",
+			"platformBackend": "gateway-controller.codesphere.svc.cluster.local",
+			"publicBackend": "public-gateway-controller.codesphere.svc.cluster.local"
+		}`))
+	})
+
+	legacy := gwv1.Listener{
+		Name: "tls", Protocol: gwv1.TLSProtocolType, Port: 443,
+		TLS: &gwv1.ListenerTLSConfig{Mode: ptr.To(gwv1.TLSModePassthrough)},
+	}
+	gatewayKey := client.ObjectKey{Name: edgeName, Namespace: codesphereNamespace}
+	appKey := client.ObjectKey{Name: sharedEdgeTLSChart, Namespace: "argocd"}
+
+	var routes []client.ObjectKey
+
+	setupHandoff := func(sync argov1alpha1.SyncStatusCode) {
+		GinkgoHelper()
+
+		gateway := &gwv1.Gateway{
+			ObjectMeta: metav1.ObjectMeta{Name: gatewayKey.Name, Namespace: gatewayKey.Namespace},
+			Spec:       gwv1.GatewaySpec{Listeners: []gwv1.Listener{legacy}},
+		}
+		Expect(kube.Create(ctx, gateway)).To(Succeed())
+
+		routes = []client.ObjectKey{
+			{Name: "codesphere-edge-platform-tls", Namespace: codesphereNamespace},
+			{Name: "codesphere-edge-workspace-tls", Namespace: codesphereNamespace},
+		}
+		for _, key := range routes {
+			route := &gwv1.TLSRoute{ObjectMeta: metav1.ObjectMeta{Name: key.Name, Namespace: key.Namespace}}
+			Expect(kube.Create(ctx, route)).To(Succeed())
+		}
+
+		Expect(b.installSharedEdgeTLS("cs.example.com")).To(Succeed())
+
+		app := &argov1alpha1.Application{}
+		Expect(kube.Get(ctx, appKey, app)).To(Succeed())
+		Expect(app.Finalizers).To(ContainElement(argov1alpha1.ResourcesFinalizerName))
+		app.Status.Sync.Status = sync
+		app.Status.Sync.ComparedTo.Source = *app.Spec.Source
+		app.Status.Health.Status = synchealth.HealthStatusProgressing
+		Expect(kube.Status().Update(ctx, app)).To(Succeed())
 	}
 
-	if err := gwalpha.Install(scheme); err != nil {
-		t.Fatal(err)
+	listeners := func() []gwv1.Listener {
+		GinkgoHelper()
+
+		gateway := &gwv1.Gateway{}
+		Expect(kube.Get(ctx, gatewayKey, gateway)).To(Succeed())
+
+		return gateway.Spec.Listeners
 	}
 
-	ctx := context.Background()
-	kube := fake.NewClientBuilder().WithScheme(scheme).Build()
-	config := files.NewRootConfig()
-	config.Codesphere.Domain = "cs.example.com"
-	config.Codesphere.WorkspaceHostingBaseDomain = "ws.example.com"
-	config.Codesphere.CustomDomains.CNameBaseDomain = "custom.example.com"
+	expectLegacyRoutes := func() {
+		GinkgoHelper()
 
-	b := &Bootstrapper{ctx: ctx, kubeClient: kube, Env: &CodesphereEnvironment{InstallConfig: &config}}
-	for range 2 {
-		if err := b.ExposeSharedGateway(); err != nil {
-			t.Fatal(err)
+		for _, key := range routes {
+			Expect(kube.Get(ctx, key, &gwv1.TLSRoute{})).To(Succeed())
 		}
 	}
 
-	proxy := &unstructured.Unstructured{}
-	proxy.SetGroupVersionKind(schema.GroupVersionKind{Group: "gateway.envoyproxy.io", Version: "v1alpha1", Kind: "EnvoyProxy"})
+	It("preserves the legacy listener and routes when the sync wait is cancelled before the chart is synced", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeOutOfSync)
 
-	if err := kube.Get(ctx, client.ObjectKey{Name: edgeName + "-config", Namespace: codesphereNamespace}, proxy); err != nil {
-		t.Fatal(err)
-	}
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
 
-	hostNetwork, found, err := unstructured.NestedBool(proxy.Object, "spec", "provider", "kubernetes", "envoyDeployment", "patch", "value", "spec", "template", "spec", "hostNetwork")
-	if err != nil || !found || !hostNetwork {
-		t.Fatalf("edge Envoy must use host networking: %v, %v, %v", hostNetwork, found, err)
-	}
+		b.ctx = runCtx
 
-	containers, found, err := unstructured.NestedSlice(proxy.Object, "spec", "provider", "kubernetes", "envoyDeployment", "patch", "value", "spec", "template", "spec", "containers")
-	if err != nil || !found || len(containers) != 1 {
-		t.Fatalf("unexpected edge Envoy deployment patch containers: %v, %v, %v", containers, found, err)
-	}
+		appReads := 0
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during sync wait: %w", err)
+				}
 
-	if _, found := containers[0].(map[string]any)["securityContext"]; found {
-		t.Fatal("edge Envoy must not request port-binding capabilities")
-	}
+				if key == appKey {
+					appReads++
+					if appReads == 2 {
+						cancel()
+					}
+				}
 
-	portShift, _, err := unstructured.NestedBool(proxy.Object, "spec", "provider", "kubernetes", "useListenerPortAsContainerPort")
-	if err != nil || !portShift {
-		t.Fatalf("edge Envoy must bind listener ports directly: %v, %v", portShift, err)
-	}
+				return nil
+			},
+		})
 
-	serviceType, _, err := unstructured.NestedString(proxy.Object, "spec", "provider", "kubernetes", "envoyService", "type")
-	if err != nil || serviceType != "ClusterIP" {
-		t.Fatalf("edge Envoy service should be internal: %q, %v", serviceType, err)
-	}
+		Expect(b.ExposeSharedGateway()).To(MatchError(ContainSubstring("wait for shared edge TLS resources")))
+		Expect(listeners()).To(ContainElement(legacy))
+		expectLegacyRoutes()
+	})
 
-	gateway := &gwv1.Gateway{}
-	if err := kube.Get(ctx, client.ObjectKey{Name: edgeName, Namespace: codesphereNamespace}, gateway); err != nil {
-		t.Fatal(err)
-	}
+	It("keeps the legacy routes while the synced proxy is progressing and removes them after it is healthy", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeSynced)
 
-	if len(gateway.Spec.Listeners) != 3 || *gateway.Spec.Listeners[1].TLS.Mode != gwv1.TLSModePassthrough || gateway.Spec.Listeners[2].Port != sharedSSHPort {
-		t.Fatalf("unexpected edge listeners: %+v", gateway.Spec.Listeners)
-	}
+		observedHandoff := false
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during handoff: %w", err)
+				}
 
-	tls := &gwv1.TLSRoute{}
-	if err := kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-platform-tls", Namespace: codesphereNamespace}, tls); err != nil {
-		t.Fatal(err)
-	}
+				app, isApp := obj.(*argov1alpha1.Application)
+				if isApp && app.Status.Health.Status == synchealth.HealthStatusProgressing && len(listeners()) == 2 {
+					observedHandoff = true
 
-	if len(tls.Spec.Hostnames) != 2 || tls.Spec.Rules[0].BackendRefs[0].Name != "gateway-controller" {
-		t.Fatalf("unexpected platform TLS route: %+v", tls.Spec)
-	}
+					Expect(listeners()).NotTo(ContainElement(legacy))
+					expectLegacyRoutes()
 
-	if err := kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-workspace-tls", Namespace: codesphereNamespace}, tls); err != nil {
-		t.Fatal(err)
-	}
+					app.Status.Health.Status = synchealth.HealthStatusHealthy
+					Expect(c.Status().Update(ctx, app)).To(Succeed())
+				}
 
-	if len(tls.Spec.Hostnames) != 4 ||
-		tls.Spec.Hostnames[0] != "ws.example.com" ||
-		tls.Spec.Hostnames[1] != "*.ws.example.com" ||
-		tls.Spec.Hostnames[2] != "custom.example.com" ||
-		tls.Spec.Hostnames[3] != "*.custom.example.com" ||
-		tls.Spec.Rules[0].BackendRefs[0].Name != "public-gateway-controller" {
-		t.Fatalf("unexpected workspace TLS route: %+v", tls.Spec)
-	}
+				return nil
+			},
+		})
 
-	http := &gwv1.HTTPRoute{}
-	if err := kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-workspace-http", Namespace: codesphereNamespace}, http); err != nil {
-		t.Fatal(err)
-	}
+		Expect(b.ExposeSharedGateway()).To(Succeed())
+		Expect(observedHandoff).To(BeTrue())
+		Expect(b.ExposeSharedGateway()).To(Succeed())
+		Expect(listeners()).To(ConsistOf(
+			gwv1.Listener{Name: "http", Protocol: gwv1.HTTPProtocolType, Port: 80},
+			gwv1.Listener{Name: "ssh", Protocol: gwv1.TCPProtocolType, Port: sharedSSHPort},
+		))
 
-	if len(http.Spec.Hostnames) != 0 || http.Spec.Rules[0].BackendRefs[0].Name != "public-gateway-controller" {
-		t.Fatalf("unexpected catch-all HTTP route: %+v", http.Spec)
-	}
+		for _, key := range routes {
+			Expect(apierrors.IsNotFound(kube.Get(ctx, key, &gwv1.TLSRoute{}))).To(BeTrue())
+		}
+	})
 
-	ssh := &gwalpha.TCPRoute{}
-	if err := kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-ssh", Namespace: codesphereNamespace}, ssh); err != nil {
-		t.Fatal(err)
-	}
+	It("deletes the standalone Application before restoring the old listener after the health wait is cancelled", func() {
+		setupHandoff(argov1alpha1.SyncStatusCodeSynced)
 
-	if ssh.Spec.Rules[0].BackendRefs[0].Name != "ssh-workspace-proxy" {
-		t.Fatalf("unexpected SSH route: %+v", ssh.Spec)
-	}
-}
+		runCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
 
-func TestConfigureSharedExposure(t *testing.T) {
-	config := files.NewRootConfig()
-	configureSharedExposure(&config)
+		b.ctx = runCtx
 
-	if config.Cluster.Gateway.ServiceType != "ClusterIP" || config.Cluster.PublicGateway.ServiceType != "ClusterIP" {
-		t.Fatal("downstream gateways should be ClusterIP")
-	}
+		b.kubeClient = interceptor.NewClient(kube, interceptor.Funcs{
+			Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				if err := c.Get(ctx, key, obj, opts...); err != nil {
+					return fmt.Errorf("read resource during rollback test: %w", err)
+				}
 
-	apps := config.PcApps["applications"].(map[string]any)
-	ssh := apps["ssh-workspace-proxy"].(map[string]any)
+				if key == appKey && ctx.Err() == nil && runCtx.Err() == nil && len(listeners()) == 2 {
+					expectLegacyRoutes()
+					cancel()
 
-	service := ssh["valuesObject"].(map[string]any)["service"].(map[string]any)
-	if service["port"] != 22 {
-		t.Fatalf("unexpected SSH backend: %#v", service)
-	}
+					return runCtx.Err()
+				}
 
-	if serviceType := config.Codesphere.SSHWorkspaceProxy.ServiceConfig().ServiceType(); serviceType != "ClusterIP" {
-		t.Fatalf("SSH proxy service should be ClusterIP, got %q", serviceType)
-	}
-}
+				return nil
+			},
+			Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+				if client.ObjectKeyFromObject(obj) != appKey {
+					return c.Delete(ctx, obj, opts...)
+				}
 
-func TestWorkspaceTLSRouteUsesWorkspaceDomainOnce(t *testing.T) {
-	spec := edgeTLSRouteSpec("codesphere-edge-workspace-tls", "cs.example.com", "ws.example.com", "ws.example.com")
-	if len(spec.Hostnames) != 2 || spec.Hostnames[0] != "ws.example.com" || spec.Hostnames[1] != "*.ws.example.com" {
-		t.Fatalf("unexpected workspace TLS hostnames: %v", spec.Hostnames)
-	}
-}
+				Expect(ctx.Err()).NotTo(HaveOccurred())
+				Expect(listeners()).NotTo(ContainElement(legacy))
+				Expect(c.Delete(ctx, obj, opts...)).To(Succeed())
+
+				app := &argov1alpha1.Application{}
+				Expect(c.Get(ctx, appKey, app)).To(Succeed())
+				Expect(app.GetDeletionTimestamp()).NotTo(BeNil())
+				// Simulate Argo CD releasing its finalizer after foreground cleanup.
+				app.Finalizers = nil
+
+				return c.Update(ctx, app)
+			},
+		})
+
+		Expect(b.ExposeSharedGateway()).To(MatchError(ContainSubstring("wait for shared edge TLS")))
+		Expect(listeners()).To(ContainElement(legacy))
+		expectLegacyRoutes()
+		Expect(apierrors.IsNotFound(kube.Get(ctx, appKey, &argov1alpha1.Application{}))).To(BeTrue())
+	})
+
+	It("uses host networking and binds the listener ports without extra capabilities", func() {
+		Expect(b.reconcileSharedGateway("cs.example.com")).To(Succeed())
+
+		proxy := &unstructured.Unstructured{}
+		proxy.SetGroupVersionKind(schema.GroupVersionKind{Group: "gateway.envoyproxy.io", Version: "v1alpha1", Kind: "EnvoyProxy"})
+		Expect(kube.Get(ctx, client.ObjectKey{Name: edgeName + "-config", Namespace: codesphereNamespace}, proxy)).To(Succeed())
+
+		provider, found, err := unstructured.NestedMap(proxy.Object, "spec", "provider", "kubernetes")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(provider).To(HaveKeyWithValue("useListenerPortAsContainerPort", true))
+		Expect(provider).To(HaveKeyWithValue("envoyService", HaveKeyWithValue("type", "ClusterIP")))
+		pod, found, err := unstructured.NestedMap(provider, "envoyDeployment", "patch", "value", "spec", "template", "spec")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(pod).To(HaveKeyWithValue("hostNetwork", true))
+		Expect(pod["containers"]).To(ConsistOf(Not(HaveKey("securityContext"))))
+	})
+
+	It("keeps the HTTP fallback on the public gateway", func() {
+		Expect(b.reconcileSharedGateway("cs.example.com")).To(Succeed())
+
+		http := &gwv1.HTTPRoute{}
+		Expect(kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-workspace-http", Namespace: codesphereNamespace}, http)).To(Succeed())
+		Expect(http.Spec.Hostnames).To(BeEmpty())
+		Expect(http.Spec.Rules[0].BackendRefs[0].Name).To(Equal(gwv1.ObjectName("public-gateway-controller")))
+	})
+
+	It("keeps SSH on the workspace proxy", func() {
+		Expect(b.reconcileSharedGateway("cs.example.com")).To(Succeed())
+
+		ssh := &gwalpha.TCPRoute{}
+		Expect(kube.Get(ctx, client.ObjectKey{Name: "codesphere-edge-ssh", Namespace: codesphereNamespace}, ssh)).To(Succeed())
+		Expect(ssh.Spec.Rules[0].BackendRefs[0].Name).To(Equal(gwv1.ObjectName("ssh-workspace-proxy")))
+	})
+})
+
+var _ = Describe("Shared exposure install values", func() {
+	It("uses internal downstream services for the gateways and SSH proxy", func() {
+		config := files.NewRootConfig()
+
+		configureSharedExposure(&config)
+
+		Expect(config.Cluster.Gateway.ServiceType).To(Equal("ClusterIP"))
+		Expect(config.Cluster.PublicGateway.ServiceType).To(Equal("ClusterIP"))
+		Expect(config.Codesphere.SSHWorkspaceProxy.ServiceConfig().ServiceType()).To(Equal("ClusterIP"))
+		Expect(config.PcApps).To(HaveKeyWithValue("applications",
+			HaveKeyWithValue("ssh-workspace-proxy",
+				HaveKeyWithValue("valuesObject", HaveKeyWithValue("service", HaveKeyWithValue("port", 22))),
+			),
+		))
+	})
+})

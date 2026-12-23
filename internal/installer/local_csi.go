@@ -20,7 +20,7 @@ import (
 
 const (
 	localCSIReleaseName = "local-csi-provisioner"
-	localCSIVersion     = "0.5.0"
+	localCSIVersion     = "0.5.0-svm.rawfile.b13de108"
 
 	// LocalCSINamespace contains the local NFS and OpenEBS Rawfile drivers.
 	LocalCSINamespace = "local-csi"
