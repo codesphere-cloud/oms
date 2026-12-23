@@ -16,6 +16,8 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const singleVMLocalRootDiskSizeGB = 300
+
 // AddBootstrapGcpSingleNodeCmd registers the single-node bootstrap subcommand.
 func AddBootstrapGcpSingleNodeCmd(parent *cobra.Command, opts *util.GlobalOptions) {
 	util.AddCmd(parent, newBootstrapGcpSingleNodeCmd(opts).cmd)
@@ -28,8 +30,10 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 			Short: "Bootstrap k0s and Codesphere on one GCP VM",
 			Long: io.Long(`Install k0s and Codesphere on one GCP VM using the local bootstrap.
 				Requires --registry-user, either --github-pat or OMS_REGISTRY_PASSWORD,
-				and either --install-local or --install-version. The root disk defaults to 50 GB;
-				a separate 100 GB Ceph disk is added. Supply installation settings through --config and --vault.
+				and either --install-local or --install-version. The root disk defaults to
+				300 GB for local storage and 50 GB for Rook-Ceph. A separate 100 GB
+				disk is reserved for Ceph. Supply installation settings through --config
+				and --vault.
 				Not for production use.`),
 			Args: cobra.NoArgs,
 		},
@@ -38,21 +42,34 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 		CodesphereEnv: &gcp.CodesphereEnvironment{SingleVM: true},
 	}
 	c.cmd.RunE = func(command *cobra.Command, args []string) error {
-		if err := c.prepareBootstrapOptions(); err != nil {
-			return err
-		}
-
-		if err := c.validateSingleVMOptions(); err != nil {
+		if err := c.prepareSingleVMOptions(); err != nil {
 			return err
 		}
 
 		return c.RunE(command, args)
 	}
 	c.addSharedBootstrapFlags()
+	c.cmd.Flags().Lookup("root-disk-size").Usage = "Instance root disk size in GB (defaults to 300 with local storage)"
 	c.cmd.Flags().Int32Var(&c.CodesphereEnv.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
 	c.cmd.Flags().StringVar(&c.StorageEngine, "storage-engine", local.StorageEngineRookCeph, "Storage engine (rook-ceph or local)")
 
 	return c
+}
+
+func (c *BootstrapGcpCmd) prepareSingleVMOptions() error {
+	if err := c.prepareBootstrapOptions(); err != nil {
+		return err
+	}
+
+	if err := c.validateSingleVMOptions(); err != nil {
+		return err
+	}
+
+	if c.StorageEngine == local.StorageEngineLocal && !c.cmd.Flags().Changed("root-disk-size") {
+		c.CodesphereEnv.RootDiskSize = singleVMLocalRootDiskSizeGB
+	}
+
+	return nil
 }
 
 func (c *BootstrapGcpCmd) validateSingleVMOptions() error {

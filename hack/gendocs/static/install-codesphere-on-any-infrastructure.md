@@ -682,8 +682,11 @@ Rawfile runs a privileged CSI node DaemonSet and requires Linux loop-device
 support. It uses `/var/local/openebs/rawfile/default-pool/` by default.
 Set `deployment.storage.kubeletDir` if kubelet uses a nonstandard directory,
 such as `/var/lib/k0s/kubelet` on k0s. Plan capacity for the requested PVC
-sizes, workspace data, and the OS. For the built-in `local-rwo` class OMS
-defaults Prometheus to a 10 GiB PVC and 8 GB size-based retention. Use
+sizes, workspace data, and the OS. On GCP, single-node bootstrap with
+`--storage-engine local` defaults to a 300 GB root disk. If setting the size
+manually or providing your own node, include free space for container images
+and kubelet disk-pressure eviction thresholds. For the built-in `local-rwo`
+class OMS defaults Prometheus to a 10 GiB PVC and 8 GB size-based retention. Use
 `cluster.monitoring.prometheus.override` to size it for your installation.
 
 ```yaml
