@@ -38,6 +38,7 @@ func GetRootCmd() *cobra.Command {
 	AddVersionCmd(rootCmd)
 	AddBetaCmd(rootCmd, opts)
 	AddUpdateCmd(rootCmd, opts)
+	addSetCmd(rootCmd)
 
 	// Package commands
 	AddListCmd(rootCmd, opts)
