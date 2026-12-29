@@ -98,13 +98,14 @@ var _ = Describe("Config", func() {
 		Context("with non-managed Kubernetes", func() {
 			It("should not configure k0s for external kubernetes", func() {
 				installConfig := newTestConfig("external", false)
+				installConfig.Kubernetes.WireGuard = new(true)
 				installConfig.Kubernetes.PodCIDR = "10.244.0.0/16"
 				installConfig.Kubernetes.ServiceCIDR = "10.96.0.0/12"
 
 				k0sConfig, err := k0s.GenerateK0sConfig(installConfig)
 				Expect(err).ToNot(HaveOccurred())
 				Expect(k0sConfig).ToNot(BeNil())
-				// Should still have basic structure but no specific config
+				Expect(k0sConfig.Spec.Network).To(BeNil())
 				Expect(k0sConfig.Metadata.Name).To(Equal("codesphere-external"))
 			})
 		})

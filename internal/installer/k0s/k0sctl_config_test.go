@@ -14,6 +14,29 @@ import (
 
 var _ = Describe("K0sctlConfig", func() {
 	Describe("GenerateK0sctlConfig", func() {
+		It("enables Calico WireGuard by default in the rendered k0s network", func() {
+			result, err := k0s.GenerateK0sctlConfig(newTestConfig("dc", true), k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			data, err := yaml.Marshal(result.Spec.K0s.Config.Spec.Network)
+			Expect(err).NotTo(HaveOccurred())
+
+			var network map[string]any
+			Expect(yaml.Unmarshal(data, &network)).To(Succeed())
+			Expect(network).To(HaveKeyWithValue("calico", HaveKeyWithValue("wireguard", true)))
+		})
+
+		It("preserves an explicit WireGuard opt-out through install-config cloning", func() {
+			config := files.NewRootConfig()
+			Expect(config.Unmarshal([]byte("kubernetes:\n  managedByCodesphere: true\n  wireguard: false\n"))).To(Succeed())
+			persisted, err := config.Clone()
+			Expect(err).NotTo(HaveOccurred())
+			result, err := k0s.GenerateK0sctlConfig(persisted, k0s.K0sctlOptions{})
+			Expect(err).NotTo(HaveOccurred())
+			data, err := result.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).To(ContainSubstring("wireguard: false"))
+		})
+
 		It("persists kubernetes.maxPods in the default k0s worker profile", func() {
 			config := files.NewRootConfig()
 			Expect(config.Unmarshal([]byte("kubernetes:\n  managedByCodesphere: true\n  maxPods: 200\n"))).To(Succeed())

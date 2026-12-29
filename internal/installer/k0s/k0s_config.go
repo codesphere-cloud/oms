@@ -8,6 +8,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"gopkg.in/yaml.v3"
+	"k8s.io/utils/ptr"
 )
 
 // Config is the k0s ClusterConfig that oms generates from an install-config.
@@ -55,10 +56,16 @@ type API struct {
 
 // Network configures the cluster network of k0s.
 type Network struct {
+	Calico        Calico `yaml:"calico"`
 	PodCIDR       string `yaml:"podCIDR,omitempty"`
 	ServiceCIDR   string `yaml:"serviceCIDR,omitempty"`
 	Provider      string `yaml:"provider,omitempty"`
 	ClusterDomain string `yaml:"clusterDomain,omitempty"`
+}
+
+// Calico configures the built-in k0s Calico provider.
+type Calico struct {
+	WireGuard bool `yaml:"wireguard"`
 }
 
 // Storage configures the storage backend of the k0s control plane.
@@ -146,6 +153,7 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*Config, error) {
 		podCIDR, serviceCIDR := installConfig.Kubernetes.CIDRs()
 		k0sConfig.Spec.Network = &Network{
 			Provider:      "calico",
+			Calico:        Calico{WireGuard: ptr.Deref(installConfig.Kubernetes.WireGuard, true)},
 			PodCIDR:       podCIDR,
 			ServiceCIDR:   serviceCIDR,
 			ClusterDomain: "cluster.local",

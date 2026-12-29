@@ -526,6 +526,9 @@ type KubernetesConfig struct {
 	PodCIDR             string    `yaml:"podCidr,omitempty"`
 	ServiceCIDR         string    `yaml:"serviceCidr,omitempty"`
 
+	// WireGuard defaults to true for OMS-generated Calico networks.
+	WireGuard *bool `yaml:"wireguard,omitempty"`
+
 	// Internal flag
 	NeedsKubeConfig bool `yaml:"-"`
 }
