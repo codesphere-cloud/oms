@@ -99,6 +99,10 @@ Place all machines on one private routed network. For example, use `10.10.0.0/20
 
 Provide unrestricted communication between Codesphere hosts on the private network. Kubernetes, Ceph, PostgreSQL, container registry, and SSH traffic all cross this network. If internal firewalls must be restrictive, derive and test an explicit port matrix for the selected Kubernetes and Ceph versions before installation.
 
+OMS enables Calico WireGuard by default when generating a managed k0s cluster configuration. Before applying a new or regenerated configuration, verify WireGuard kernel support on every worker and allow UDP port `51820` between workers on the private network. Include control planes that run workloads. Set `kubernetes.wireguard: false` in the install configuration to opt out before generating the k0sctl configuration.
+
+WireGuard protects IPv4 pod traffic between participating nodes. Traffic on the same node or involving a node without WireGuard support can remain unencrypted. After installation, generate traffic between pods on different workers and check `sudo wg show` on both hosts for recent handshakes and increasing transfer counters. See [Calico's encryption guide](https://docs.tigera.io/calico/latest/network-policy/encrypt-cluster-pod-traffic) for platform requirements.
+
 Hosts without public addresses need outbound access through NAT or an HTTP proxy. They must be able to reach package repositories, the selected container registry, certificate endpoints, and any source URLs referenced by the installer.
 
 On RHEL, an HTTP proxy for package installation is configured with a `proxy=` line in the `[main]` section of `/etc/dnf/dnf.conf`.
