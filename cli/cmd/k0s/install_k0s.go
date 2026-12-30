@@ -367,11 +367,7 @@ func (c *InstallK0sCmd) installSingle(ctx context.Context, pm installer.PackageM
 		// it mid-write and leave an incomplete unit. The step only takes a moment.
 		installCtx := context.WithoutCancel(ctx)
 
-		args := []string{"install", "controller", "--single", "--enable-worker", "--no-taints=true"}
-		if c.Opts.MaxPods != k0sinstaller.DefaultMaxPods {
-			args = append(args, fmt.Sprintf("--kubelet-extra-args=--max-pods=%d", c.Opts.MaxPods))
-		}
-
+		args := k0sinstaller.SingleNodeInstallArgs(c.Opts.MaxPods)
 		if out, err := exec.CommandContext(installCtx, installedPath, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("failed to install k0s controller: %w: %s", err, strings.TrimSpace(string(out)))
 		}
