@@ -23,7 +23,7 @@ func newVault() *files.InstallVault {
 }
 
 var _ = Describe("EnsureAuthKeys", func() {
-	It("writes ES256 token key pair and EC domain-auth key pair to vault", func() {
+	It("writes ES384 token key pair by default and EC domain-auth key pair to vault", func() {
 		vault := newVault()
 		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 
@@ -93,10 +93,10 @@ var _ = Describe("EnsureAuthKeys", func() {
 
 	It("uses the Helm algorithm override for new keys", func() {
 		cfg := &files.RootConfig{}
-		cfg.Codesphere.Override = map[string]any{"global": map[string]any{"authentication": map[string]any{"tokenAlgorithm": "ES384"}}}
+		cfg.Codesphere.Override = map[string]any{"global": map[string]any{"authentication": map[string]any{"tokenAlgorithm": "ES256"}}}
 		vault := newVault()
 		Expect(secrets.EnsureAuthKeys(vault, cfg)).To(Succeed())
-		Expect(secrets.ResolveTokenAlgorithm(vault, &files.RootConfig{})).To(Equal("ES384"))
+		Expect(secrets.ResolveTokenAlgorithm(vault, &files.RootConfig{})).To(Equal("ES256"))
 	})
 
 	It("rejects inconsistent chart overrides", func() {
@@ -644,14 +644,14 @@ var _ = Describe("EnsureServiceAccountTokens", func() {
 		}
 	})
 
-	It("tokens are valid ES256 JWTs with correct claims", func() {
+	It("default tokens are ES384 JWTs with correct claims", func() {
 		Expect(secrets.EnsureServiceAccountTokens(vault)).To(Succeed())
 
 		tokenStr := vault.GetSecret("authServiceUserToken").Fields.Password
 		// Parse without verification to inspect claims.
 		tok, _, err := new(jwt.Parser).ParseUnverified(tokenStr, jwt.MapClaims{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(tok.Method.Alg()).To(Equal("ES256"))
+		Expect(tok.Method.Alg()).To(Equal("ES384"))
 
 		claims, ok := tok.Claims.(jwt.MapClaims)
 		Expect(ok).To(BeTrue())

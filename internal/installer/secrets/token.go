@@ -115,7 +115,7 @@ func tokenAlgorithm(vault *files.InstallVault, configured string) (string, error
 		}
 
 		if configured == "" {
-			return "ES256", nil
+			return "ES384", nil
 		}
 
 		return configured, nil
