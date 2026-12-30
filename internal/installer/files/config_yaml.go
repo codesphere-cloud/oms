@@ -711,6 +711,7 @@ const WorkspacePVCStorageFlag = "workspace-pvc-storage"
 
 // CodesphereConfig configures the Codesphere installation and workspace services.
 type CodesphereConfig struct {
+	TokenAlgorithm             string                   `yaml:"tokenAlgorithm,omitempty"`
 	MaintenanceMode            *bool                    `yaml:"maintenanceMode,omitempty"`
 	Domain                     string                   `yaml:"domain"`
 	WorkspaceHostingBaseDomain string                   `yaml:"workspaceHostingBaseDomain"`
