@@ -70,6 +70,7 @@ $ oms install k0s --single --package <file>
       --k0sctl-version string      Version of k0sctl to use (default "v0.35.0")
       --max-pods int32             Maximum pods on a new single-node installation (requires --single) (default 110)
       --no-download[=true|false]   Skip downloading k0s binary
+      --node-cidr-mask-size int    IPv4 pod subnet prefix length per node (requires --single) (default 24)
   -p, --package string             Package file (e.g. codesphere-v1.2.3-installer-lite.tar.gz) to load k0s from
       --single[=true|false]        Install a single-node controller and worker on this machine
       --ssh-key-path string        SSH private key path for remote installation

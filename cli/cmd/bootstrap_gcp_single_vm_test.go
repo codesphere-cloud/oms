@@ -254,6 +254,15 @@ var _ = Describe("Single-node GCP bootstrap options", func() {
 		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(50)))
 	})
 
+	It("defaults to the k0s IPv4 node mask", func() {
+		Expect(command.CodesphereEnv.NodeCIDRMaskSize).To(Equal(24))
+	})
+
+	It("rejects a node subnet larger than the single-node pod range before provisioning", func() {
+		Expect(command.cmd.Flags().Set("node-cidr-mask-size", "15")).To(Succeed())
+		Expect(command.validateSingleVMOptions()).To(MatchError(ContainSubstring("--node-cidr-mask-size")))
+	})
+
 	It("defaults to 110 pods per node", func() {
 		Expect(command.CodesphereEnv.MaxPods).To(Equal(int32(110)))
 	})

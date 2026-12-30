@@ -163,10 +163,11 @@ type CodesphereEnvironment struct {
 	DeploymentMode string     `json:"deployment_mode,omitempty"`
 	// MultiDC bootstraps two data centers that share the PostgreSQL server but run separate
 	// Kubernetes and Ceph clusters.
-	MultiDC     bool   `json:"multi_dc"`
-	SingleVM    bool   `json:"single_vm,omitempty"`
-	MaxPods     int32  `json:"-"`
-	MachineType string `json:"machine_type,omitempty"`
+	MultiDC          bool   `json:"multi_dc"`
+	SingleVM         bool   `json:"single_vm,omitempty"`
+	MaxPods          int32  `json:"-"`
+	NodeCIDRMaskSize int    `json:"-"`
+	MachineType      string `json:"machine_type,omitempty"`
 	// HostOS is the operating system the VMs boot. Existing VMs keep the one they were created with.
 	HostOS HostOS `json:"host_os,omitempty"`
 	// DataCenters holds the per-data-center state. It always has at least one entry.

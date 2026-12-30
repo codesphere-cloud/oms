@@ -138,20 +138,32 @@ Commands that run on the jumpbox download further artifacts:
 | `oms update oms` | A new `oms` release. | `github.com` and `api.github.com` |
 
 For new single-node installations, `oms beta bootstrap-gcp single-node` and
-`oms install k0s --single` accept `--max-pods` (default `110`). For example,
-`oms install k0s --single --max-pods 200` sets the limit in the k0s systemd unit.
-Rerunning the installer reuses an existing unit. Choose a limit that fits the
-node's pod network and available resources.
+`oms install k0s --single` accept `--max-pods` (default `110`) and
+`--node-cidr-mask-size` (default `24`). For example, to allow 300 pods and
+allocate a /23 IPv4 subnet with 512 addresses to the node, run
 
-For managed k0sctl installations, set the optional `kubernetes.maxPods` field
-in the OMS install config. Both `oms init k0s-config --install-config` and
-`oms install k0s --install-config` write this positive integer into the default
-k0s worker profile. Omit it to keep the kubelet default of 110.
+```sh
+oms install k0s --single --max-pods 300 --node-cidr-mask-size 23
+```
+
+A custom mask creates `/etc/k0s/k0s.yaml` before the first start. OMS leaves
+existing configuration files intact and reuses an existing systemd unit.
+Choose the mask before provisioning. Changing it does not resize a subnet
+already assigned to a node. The single-node pod network is `10.244.0.0/16`.
+
+For managed clusters, both `oms init k0s-config --install-config` and
+`oms install k0s --install-config` read the optional settings below.
+`maxPods` sets the kubelet limit in the default worker profile.
+`nodeCidrMaskSize` sets the controller manager's per-node IPv4 prefix length.
+It must fit within `kubernetes.podCidr` and be at most 30. A larger subnet
+per node leaves fewer subnets for other nodes. Omitting either field keeps
+the corresponding k0s default.
 
 ```yaml
 kubernetes:
   managedByCodesphere: true
-  maxPods: 200
+  maxPods: 300
+  nodeCidrMaskSize: 23
 ```
 
 `oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in `OMS_CACHE_DIR`, or in the user cache directory, `~/.cache/oms` on Linux, when it is unset. Running `oms download k0s --airgapped` first, or copying that directory to the jumpbox and pointing `OMS_CACHE_DIR` at it, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).

@@ -25,13 +25,14 @@ type Metadata struct {
 
 // Spec is the spec of the k0s ClusterConfig.
 type Spec struct {
-	WorkerProfiles []WorkerProfile `yaml:"workerProfiles,omitempty"`
-	API            *API            `yaml:"api,omitempty"`
-	Network        *Network        `yaml:"network,omitempty"`
-	Storage        *Storage        `yaml:"storage,omitempty"`
-	Images         *Images         `yaml:"images,omitempty"`
-	Telemetry      *Telemetry      `yaml:"telemetry,omitempty"`
-	Konnectivity   *Konnectivity   `yaml:"konnectivity,omitempty"`
+	ControllerManager *ControllerManager `yaml:"controllerManager,omitempty"`
+	WorkerProfiles    []WorkerProfile    `yaml:"workerProfiles,omitempty"`
+	API               *API               `yaml:"api,omitempty"`
+	Network           *Network           `yaml:"network,omitempty"`
+	Storage           *Storage           `yaml:"storage,omitempty"`
+	Images            *Images            `yaml:"images,omitempty"`
+	Telemetry         *Telemetry         `yaml:"telemetry,omitempty"`
+	Konnectivity      *Konnectivity      `yaml:"konnectivity,omitempty"`
 }
 
 // WorkerProfile overrides kubelet settings for nodes using the named k0s profile.
@@ -144,6 +145,14 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*Config, error) {
 		}
 
 		podCIDR, serviceCIDR := installConfig.Kubernetes.CIDRs()
+		if mask := installConfig.Kubernetes.NodeCIDRMaskSize; mask != nil {
+			if err := validateNodeMask(*mask, podCIDR); err != nil {
+				return nil, fmt.Errorf("kubernetes.nodeCidrMaskSize: %w", err)
+			}
+
+			k0sConfig.Spec.ControllerManager = controllerManagerWithMask(*mask)
+		}
+
 		k0sConfig.Spec.Network = &Network{
 			Provider:      "calico",
 			PodCIDR:       podCIDR,
