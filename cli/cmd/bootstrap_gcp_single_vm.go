@@ -49,6 +49,7 @@ func newBootstrapGcpSingleNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 		return c.RunE(command, args)
 	}
 	c.addSharedBootstrapFlags()
+	c.cmd.Flags().BoolVar(&c.CodesphereEnv.MergedGateway, "merged-gateway", false, "Use one Envoy proxy for non-confidential platform, workspace and SSH traffic")
 	c.cmd.Flags().Int32Var(&c.CodesphereEnv.MaxPods, "max-pods", k0sinstaller.DefaultMaxPods, "Maximum pods per worker node")
 	c.cmd.Flags().StringVar(&c.StorageEngine, "storage-engine", local.StorageEngineRookCeph, "Storage engine (rook-ceph or local)")
 

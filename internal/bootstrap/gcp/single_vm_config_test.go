@@ -291,6 +291,24 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.installSingleVMK0s()).To(Succeed())
 	})
 
+	It("uses the edge gateway by default", func() {
+		nodeClient.EXPECT().RunCommand(n, "root", "test -n \"$OMS_REGISTRY_PASSWORD\"").Return(nil).Once()
+		nodeClient.EXPECT().RunCommand(n, "root", mock.MatchedBy(func(command string) bool {
+			return strings.Contains(command, "--expose-shared") && !strings.Contains(command, "--merged-gateway")
+		})).Return(nil).Once()
+		Expect(b.installSingleVMCodesphere("user", "local", false)).To(Succeed())
+	})
+
+	It("forwards only the merged gateway flag when requested", func() {
+		b.Env.MergedGateway = true
+
+		nodeClient.EXPECT().RunCommand(n, "root", "test -n \"$OMS_REGISTRY_PASSWORD\"").Return(nil).Once()
+		nodeClient.EXPECT().RunCommand(n, "root", mock.MatchedBy(func(command string) bool {
+			return strings.Contains(command, "--merged-gateway") && !strings.Contains(command, "--expose-shared")
+		})).Return(nil).Once()
+		Expect(b.installSingleVMCodesphere("user", "local", false)).To(Succeed())
+	})
+
 	It("forwards the selected storage engine", func() {
 		nodeClient.EXPECT().RunCommand(n, "root", "test -n \"$OMS_REGISTRY_PASSWORD\"").Return(nil).Once()
 		nodeClient.EXPECT().RunCommand(n, "root", mock.MatchedBy(func(command string) bool {

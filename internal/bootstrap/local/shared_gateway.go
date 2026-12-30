@@ -22,8 +22,84 @@ const (
 	edgeName      = "codesphere-edge"
 )
 
-// Keep the two existing GatewayClasses and EnvoyProxy configurations intact.
-// Only their generated Services become internal backends of the edge Gateway.
+// configureMergedGateway uses the platform proxy for both Gateway resources.
+// The public Gateway retains its name so ListenerSets and ACME routes still attach.
+func configureMergedGateway(config *files.RootConfig) error {
+	if err := checkDomainVerification(config.Codesphere); err != nil {
+		return err
+	}
+
+	for _, override := range []files.ChartValues{config.Cluster.Gateway.Override, config.Cluster.PublicGateway.Override} {
+		if err := checkNonConfidentialGateway(override); err != nil {
+			return err
+		}
+	}
+
+	for _, name := range []string{"gateway", "public-gateway"} {
+		values, _, err := unstructured.NestedFieldNoCopy(config.PcApps, "applications", name, "valuesObject")
+		if err != nil {
+			return fmt.Errorf("read %s overrides: %w", name, err)
+		}
+
+		override, _ := values.(map[string]any)
+		if err := checkNonConfidentialGateway(override); err != nil {
+			return err
+		}
+	}
+
+	configureSharedExposure(config)
+
+	const className = "codesphere-gateway"
+
+	config.Cluster.Gateway.Override = util.DeepMergeMaps(config.Cluster.Gateway.Override, files.ChartValues{
+		"gateway": files.ChartValues{"name": className, "shared": true},
+	})
+	config.Cluster.PublicGateway.Override = util.DeepMergeMaps(config.Cluster.PublicGateway.Override, files.ChartValues{
+		"gateway": files.ChartValues{"className": className, "dedicated": false},
+	})
+
+	// Both static and deployment-service generated workspace policies select the
+	// pod that connects to workspace backends, now the platform proxy.
+	config.Codesphere.Override = util.DeepMergeMaps(config.Codesphere.Override, files.ChartValues{
+		"global": files.ChartValues{
+			"networkPolicies": files.ChartValues{
+				"workspacesGateway": files.ChartValues{
+					"podSelectors": []any{files.ChartValues{"matchLabels": files.ChartValues{"codesphere.com/envoy-proxy": className}}},
+				},
+			},
+		},
+	})
+
+	return nil
+}
+
+func checkDomainVerification(config files.CodesphereConfig) error {
+	skip, _, err := unstructured.NestedBool(config.Override, "global", "customDomains", "insecureSkipDomainControlVerify")
+	if err != nil {
+		return fmt.Errorf("read custom domain verification override: %w", err)
+	}
+
+	if bypass := config.CustomDomains.InsecureSkipDomainControlVerify; skip || (bypass != nil && *bypass) {
+		return fmt.Errorf("--merged-gateway requires DNS ownership verification for custom domains, disable insecureSkipDomainControlVerify")
+	}
+
+	return nil
+}
+
+func checkNonConfidentialGateway(values files.ChartValues) error {
+	confidential, _, err := unstructured.NestedBool(values, "gateway", "confidential", "enabled")
+	if err != nil {
+		return fmt.Errorf("read gateway confidential setting: %w", err)
+	}
+
+	if confidential {
+		return fmt.Errorf("--merged-gateway cannot be used with confidential gateways")
+	}
+
+	return nil
+}
+
+// Both single-node modes expose the same ports and keep backend Services internal.
 func configureSharedExposure(config *files.RootConfig) {
 	for _, gateway := range []*files.GatewayConfig{&config.Cluster.Gateway, &config.Cluster.PublicGateway} {
 		gateway.ServiceType = "ClusterIP"

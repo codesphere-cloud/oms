@@ -108,6 +108,7 @@ type CodesphereEnvironment struct {
 	Vault                *files.InstallVault `json:"-"`
 	K0s                  bool                `json:"-"`
 	CodesphereViaArgoCD  bool                `json:"-"`
+	MergedGateway        bool                `json:"-"`
 	ExposeShared         bool                `json:"-"`
 	PodCIDR              string              `json:"pod_cidr"`
 	ServiceCIDR          string              `json:"service_cidr"`
@@ -547,6 +548,14 @@ func (b *Bootstrapper) EnsureInstallConfig() error {
 		b.Env.InstallConfig.SetCodespherePackage(b.Env.InstallVersion, b.Env.InstallHash)
 	}
 
+	if b.Env.MergedGateway {
+		if !b.Env.K0s {
+			return fmt.Errorf("--merged-gateway requires --k0s")
+		}
+
+		return configureMergedGateway(b.Env.InstallConfig)
+	}
+
 	if b.Env.ExposeShared {
 		if !b.Env.K0s {
 			return fmt.Errorf("--expose-shared requires --k0s")
@@ -721,9 +730,14 @@ func (b *Bootstrapper) UpdateInstallConfig() error {
 	b.Env.InstallConfig.Kubernetes.PodCIDR = podCIDR
 
 	b.Env.InstallConfig.Kubernetes.ServiceCIDR = serviceCIDR
-	if b.Env.ExposeShared {
+	switch {
+	case b.Env.MergedGateway:
+		if err := configureMergedGateway(b.Env.InstallConfig); err != nil {
+			return err
+		}
+	case b.Env.ExposeShared:
 		configureSharedExposure(b.Env.InstallConfig)
-	} else {
+	default:
 		b.Env.InstallConfig.Cluster.Gateway.ServiceType = "LoadBalancer"
 		b.Env.InstallConfig.Cluster.PublicGateway.ServiceType = "LoadBalancer"
 	}
