@@ -507,8 +507,9 @@ type CephDBDevices struct {
 	Limit int    `yaml:"limit,omitempty"`
 }
 
-// Default Kubernetes pod and service CIDRs.
+// Default network settings for Codesphere-managed Kubernetes.
 const (
+	DefaultKubernetesWireGuard   = true
 	DefaultKubernetesPodCIDR     = "100.96.0.0/11"
 	DefaultKubernetesServiceCIDR = "100.64.0.0/13"
 )

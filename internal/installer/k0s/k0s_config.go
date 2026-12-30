@@ -153,7 +153,7 @@ func GenerateK0sConfig(installConfig *files.RootConfig) (*Config, error) {
 		podCIDR, serviceCIDR := installConfig.Kubernetes.CIDRs()
 		k0sConfig.Spec.Network = &Network{
 			Provider:      "calico",
-			Calico:        Calico{WireGuard: ptr.Deref(installConfig.Kubernetes.WireGuard, true)},
+			Calico:        Calico{WireGuard: ptr.Deref(installConfig.Kubernetes.WireGuard, files.DefaultKubernetesWireGuard)},
 			PodCIDR:       podCIDR,
 			ServiceCIDR:   serviceCIDR,
 			ClusterDomain: "cluster.local",

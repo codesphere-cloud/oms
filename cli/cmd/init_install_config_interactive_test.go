@@ -381,17 +381,41 @@ var _ = Describe("Install-config vault encryption", func() {
 	})
 })
 
-var _ = Describe("Non-interactive Kubernetes CIDR flags", func() {
+var _ = Describe("Kubernetes network flags", func() {
 	// buildCmd returns a command wired to a real cobra.Command registering the
 	// k8s flags (mirroring AddInitInstallConfigCmd), so Flags().Changed works.
 	buildCmd := func(opts *InitInstallConfigOpts) *InitInstallConfigCmd {
 		cmd := &cobra.Command{Use: "install-config"}
 		cmd.Flags().BoolVar(&opts.KubernetesManagedByCodesphere, "k8s-managed", true, "Use Codesphere-managed Kubernetes")
+		cmd.Flags().BoolVar(&opts.KubernetesWireGuard, "k8s-wireguard", files.DefaultKubernetesWireGuard, "")
 		cmd.Flags().StringVar(&opts.KubernetesPodCIDR, "k8s-pod-cidr", "", "Pod CIDR (required when --k8s-managed=false)")
 		cmd.Flags().StringVar(&opts.KubernetesServiceCIDR, "k8s-service-cidr", "", "Service CIDR (required when --k8s-managed=false)")
 
 		return &InitInstallConfigCmd{cmd: cmd, Opts: opts}
 	}
+
+	It("writes the managed WireGuard default into the install config", func() {
+		c := buildCmd(&InitInstallConfigOpts{})
+		k := files.KubernetesConfig{ManagedByCodesphere: true}
+		c.configureWireGuard(&k)
+		Expect(k.WireGuard).To(HaveValue(BeTrue()))
+	})
+
+	It("records an explicit WireGuard opt-out", func() {
+		c := buildCmd(&InitInstallConfigOpts{})
+		Expect(c.cmd.Flags().Set("k8s-wireguard", "false")).To(Succeed())
+
+		k := files.KubernetesConfig{ManagedByCodesphere: true}
+		c.configureWireGuard(&k)
+		Expect(k.WireGuard).To(HaveValue(BeFalse()))
+	})
+
+	It("omits WireGuard for external Kubernetes", func() {
+		c := buildCmd(&InitInstallConfigOpts{})
+		k := files.KubernetesConfig{}
+		c.configureWireGuard(&k)
+		Expect(k.WireGuard).To(BeNil())
+	})
 
 	It("applies --k8s-managed=false with both CIDRs", func() {
 		c := buildCmd(&InitInstallConfigOpts{GlobalOptions: &util.GlobalOptions{}})
