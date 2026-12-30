@@ -250,7 +250,7 @@ func (b *Bootstrapper) Bootstrap() (err error) {
 
 func (b *Bootstrapper) storageClassName() string {
 	if b.Env.StorageEngine == StorageEngineLocal {
-		return localStorageClassName
+		return files.LocalBlockStorageClass
 	}
 
 	return cephStorageClassName
@@ -867,9 +867,13 @@ func (b *Bootstrapper) configureStorageValues() {
 
 	b.Env.InstallConfig.Codesphere.Override = util.DeepMergeMaps(b.Env.InstallConfig.Codesphere.Override, map[string]any{
 		"global": map[string]any{
-			"ceph": map[string]any{"storageClass": localStorageClassName},
+			"ceph":                   map[string]any{"storageClass": localStorageClassName},
+			"workspaceObservability": map[string]any{"openSearchStorageClass": files.LocalBlockStorageClass},
+			"vcluster":               installer.LocalVClusterStorage(localStorageClassName, files.LocalBlockStorageClass),
 		},
 	})
+
+	configureLocalBlockStorage(b.Env.InstallConfig)
 }
 
 // EnsureGitHubAccessConfigured sets the image and chart registries and stores the registry credentials in the vault.

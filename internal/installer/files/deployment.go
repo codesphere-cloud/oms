@@ -18,6 +18,7 @@ const (
 	StorageRookCeph                 = "rook-ceph"
 	StorageLocal                    = "local"
 	LocalStorageClass               = "local-rwx"
+	LocalBlockStorageClass          = "local-rwo"
 	RookWorkspaceClass              = "codesphere"
 	RookPostgresClass               = "codesphere-rbd"
 	DefaultInClusterPostgresVersion = "18"

@@ -9,6 +9,7 @@ import "github.com/codesphere-cloud/oms/internal/installer/files"
 const (
 	MsBackendClickHouse = "ms-backend-clickhouse"
 	MsBackendK8s        = "ms-backend-k8s"
+	MsBackendOpenSearch = "ms-backend-opensearch"
 	MsBackendPostgres   = "ms-backend-postgres"
 	MsBackendS3         = "ms-backend-s3"
 	PostgresOperator    = "postgres-operator"
@@ -72,4 +73,31 @@ func enabled(flag *bool) bool {
 // hasCeph reports whether the config has a ceph cluster to serve rgw.
 func hasCeph(config *files.RootConfig) bool {
 	return len(config.Ceph.Hosts) > 0
+}
+
+// ManagedBackendStorageDefaults selects block storage without changing provider enablement.
+func ManagedBackendStorageDefaults(rwoClass, postgresClass string) map[string]any {
+	apps := map[string]any{}
+	if postgresClass != "" {
+		apps[MsBackendPostgres] = map[string]any{
+			"valuesObject": map[string]any{"storageClass": postgresClass},
+		}
+	}
+
+	if rwoClass != "" {
+		apps[MsBackendOpenSearch] = map[string]any{"valuesObject": map[string]any{"storageClass": rwoClass}}
+		// Valkey v0 and RabbitMQ v0 share the Kubernetes backend.
+		apps[MsBackendK8s] = map[string]any{
+			"valuesObject": map[string]any{"storageClass": rwoClass},
+		}
+		apps[MsBackendClickHouse] = map[string]any{
+			"valuesObject": map[string]any{"workload": map[string]any{"storageClass": rwoClass}},
+		}
+	}
+
+	if len(apps) == 0 {
+		return nil
+	}
+
+	return map[string]any{"applications": apps}
 }

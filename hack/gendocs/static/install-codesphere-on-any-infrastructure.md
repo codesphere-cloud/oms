@@ -668,14 +668,26 @@ The legacy `provider: rook-ceph` setting also selects Rook. In either case,
 StorageClass overrides select existing classes for consumers. Rook still creates
 `codesphere` and `codesphere-rbd`.
 
-#### Provision local NFS storage
+#### Provision local storage on one node
 
 For a single-node installation, set `deployment.storage.engine: local`.
 Set `deployment.storage.localPath` to an absolute directory on the node.
-The default is `/var/lib/local-csi-provisioner`. The NFS CSI driver creates
-the `local-rwx` StorageClass. It is the fallback for both workspace and RWO
-claims in this mode. For an existing installation, move the data separately
-before pointing the NFS server at a different directory.
+The default NFS export is `/var/lib/local-csi-provisioner`. Workspace
+PVCs use `local-rwx`. OpenEBS Local PV Rawfile supplies `local-rwo` for
+databases, monitoring, vCluster control planes, and other single-writer
+volumes. It provisions ext4 on node-local, preallocated files with no
+replication.
+
+Rawfile runs a privileged CSI node DaemonSet and requires Linux loop-device
+support. It uses `/var/local/openebs/rawfile/default-pool/` by default.
+Set `deployment.storage.kubeletDir` if kubelet uses a nonstandard directory,
+such as `/var/lib/k0s/kubelet` on k0s. Plan capacity for the requested PVC
+sizes, workspace data, and the OS. On GCP, single-node bootstrap with
+`--storage-engine local` defaults to a 300 GB root disk. If setting the size
+manually or providing your own node, include free space for container images
+and kubelet disk-pressure eviction thresholds. For the built-in `local-rwo`
+class OMS defaults Prometheus to a 10 GiB PVC and 8 GB size-based retention. Use
+`cluster.monitoring.prometheus.override` to size it for your installation.
 
 ```yaml
 deployment:

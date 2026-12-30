@@ -23,7 +23,7 @@ var _ = Describe("local CSI storage", func() {
 		scheme := runtime.NewScheme()
 		Expect(storagev1.AddToScheme(scheme)).To(Succeed())
 		kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
-			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: localStorageClassName}},
+			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: files.LocalBlockStorageClass}},
 			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: "standard", Annotations: map[string]string{
 				defaultStorageClassAnnotation: "true", "keep": "value",
 			}}},
@@ -36,10 +36,12 @@ var _ = Describe("local CSI storage", func() {
 		helm.EXPECT().FindRelease(installer.LocalCSINamespace, "local-csi-provisioner").Return(nil, nil)
 		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			storageClass, ok := cfg.Values["storageClass"].(map[string]interface{})
+			rawfileClass, rawfileOK := cfg.Values["rawfileStorageClass"].(map[string]any)
 
-			return ok && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
-				cfg.Version == "0.2.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
-				storageClass["name"] == "local-rwx" && storageClass["isDefault"] == true
+			return ok && rawfileOK && cfg.ChartName == "oci://ghcr.io/codesphere-cloud/charts/local-csi-provisioner" &&
+				cfg.Version == "0.5.0" && cfg.Namespace == "local-csi" && cfg.CreateNamespace &&
+				storageClass["name"] == "local-rwx" &&
+				rawfileClass["name"] == files.LocalBlockStorageClass && rawfileClass["isDefault"] == true
 		}), installer.InstallChartOptions{}).Return(nil)
 		b := &Bootstrapper{
 			ctx: context.Background(), helmClient: helm, kubeClient: kube,
@@ -52,7 +54,7 @@ var _ = Describe("local CSI storage", func() {
 			name        string
 			wantDefault bool
 		}{
-			{localStorageClassName, true}, {"standard", false}, {"legacy", false},
+			{files.LocalBlockStorageClass, true}, {"standard", false}, {"legacy", false},
 		} {
 			class := &storagev1.StorageClass{}
 			Expect(kube.Get(b.ctx, client.ObjectKey{Name: tc.name}, class)).To(Succeed())
@@ -83,7 +85,7 @@ var _ = Describe("local CSI storage", func() {
 			b = &Bootstrapper{
 				ctx: context.Background(), helmClient: helm,
 				kubeClient: fake.NewClientBuilder().WithObjects(&storagev1.StorageClass{
-					ObjectMeta: metav1.ObjectMeta{Name: localStorageClassName},
+					ObjectMeta: metav1.ObjectMeta{Name: files.LocalBlockStorageClass},
 				}).Build(),
 				Env: &CodesphereEnvironment{
 					RegistryURL: "ghcr.io", RegistryUser: "github-user", RegistryPassword: "github-token",
@@ -105,6 +107,12 @@ var _ = Describe("local CSI storage", func() {
 			b.Env.Vault.RemoveSecret("codesphereRegistryPassword")
 			Expect(b.InstallLocalCSIProvisioner()).To(MatchError(ContainSubstring("password of additional registry codesphere is required")))
 		})
+	})
+
+	It("registers Rawfile under the k0s kubelet directory", func() {
+		b := &Bootstrapper{Env: &CodesphereEnvironment{K0s: true}}
+		chart := installer.LocalCSIChart("example.com/charts", b.localCSIStorage(), true)
+		Expect(chart.Values["rawfile"]).To(HaveKeyWithValue("node", HaveKeyWithValue("kubeletPath", "/var/lib/k0s/kubelet")))
 	})
 
 	It("registers the NFS CSI node plugin under the k0s kubelet directory", func() {
@@ -132,7 +140,18 @@ var _ = Describe("local CSI storage", func() {
 		}}
 		b.configureStorageValues()
 		b.configureStorageValues()
-		Expect(b.storageClassName()).To(Equal(localStorageClassName))
+		Expect(b.storageClassName()).To(Equal(files.LocalBlockStorageClass))
+		apps := b.Env.InstallConfig.PcApps["applications"].(map[string]any)
+		Expect(apps["ms-backend-opensearch"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
+		Expect(apps["ms-backend-postgres"]).To(HaveKeyWithValue("valuesObject", HaveKeyWithValue("storageClass", "local-rwo")))
+		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override["global"]).To(HaveKeyWithValue("storageClass", "local-rwo"))
+		Expect(b.Env.InstallConfig.Cluster.Monitoring.Prometheus.Override).To(HaveKeyWithValue("kube-prometheus-stack",
+			HaveKeyWithValue("prometheus", HaveKeyWithValue("prometheusSpec",
+				HaveKeyWithValue("storageSpec", HaveKeyWithValue("volumeClaimTemplate", HaveKeyWithValue("spec",
+					HaveKeyWithValue("resources", HaveKeyWithValue("requests", HaveKeyWithValue("storage", "10Gi"))))))))))
+		global := b.Env.InstallConfig.Codesphere.Override["global"].(map[string]any)
+		Expect(global["workspaceObservability"]).To(HaveKeyWithValue("openSearchStorageClass", "local-rwo"))
+		Expect(global["vcluster"]).To(HaveKeyWithValue("controlPlaneStorageClass", "local-rwo"))
 		Expect(b.Env.InstallConfig.Codesphere.Internal).To(Equal([]string{"existing", "workspace-pvc-storage"}))
 		ceph := b.Env.InstallConfig.Codesphere.Override["global"].(map[string]any)["ceph"].(map[string]any)
 		Expect(ceph).To(HaveKeyWithValue("storageClass", localStorageClassName))

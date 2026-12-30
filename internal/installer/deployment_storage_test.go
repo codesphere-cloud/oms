@@ -53,9 +53,10 @@ var _ = Describe("ResolveDeploymentStorage", func() {
 		Expect(storage.PrometheusStorageClass).To(Equal("monitoring"))
 	})
 
-	It("uses the local NFS class without requiring a default StorageClass", func(ctx SpecContext) {
+	It("separates local block and NFS storage without requiring a default StorageClass", func(ctx SpecContext) {
 		kube := fake.NewClientBuilder().WithObjects(
 			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: files.LocalStorageClass}},
+			&storagev1.StorageClass{ObjectMeta: metav1.ObjectMeta{Name: files.LocalBlockStorageClass}},
 		).Build()
 
 		storage, err := installer.ResolveDeploymentStorage(ctx, kube, files.DeploymentConfig{
@@ -65,7 +66,9 @@ var _ = Describe("ResolveDeploymentStorage", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(storage.WorkspaceStorageClass).To(Equal(files.LocalStorageClass))
-		Expect(storage.PostgresStorageClass).To(Equal(files.LocalStorageClass))
+		Expect(storage.PostgresStorageClass).To(Equal(files.LocalBlockStorageClass))
+		Expect(storage.PrometheusStorageClass).To(Equal(files.LocalBlockStorageClass))
+		Expect(storage.RWOStorageClass).To(Equal(files.LocalBlockStorageClass))
 	})
 
 	It("reports a missing cluster default when an existing CSI class is omitted", func(ctx SpecContext) {
