@@ -79,6 +79,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --k8s-managed[=true|false]                       Use Codesphere-managed Kubernetes (default true)
       --k8s-pod-cidr string                            Pod CIDR (required when --k8s-managed=false)
       --k8s-service-cidr string                        Service CIDR (required when --k8s-managed=false)
+      --k8s-wireguard[=true|false]                     Enable Calico WireGuard for Codesphere-managed Kubernetes (default true)
       --openbao-engine string                          Engine for OpenBao (default "cs-secrets-engine")
       --openbao-password string                        Password for OpenBao authentication
       --openbao-uri string                             URI for OpenBao (e.g., https://openbao.example.com)
