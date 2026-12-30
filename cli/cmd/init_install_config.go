@@ -19,6 +19,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/vault/sops"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 	"github.com/spf13/cobra"
+	"k8s.io/utils/ptr"
 )
 
 // InitInstallConfigCmd implements the init install-config command.
@@ -75,6 +76,7 @@ type InitInstallConfigOpts struct {
 	CephHosts         []files.CephHostConfig
 
 	KubernetesManagedByCodesphere bool
+	KubernetesWireGuard           bool
 	KubernetesAPIServerHost       string
 	KubernetesControlPlanes       []string
 	KubernetesWorkers             []string
@@ -274,6 +276,7 @@ func AddInitInstallConfigCmd(init *cobra.Command, opts *util.GlobalOptions) {
 
 	// K8s
 	c.cmd.Flags().BoolVar(&c.Opts.KubernetesManagedByCodesphere, "k8s-managed", true, "Use Codesphere-managed Kubernetes")
+	c.cmd.Flags().BoolVar(&c.Opts.KubernetesWireGuard, "k8s-wireguard", files.DefaultKubernetesWireGuard, "Enable Calico WireGuard for Codesphere-managed Kubernetes")
 	c.cmd.Flags().StringSliceVar(&c.Opts.KubernetesControlPlanes, "k8s-control-plane", []string{}, "K8s control plane IPs (comma-separated)")
 	c.cmd.Flags().StringVar(&c.Opts.KubernetesPodCIDR, "k8s-pod-cidr", "", "Pod CIDR (required when --k8s-managed=false)")
 	c.cmd.Flags().StringVar(&c.Opts.KubernetesServiceCIDR, "k8s-service-cidr", "", "Service CIDR (required when --k8s-managed=false)")
@@ -400,6 +403,7 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 	}
 
 	config := icg.GetInstallConfig()
+	c.configureWireGuard(&config.Kubernetes)
 
 	err = config.Deployment.Validate()
 	if err != nil {
@@ -456,6 +460,21 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 	c.printSuccessMessage(len(validationWarnings))
 
 	return nil
+}
+
+func (c *InitInstallConfigCmd) configureWireGuard(k *files.KubernetesConfig) {
+	if !k.ManagedByCodesphere {
+		return
+	}
+
+	if c.cmd != nil && c.cmd.Flags().Changed("k8s-wireguard") {
+		k.WireGuard = ptr.To(c.Opts.KubernetesWireGuard)
+		return
+	}
+
+	if k.WireGuard == nil {
+		k.WireGuard = ptr.To(files.DefaultKubernetesWireGuard)
+	}
 }
 
 func (c *InitInstallConfigCmd) printWelcomeMessage() {

@@ -507,8 +507,9 @@ type CephDBDevices struct {
 	Limit int    `yaml:"limit,omitempty"`
 }
 
-// Default Kubernetes pod and service CIDRs.
+// Default network settings for Codesphere-managed Kubernetes.
 const (
+	DefaultKubernetesWireGuard   = true
 	DefaultKubernetesPodCIDR     = "100.96.0.0/11"
 	DefaultKubernetesServiceCIDR = "100.64.0.0/13"
 )
@@ -525,6 +526,9 @@ type KubernetesConfig struct {
 	MaxPods             *int32    `yaml:"maxPods,omitempty"`
 	PodCIDR             string    `yaml:"podCidr,omitempty"`
 	ServiceCIDR         string    `yaml:"serviceCidr,omitempty"`
+
+	// WireGuard defaults to true for OMS-generated Calico networks.
+	WireGuard *bool `yaml:"wireguard,omitempty"`
 
 	// Internal flag
 	NeedsKubeConfig bool `yaml:"-"`
