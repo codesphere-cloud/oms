@@ -110,9 +110,13 @@ func (b *Bootstrapper) prepareSingleVMDataCenter() error {
 func (b *Bootstrapper) configureSingleVMHost() error {
 	n := b.Env.Jumpbox
 
-	hostOS, err := b.Env.HostOS.settings()
+	hostOS, err := b.Env.settingsFor(VMRoleK0s)
 	if err != nil {
-		return fmt.Errorf("get host OS settings: %w", err)
+		return err
+	}
+
+	if err := ensureShortHostname(n); err != nil {
+		return err
 	}
 
 	if err := ensureHostPackages(n, hostOS); err != nil {

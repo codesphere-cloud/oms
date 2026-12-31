@@ -24,7 +24,9 @@ var _ = Describe("Single VM bootstrap command", func() {
 		Expect(command.Flags().Lookup("install-local")).NotTo(BeNil())
 		Expect(command.Flags().Lookup("install-version")).NotTo(BeNil())
 		Expect(command.Flags().Lookup("machine-type").DefValue).To(BeEmpty())
-		Expect(command.Flags().Lookup("os").DefValue).To(Equal("ubuntu"))
+		Expect(command.Flags().Lookup("os").DefValue).To(BeEmpty())
+		Expect(command.Flags().Lookup("ceph-os")).To(BeNil())
+		Expect(command.Flags().Lookup("k0s-os")).To(BeNil())
 		Expect(command.Flags().Lookup("spot-vms").DefValue).To(Equal("false"))
 		Expect(command.Flags().Lookup("storage-engine").DefValue).To(Equal("rook-ceph"))
 		Expect(command.Flags().Lookup("install-config-template")).NotTo(BeNil())
@@ -188,10 +190,20 @@ var _ = Describe("Multi-node GCP bootstrap options", func() {
 		Expect(command.prepareBootstrapOptions()).To(Succeed())
 	})
 
-	It("boots Ubuntu VMs unless another host OS is selected", func() {
-		Expect(command.cmd.Flags().Lookup("os").DefValue).To(Equal("ubuntu"))
+	It("leaves the host OS of every role to its default unless one is selected", func() {
+		Expect(command.cmd.Flags().Lookup("os").DefValue).To(BeEmpty())
 		Expect(command.prepareBootstrapOptions()).To(Succeed())
-		Expect(command.CodesphereEnv.HostOS).To(Equal(gcp.HostOSUbuntu))
+		Expect(command.CodesphereEnv.HostOS).To(BeEmpty())
+		Expect(command.CodesphereEnv.CephHostOS).To(BeEmpty())
+		Expect(command.CodesphereEnv.K0sHostOS).To(BeEmpty())
+	})
+
+	It("accepts a host OS per role in multi-node mode", func() {
+		Expect(command.cmd.Flags().Set("ceph-os", "rhel-9")).To(Succeed())
+		Expect(command.cmd.Flags().Set("k0s-os", "ubuntu")).To(Succeed())
+		Expect(command.prepareBootstrapOptions()).To(Succeed())
+		Expect(command.CodesphereEnv.CephHostOS).To(Equal(gcp.HostOSRHEL9))
+		Expect(command.CodesphereEnv.K0sHostOS).To(Equal(gcp.HostOSUbuntu))
 	})
 
 	It("accepts the host OS in multi-node mode", func() {

@@ -77,7 +77,7 @@ func (c *BootstrapGcpCmd) addSharedBootstrapFlags() {
 	flags.StringVar(&c.CodesphereEnv.InstallVaultPath, "vault", "", "SOPS vault for config templating and initial install secrets")
 	flags.StringVar(&c.CodesphereEnv.InstallVaultPrivKey, "priv-key", "", "Age private key for --vault (or use the age key environment variable)")
 	flags.StringVar(&c.CodesphereEnv.MachineType, "machine-type", "", "GCP machine type override for all VMs (default: role-specific sizes; e2-standard-8 for a single VM)")
-	flags.StringVar((*string)(&c.CodesphereEnv.HostOS), "os", string(gcp.HostOSUbuntu), "Operating system of all VMs (options: "+strings.Join(gcp.SupportedHostOSes(), ", ")+"). rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Existing VMs keep their OS")
+	flags.StringVar((*string)(&c.CodesphereEnv.HostOS), "os", "", "Operating system of every VM (options: "+strings.Join(gcp.SupportedHostOSes(), ", ")+"). ubuntu is Ubuntu 22.04; rhel-9 boots RHEL 9.6 with Extended Update Support, which GCP bills as a premium image. Default: Ceph VMs ubuntu, all other VMs ubuntu-24.04. Existing VMs keep their OS")
 
 	patHelp := "GitHub Personal Access Token for pulling Codesphere images from ghcr.io (defaults to OMS_REGISTRY_PASSWORD). Required scope: read:packages."
 	userHelp := "Registry username for pulling Codesphere images from ghcr.io (required)"

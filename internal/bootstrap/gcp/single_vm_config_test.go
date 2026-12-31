@@ -319,6 +319,8 @@ var _ = Describe("Single VM configuration", func() {
 		nodeClient.EXPECT().RunCommand(n, "root", "sudo grep -E '^net.ipv4.ip_unprivileged_port_start=80' /etc/sysctl.conf >/dev/null 2>&1").Return(errors.New("not configured")).Twice()
 		nodeClient.EXPECT().RunCommand(n, "root", "echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee -a /etc/sysctl.conf").Return(nil).Once()
 		nodeClient.EXPECT().RunCommand(n, "root", "sudo sysctl -p").Return(nil).Once()
+		nodeClient.EXPECT().RunCommand(n, "root", `[ "$(hostname)" = '`+n.GetName()+`' ] || { hostnamectl set-hostname '`+n.GetName()+
+			`' && mkdir -p /etc/cloud/cloud.cfg.d && printf 'preserve_hostname: true\n' > /etc/cloud/cloud.cfg.d/99-oms-hostname.cfg; }`).Return(nil).Once()
 		nodeClient.EXPECT().RunCommand(n, "root", "mkdir -p /root/.kube /root/codesphere").Return(nil).Once()
 		Expect(b.configureSingleVMHost()).To(Succeed())
 	})
@@ -326,7 +328,7 @@ var _ = Describe("Single VM configuration", func() {
 	It("fails for an unsupported host OS", func() {
 		b.Env.HostOS = "debian-12"
 
-		Expect(b.configureSingleVMHost()).To(MatchError(ContainSubstring(`get host OS settings: unsupported host OS "debian-12"`)))
+		Expect(b.configureSingleVMHost()).To(MatchError(ContainSubstring(`failed to get the host OS settings of the k0s VMs: unsupported host OS "debian-12"`)))
 	})
 
 	It("installs the RHEL host packages on the VM", func() {

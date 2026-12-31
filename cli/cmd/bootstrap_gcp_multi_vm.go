@@ -50,6 +50,8 @@ func newBootstrapGcpMultiNodeCmd(opts *util.GlobalOptions) *BootstrapGcpCmd {
 func (c *BootstrapGcpCmd) addMultiNodeBootstrapFlags() {
 	flags := c.cmd.Flags()
 	flags.StringVar(&c.CodesphereEnv.DeploymentMode, "deployment-mode", "", "Deployment mode (classic or in-cluster); in-cluster uses CNPG and Rook-Ceph")
+	flags.StringVar((*string)(&c.CodesphereEnv.CephHostOS), "ceph-os", "", "Operating system of the Ceph VMs, overriding --os (default: ubuntu)")
+	flags.StringVar((*string)(&c.CodesphereEnv.K0sHostOS), "k0s-os", "", "Operating system of the k0s, postgres and jumpbox VMs, overriding --os (default: ubuntu-24.04)")
 	flags.StringVar(&c.CodesphereEnv.SecretsDir, "secrets-dir", "/etc/codesphere/secrets", "Directory for secrets (default: /etc/codesphere/secrets)")
 	flags.StringVar(&c.CodesphereEnv.BitbucketAppClientID, "bitbucket-app-client-id", "", "Bitbucket App Client ID (optional)")
 	flags.StringVar(&c.CodesphereEnv.BitbucketAppClientSecret, "bitbucket-app-client-secret", "", "Bitbucket App Client Secret (optional)")

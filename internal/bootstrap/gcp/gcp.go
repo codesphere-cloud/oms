@@ -152,6 +152,25 @@ func (b *Bootstrapper) clusterNodes() []*node.Node {
 	return nodes
 }
 
+// roleOf returns the role whose host OS the node boots: Ceph for the Ceph nodes of any data
+// center, k0s for every other node.
+func (b *Bootstrapper) roleOf(n *node.Node) VMRole {
+	for _, dc := range b.Env.DataCenters {
+		for _, cephNode := range dc.CephNodes {
+			if cephNode.GetName() == n.GetName() {
+				return VMRoleCeph
+			}
+		}
+	}
+
+	return VMRoleK0s
+}
+
+// hostOSSettingsOf returns the settings of the host OS the node boots.
+func (b *Bootstrapper) hostOSSettingsOf(n *node.Node) (hostOSSettings, error) {
+	return b.Env.settingsFor(b.roleOf(n))
+}
+
 // CodesphereEnvironment holds the configuration and state of a bootstrapped Codesphere environment.
 type CodesphereEnvironment struct {
 	ProjectID      string     `json:"project_id"`
@@ -167,8 +186,13 @@ type CodesphereEnvironment struct {
 	SingleVM    bool   `json:"single_vm,omitempty"`
 	MaxPods     int32  `json:"-"`
 	MachineType string `json:"machine_type,omitempty"`
-	// HostOS is the operating system the VMs boot. Existing VMs keep the one they were created with.
+	// HostOS is the operating system of every role without its own selection (--os). Existing VMs
+	// keep the one they were created with.
 	HostOS HostOS `json:"host_os,omitempty"`
+	// CephHostOS and K0sHostOS are the operating systems of the Ceph VMs and of all other VMs
+	// (--ceph-os, --k0s-os), as resolved by ResolveHostOSes.
+	CephHostOS HostOS `json:"ceph_host_os,omitempty"`
+	K0sHostOS  HostOS `json:"k0s_host_os,omitempty"`
 	// DataCenters holds the per-data-center state. It always has at least one entry.
 	DataCenters []*datacenter.DataCenter `json:"datacenters"`
 	// DNSRecords records the DNS records the bootstrap created, so cleanup deletes exactly
@@ -1167,17 +1191,17 @@ func (b *Bootstrapper) EnsureHostsConfigured() error {
 		return err
 	}
 
-	hostOSSettings, err := b.Env.HostOS.settings()
-	if err != nil {
-		return fmt.Errorf("failed to get the host OS settings: %w", err)
-	}
-
 	allNodes := b.clusterNodes()
 	if b.Env.PostgreSQLNode != nil {
 		allNodes = append([]*node.Node{b.Env.PostgreSQLNode}, allNodes...)
 	}
 
 	for _, node := range allNodes {
+		hostOSSettings, err := b.hostOSSettingsOf(node)
+		if err != nil {
+			return err
+		}
+
 		if err := b.ensureNodePackageProxy(node, hostOSSettings); err != nil {
 			return fmt.Errorf("failed to ensure package proxy: %w", err)
 		}
@@ -1204,7 +1228,11 @@ func (b *Bootstrapper) EnsureHostsConfigured() error {
 			}
 		}
 
-		err := node.RunSSHCommand("root", "mkdir -p "+installerNodeSecretsDir)
+		if err := ensureShortHostname(node); err != nil {
+			return err
+		}
+
+		err = node.RunSSHCommand("root", "mkdir -p "+installerNodeSecretsDir)
 		if err != nil {
 			return fmt.Errorf("failed to create secrets directory on %s: %w", node.GetName(), err)
 		}
@@ -1224,6 +1252,22 @@ func (b *Bootstrapper) EnsureHostsConfigured() error {
 				return fmt.Errorf("failed to create secrets directory on %s: %w", n.GetName(), err)
 			}
 		}
+	}
+
+	return nil
+}
+
+// ensureShortHostname sets the node's hostname to its VM name. Newer GCE images, such as Ubuntu
+// 24.04, use the instance's internal FQDN, and k0s labels its etcd member with
+// "k0s-ctrl-<hostname>", which exceeds the 63 characters of a label value once the project ID is
+// long. cloud-init is told to keep the name across reboots.
+func ensureShortHostname(n *node.Node) error {
+	name := shellQuote(n.GetName())
+	cmd := `[ "$(hostname)" = ` + name + ` ] || { hostnamectl set-hostname ` + name +
+		` && mkdir -p /etc/cloud/cloud.cfg.d && printf 'preserve_hostname: true\n' > /etc/cloud/cloud.cfg.d/99-oms-hostname.cfg; }`
+
+	if err := n.RunSSHCommand("root", cmd); err != nil {
+		return fmt.Errorf("failed to set the hostname of %s: %w", n.GetName(), err)
 	}
 
 	return nil

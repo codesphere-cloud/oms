@@ -1373,6 +1373,37 @@ var _ = Describe("GCP Bootstrapper", func() {
 				Expect(nodeCommands).To(HaveEach(ContainElement("update-ca-trust")))
 			})
 
+			It("trusts the certificate in the trust store of each node's host OS", func() {
+				bs.Env.CephHostOS = gcp.HostOSRHEL9
+
+				icg.EXPECT().GetVault().Return(&files.InstallVault{})
+
+				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
+					return strings.Contains(cmd, "podman ps")
+				})).Return(fmt.Errorf("not running"))
+
+				jumpboxCommands := []string{}
+				nodeCommands := map[string][]string{}
+
+				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).RunAndReturn(func(n *node.Node, _ string, cmd string) error {
+					if n == bs.Env.Jumpbox {
+						jumpboxCommands = append(jumpboxCommands, cmd)
+					} else {
+						nodeCommands[n.GetName()] = append(nodeCommands[n.GetName()], cmd)
+					}
+
+					return nil
+				})
+
+				Expect(bs.EnsureLocalContainerRegistry()).To(Succeed())
+				Expect(jumpboxCommands).To(ContainElement("apt-get install -y podman apache2-utils"))
+				Expect(jumpboxCommands).To(ContainElement(MatchRegexp(`^scp .* root@[0-9.]+:/etc/pki/ca-trust/source/anchors/registry\.crt$`)))
+				Expect(jumpboxCommands).To(ContainElement(MatchRegexp(`^scp .* root@[0-9.]+:/usr/local/share/ca-certificates/registry\.crt$`)))
+				Expect(nodeCommands).To(HaveKeyWithValue("ceph-1", ContainElement("update-ca-trust")))
+				Expect(nodeCommands).To(HaveKeyWithValue("k0s-1", ContainElement("update-ca-certificates")))
+				Expect(nodeCommands).To(HaveKeyWithValue("postgres", ContainElement("update-ca-certificates")))
+			})
+
 			It("only distributes the certificate to RHEL nodes that lack it in the RHEL trust store", func() {
 				bs.Env.HostOS = gcp.HostOSRHEL9
 				vault := &files.InstallVault{}
@@ -2005,6 +2036,27 @@ var _ = Describe("GCP Bootstrapper", func() {
 				}))
 			})
 
+			It("installs the RHEL host packages only on the Ceph hosts when only they boot RHEL", func() {
+				bs.Env.CephHostOS = gcp.HostOSRHEL9
+				installs := map[string]int{}
+
+				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).
+					RunAndReturn(func(n *node.Node, _ string, command string) error {
+						if strings.Contains(command, "install -y") {
+							installs[n.GetName()+" "+command]++
+						}
+
+						return nil
+					})
+
+				Expect(bs.EnsureHostsConfigured()).To(Succeed())
+				Expect(installs).To(Equal(map[string]int{
+					"ceph-1 dnf install -y lvm2 container-selinux": 1,
+					"ceph-2 dnf install -y lvm2 container-selinux": 1,
+					"ceph-3 dnf install -y lvm2 container-selinux": 1,
+				}))
+			})
+
 			It("installs and starts Docker from Docker's repository on every RHEL host", func() {
 				bs.Env.HostOS = gcp.HostOSRHEL9
 				installs := map[string]int{}
@@ -2347,7 +2399,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				bs.Env.HostOS = "debian-12"
 
 				err := bs.EnsureHostsConfigured()
-				Expect(err).To(MatchError(ContainSubstring(`failed to get the host OS settings: unsupported host OS "debian-12"`)))
+				Expect(err).To(MatchError(ContainSubstring(`failed to get the host OS settings of the k0s VMs: unsupported host OS "debian-12"`)))
 			})
 
 			It("names Docker and the node when the Docker installation fails on RHEL", func() {

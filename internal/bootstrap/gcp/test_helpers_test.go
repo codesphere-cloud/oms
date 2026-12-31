@@ -31,6 +31,8 @@ const k0sNodeWaitCommand = "k0s kubectl wait --for=condition=Ready nodes --all -
 
 func protoString(s string) *string { return &s }
 
+func protoBool(b bool) *bool { return &b }
+
 // errK0sNotConfigured is how a node answers the k0s check when the check ran and failed.
 var errK0sNotConfigured = fmt.Errorf("command failed: %w", &ssh.ExitError{})
 
