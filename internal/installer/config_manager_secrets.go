@@ -23,3 +23,27 @@ func (g *InstallConfig) GenerateSecrets(sshKeyType secrets.SSHKeyType) error {
 
 	return nil
 }
+
+// PrepareProfileVault removes generation markers whose matching certificates or
+// public keys are absent from a fresh profile. It returns saved PostgreSQL
+// credentials to restore after generation, which writes passwords and keys together.
+func PrepareProfileVault(vault *files.InstallVault, pg *files.PostgresConfig) []files.SecretEntry {
+	vault.RemoveSecret(files.SecretSelfSignedCaKeyPem)
+	vault.RemoveSecret(files.SecretCephSSHPrivateKey)
+
+	if pg.Primary == nil || pg.Mode == files.PostgresModeInCluster {
+		return nil
+	}
+
+	var passwords []files.SecretEntry
+
+	for _, name := range []string{files.SecretPostgresPassword, files.SecretPostgresReplicaPassword} {
+		if entry := vault.GetSecret(name); entry != nil {
+			passwords = append(passwords, *entry)
+		}
+	}
+
+	vault.RemoveSecret(files.SecretPostgresPassword)
+
+	return passwords
+}

@@ -379,6 +379,10 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 	}
 
 	if c.Opts.Interactive {
+		if err := icg.LoadVaultFromFileOrCreate(c.Opts.VaultFile); err != nil {
+			return fmt.Errorf("prepare vault for interactive configuration: %w", err)
+		}
+
 		err = icg.CollectInteractively(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to collect configuration interactively: %w", err)
@@ -438,8 +442,17 @@ func (c *InitInstallConfigCmd) InitInstallConfig(ctx context.Context, icg instal
 
 	warnIfPublicIPUnreachable(config)
 
+	var passwords []files.SecretEntry
+	if c.Opts.Interactive {
+		passwords = installer.PrepareProfileVault(icg.GetVault(), &config.Postgres)
+	}
+
 	if err := icg.GenerateSecrets(sshKeyType); err != nil {
 		return fmt.Errorf("failed to generate secrets: %w", err)
+	}
+
+	for _, entry := range passwords {
+		icg.GetVault().SetSecret(entry)
 	}
 
 	if err := icg.WriteInstallConfig(c.Opts.ConfigFile, c.Opts.WithComments); err != nil {

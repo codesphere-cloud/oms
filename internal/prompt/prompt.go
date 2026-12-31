@@ -8,11 +8,18 @@ package prompt
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"log"
 	"os"
 	"strconv"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 // Prompter asks the operator a question and returns their answer, falling back to the
@@ -68,22 +75,112 @@ func (p *StdinPrompter) String(prompt, defaultValue string) string {
 		return defaultValue
 	}
 
+	input, _ := p.readString(prompt, defaultValue)
+
+	return cmp.Or(input, defaultValue)
+}
+
+// ReadValidated parses an answer and retries invalid input. EOF can accept the
+// initial default, but cannot accept a default after an invalid answer.
+func ReadValidated[T any](p *StdinPrompter, question, defaultValue string, parse func(string) (T, error)) (T, error) {
+	if !p.interactive {
+		return parse(defaultValue)
+	}
+
+	var (
+		zero     T
+		parseErr error
+	)
+
+	for {
+		input, err := p.readString(question, defaultValue)
+
+		eof := errors.Is(err, io.EOF)
+		if err != nil && !eof {
+			return zero, fmt.Errorf("read answer: %w", err)
+		}
+
+		if eof && input == "" && parseErr != nil {
+			return zero, parseErr
+		}
+
+		answer, validationErr := parse(cmp.Or(input, defaultValue))
+		if validationErr == nil || eof {
+			return answer, validationErr
+		}
+
+		log.Print(validationErr)
+		parseErr = validationErr
+	}
+}
+
+func (p *StdinPrompter) readString(question, defaultValue string) (string, error) {
 	p.exitIfInterrupted()
 
 	if defaultValue != "" {
-		log.Printf("%s (default: %s): ", prompt, defaultValue)
+		log.Printf("%s (default: %s): ", question, defaultValue)
 	} else {
-		log.Printf("%s: ", prompt)
+		log.Printf("%s: ", question)
 	}
 
-	input, _ := p.reader.ReadString('\n')
-	input = strings.TrimSpace(input)
-
-	if input == "" {
-		return defaultValue
+	input, err := p.reader.ReadString('\n')
+	if err != nil {
+		return strings.TrimSpace(input), fmt.Errorf("read input: %w", err)
 	}
 
-	return input
+	return strings.TrimSpace(input), nil
+}
+
+// Secret asks for a line without echo on a terminal. Piped input uses the same
+// buffered reader as the other questions.
+func (p *StdinPrompter) Secret(question string) (string, error) {
+	if !p.interactive {
+		return "", nil
+	}
+
+	p.exitIfInterrupted()
+	log.Printf("%s: ", question)
+
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return p.readBufferedSecret()
+	}
+
+	return p.readTerminalSecret(fd)
+}
+
+func (p *StdinPrompter) readBufferedSecret() (string, error) {
+	line, err := p.reader.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read secret: %w", err)
+	}
+
+	if line, ok := strings.CutSuffix(line, "\n"); ok {
+		return strings.TrimSuffix(line, "\r"), nil
+	}
+
+	return line, nil
+}
+
+func (p *StdinPrompter) readTerminalSecret(fd int) (string, error) {
+	// A previous prompt may have read ahead. Consume any buffered part of the
+	// secret before reading the rest from the terminal with echo disabled.
+	buffered, _ := p.reader.Peek(p.reader.Buffered())
+	if bytes.IndexByte(buffered, '\n') >= 0 {
+		return p.readBufferedSecret()
+	}
+
+	prefix := string(buffered)
+	_, _ = p.reader.Discard(len(buffered))
+
+	secret, err := ReadPassword(p.ctx, OSTerminal{}, fd)
+	_, _ = fmt.Fprintln(os.Stderr)
+
+	if err != nil {
+		return "", err
+	}
+
+	return prefix + string(secret), nil
 }
 
 // Int asks for a number, falling back to the default when the answer is not one.
@@ -151,8 +248,28 @@ func (p *StdinPrompter) StringSlice(prompt string, defaultValue []string) []stri
 	return result
 }
 
-// Bool asks a yes/no question. Only "y" and "yes" are a yes, only "n" and "no" a no;
-// anything else falls back to the default.
+// ReadYesNo asks for confirmation and retries answers other than yes or no.
+func (p *StdinPrompter) ReadYesNo(question string, defaultValue bool) (bool, error) {
+	defaultAnswer := "no"
+	if defaultValue {
+		defaultAnswer = "yes"
+	}
+
+	return ReadValidated(p, question+" (yes/no)", defaultAnswer, parseYesNo)
+}
+
+func parseYesNo(answer string) (bool, error) {
+	switch strings.ToLower(answer) {
+	case "y", "yes":
+		return true, nil
+	case "n", "no":
+		return false, nil
+	default:
+		return false, fmt.Errorf("enter yes or no")
+	}
+}
+
+// Bool asks a yes/no question. A blank answer uses the default. Only "y" and "yes" are affirmative.
 func (p *StdinPrompter) Bool(prompt string, defaultValue bool) bool {
 	if !p.interactive {
 		return defaultValue
@@ -168,13 +285,15 @@ func (p *StdinPrompter) Bool(prompt string, defaultValue bool) bool {
 	log.Printf("%s (y/n, default: %s): ", prompt, defaultStr)
 
 	input, _ := p.reader.ReadString('\n')
-	input = strings.TrimSpace(strings.ToLower(input))
+	input = strings.TrimSpace(input)
 
 	if input == "" {
 		return defaultValue
 	}
 
-	return input == "y" || input == "yes"
+	answer, _ := parseYesNo(input)
+
+	return answer
 }
 
 // Choice asks for one of the given options, falling back to the default when the answer

@@ -6,6 +6,8 @@ package prompt
 import (
 	"bufio"
 	"context"
+	"io"
+	"os"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -13,6 +15,49 @@ import (
 )
 
 var _ = Describe("Prompter", func() {
+	It("preserves the final answer and wraps EOF without a newline", func() {
+		p := &StdinPrompter{reader: bufio.NewReader(strings.NewReader("  yes ")), interactive: true}
+		answer, err := p.readString("Continue", "no")
+		Expect(answer).To(Equal("yes"))
+		Expect(err).To(MatchError(io.EOF))
+		Expect(err).NotTo(Equal(io.EOF))
+	})
+
+	It("preserves piped secret whitespace and leaves the next answer buffered", func() {
+		reader, writer, err := os.Pipe()
+		Expect(err).NotTo(HaveOccurred())
+
+		originalStdin := os.Stdin
+		os.Stdin = reader
+
+		DeferCleanup(func() {
+			os.Stdin = originalStdin
+
+			Expect(reader.Close()).To(Succeed())
+		})
+
+		_, err = writer.WriteString("  token \t\r\nnext\n")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(writer.Close()).To(Succeed())
+
+		p := NewPrompter(context.Background(), true)
+		secret, err := p.Secret("Secret")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(secret).To(Equal("  token \t"))
+		Expect(p.String("Next", "")).To(Equal("next"))
+	})
+
+	It("uses a buffered terminal secret without reading the terminal again", func() {
+		p := &StdinPrompter{reader: bufio.NewReader(strings.NewReader("buffered password\nnext\n")), interactive: true}
+		_, err := p.reader.Peek(1)
+		Expect(err).NotTo(HaveOccurred())
+
+		secret, err := p.readTerminalSecret(-1)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(secret).To(Equal("buffered password"))
+		Expect(p.String("Next", "")).To(Equal("next"))
+	})
+
 	Describe("NewPrompter", func() {
 		It("creates a non-interactive prompter", func() {
 			p := NewPrompter(context.Background(), false)

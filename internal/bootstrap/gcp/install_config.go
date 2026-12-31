@@ -453,22 +453,8 @@ func (b *Bootstrapper) updateInstallConfig(dc *datacenter.DataCenter) error {
 	}
 
 	if b.Env.OidcIssuerURL != "" && b.Env.OidcClientID != "" && b.Env.OidcClientSecret != "" {
-		name := b.Env.OidcProviderName
-		if name == "" {
-			name = files.DefaultOidcProviderName
-		}
-
-		dc.InstallConfig.Codesphere.OAuth = &files.OAuthProvidersConfig{
-			Oidc: &files.OidcOAuthProvider{
-				Type:      "oidc",
-				Enabled:   true,
-				Name:      name,
-				IssuerURL: b.Env.OidcIssuerURL,
-				Scopes:    []string{"openid", "profile", "email"},
-			},
-		}
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientID, Fields: &files.SecretFields{Password: b.Env.OidcClientID}})
-		dc.ConfigManager.GetVault().SetSecret(files.SecretEntry{Name: files.SecretOidcClientSecret, Fields: &files.SecretFields{Password: b.Env.OidcClientSecret}})
+		installer.ConfigureOIDC(&dc.InstallConfig.Codesphere, dc.ConfigManager.GetVault(),
+			b.Env.OidcProviderName, b.Env.OidcIssuerURL, b.Env.OidcClientID, b.Env.OidcClientSecret)
 	}
 
 	if b.Env.CentralOtelPassword != "" || b.Env.LocalTraceEndpoint != "" {
