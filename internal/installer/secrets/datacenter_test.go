@@ -59,6 +59,10 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 		Entry("registry password", files.SecretRegistryPassword, false),
 		Entry("ssh workspace proxy host key", files.SecretSSHWorkspaceProxyHostKey, false),
 	)
+
+	It("scopes the agent grant id secret to a data center", func() {
+		Expect(secrets.IsDataCenterScopedSecret(files.SecretWsProxyAgentGrantIDSecret)).To(BeTrue())
+	})
 })
 
 var _ = Describe("DeriveDataCenterVault", func() {

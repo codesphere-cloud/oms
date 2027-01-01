@@ -32,6 +32,9 @@ var DataCenterScopedSecretNames = []string{
 	// Only present in recovered vaults; keyed to a single cluster's nix cache.
 	files.SecretPrivNixSigningKey,
 	files.SecretPubNixSigningKey,
+	// A workspace's grants are only ever derived and checked by the workspace-proxy of its
+	// own data center.
+	files.SecretWsProxyAgentGrantIDSecret,
 }
 
 // DataCenterScopedSecretPrefixes cover the Ceph cluster credentials that the installer's ceph
