@@ -162,12 +162,13 @@ func ValidateSecretName(name string) error {
 // change, so a changed vault reaches the release in the same deploy.
 // TODO(CU-869fkgjbv): remove once OMS deploys through the cs-applications app of apps and sets
 // these in the values it builds.
-func WriteVaultValuesToConfig(configPath, secretName, syncTrigger string) error {
+func WriteVaultValuesToConfig(configPath, secretName, syncTrigger, tokenAlgorithm string) error {
 	_, err := util.EditYAMLMapping(configPath, func(config map[string]any) map[string]any {
 		return util.DeepMergeMaps(config, map[string]any{
 			"codesphere": map[string]any{"override": map[string]any{"global": map[string]any{
 				"externalSecretsVaultSecret": secretName,
 				"externalSecretsSyncTrigger": syncTrigger,
+				"authentication":             map[string]any{"tokenAlgorithm": tokenAlgorithm},
 			}}},
 		})
 	})

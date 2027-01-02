@@ -64,14 +64,14 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --codesphere-hash string                         Optional Codesphere build hash to write to operations.codesphere.hash
       --codesphere-version string                      Codesphere version to write to operations.codesphere.version
   -c, --config string                                  Output file path for config.yaml (default "config.yaml")
-      --custom-domains-cname-base-domain string        Custom domains CNAME base domain
+      --custom-domains-cname-base-domain string        Base domain for the CNAME targets Codesphere gives users when they connect custom domains (<hash>.<datacenter ID>.<base domain>)
       --dc-city string                                 Datacenter city
       --dc-country-code string                         Datacenter country code
       --dc-id int                                      Datacenter ID
       --dc-name string                                 Datacenter name
       --deployment-mode string                         Deployment mode (classic or in-cluster). Defaults to classic. Storage flags require explicit in-cluster mode
       --dns-servers strings                            DNS servers (comma-separated)
-      --domain string                                  Main Codesphere domain
+      --domain string                                  Domain users visit to manage resources deployed on Codesphere
       --generate-keys[=true|false]                     Generate SSH keys and certificates (default true)
   -h, --help[=true|false]                              help for install-config
       --interactive[=true|false]                       Enable interactive prompting (version and hash flags provide prompt defaults) (default true)
@@ -100,7 +100,7 @@ $ oms init install-config --validate -c config.yaml --vault prod.vault.yaml
       --registry-server string                         Server for container registry
       --rook-device-path-filter string                 Regular expression matching the dedicated Rook OSD device paths
       --rwo-storage-class string                       Default RWO StorageClass for PostgreSQL, Prometheus, workspace OpenSearch, and managed Valkey, RabbitMQ, and ClickHouse
-      --secrets-dir string                             Secrets base directory (default "/root/secrets")
+      --secrets-dir string                             Directory containing prod.vault.yaml on the installer host, used for classic secret staging and as a fallback when installing without --vault (default "/root/secrets")
       --ssh-key-type string                            Type of the generated SSH keys (ecdsa for ECDSA P-384, rsa for RSA-4096) (default "ecdsa")
       --ssh-proxy-load-balancer-ip string              Fixed IP of the SSH workspace proxy load balancer (only for service type LoadBalancer)
       --ssh-proxy-node-port int                        Node port of the SSH workspace proxy service (only for service type NodePort) (default 30022)

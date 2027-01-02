@@ -16,8 +16,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-
 	"github.com/codesphere-cloud/oms/internal/codesphere"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
@@ -27,7 +25,7 @@ import (
 // repeat on an already-populated vault. sshKeyType only applies to SSH keys the vault does not
 // have yet.
 func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyType SSHKeyType) error {
-	if err := EnsureAuthKeys(vault); err != nil {
+	if err := EnsureAuthKeys(vault, config); err != nil {
 		return fmt.Errorf("ensure auth keys: %w", err)
 	}
 
@@ -99,54 +97,16 @@ var codesphereServiceUsers = []serviceUser{
 	{tokenName: "teamServiceUserToken", serviceID: "team-service", email: "team.service@codesphere.com"},
 }
 
-// EnsureServiceAccountTokens signs RS512 JWTs for all Codesphere internal service accounts
-// and stores them in vault. Requires tokenPrivateKey to already be present (call EnsureAuthKeys
-// first). Idempotent: skips if authServiceUserToken already exists.
-func EnsureServiceAccountTokens(vault *files.InstallVault) error {
-	privKeyEntry := vault.GetSecret(files.SecretTokenPrivateKey)
-	if privKeyEntry == nil || privKeyEntry.File == nil {
-		return fmt.Errorf("tokenPrivateKey not found in vault; call EnsureAuthKeys first")
-	}
-
-	rsaKey, err := ParseRSAPrivateKey(privKeyEntry.File.Content)
+// EnsureAuthKeys generates token signing and domain-auth keys when absent.
+// Existing token keys select the algorithm unless one is explicitly configured.
+func EnsureAuthKeys(vault *files.InstallVault, config *files.RootConfig) error {
+	algorithm, err := ResolveTokenAlgorithm(vault, config)
 	if err != nil {
-		return fmt.Errorf("parse tokenPrivateKey: %w", err)
+		return err
 	}
 
-	expiresAt := time.Now().Add(serviceAccountTokenExpiry)
-
-	for _, su := range codesphereServiceUsers {
-		claims := jwt.MapClaims{
-			"userId":               -1,
-			"firstName":            su.serviceID,
-			"lastName":             "",
-			"avatarId":             "",
-			"serviceId":            su.serviceID,
-			"authenticationMethod": "service",
-			"email":                su.email,
-			"exp":                  expiresAt.Unix(),
-			"iat":                  time.Now().Unix(),
-		}
-
-		token, err := jwt.NewWithClaims(jwt.SigningMethodRS512, claims).SignedString(rsaKey)
-		if err != nil {
-			return fmt.Errorf("sign token for %s: %w", su.tokenName, err)
-		}
-
-		vault.SetSecret(files.SecretEntry{
-			Name:   su.tokenName,
-			Fields: &files.SecretFields{Password: token},
-		})
-	}
-
-	return nil
-}
-
-// EnsureAuthKeys generates RSA-4096 token keys and EC P-256 domain-auth keys in
-// PKCS8/SPKI PEM format if not already present. Each key pair is checked independently.
-func EnsureAuthKeys(vault *files.InstallVault) error {
 	if vault.GetSecret(files.SecretTokenPrivateKey) == nil {
-		tokenPriv, tokenPub, err := generateRSAPKCS8KeyPair(4096)
+		tokenPriv, tokenPub, err := generateTokenKeyPair(algorithm)
 		if err != nil {
 			return fmt.Errorf("generate token key pair: %w", err)
 		}

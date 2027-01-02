@@ -55,7 +55,8 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			config := manager.GetInstallConfig()
 			config.Postgres = files.PostgresConfig{}
 			config.Ceph = files.CephConfig{}
-			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n"
+			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n" +
+				strings.Repeat("\n", 6) + "10.244.0.0/16\n10.96.0.0/12\n"
 			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
 			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
 			stdin, err := os.Open(inputPath)
@@ -77,12 +78,17 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Expect(config.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
 			Expect(config.Postgres.Primary).To(BeNil())
 			Expect(config.Ceph.Hosts).To(BeEmpty())
+			Expect(config.Kubernetes.ManagedByCodesphere).To(BeFalse())
+			Expect(config.Kubernetes.PodCIDR).To(Equal("10.244.0.0/16"))
+			Expect(config.Kubernetes.ServiceCIDR).To(Equal("10.96.0.0/12"))
 			Expect(config.Kubernetes.NeedsKubeConfig).To(BeTrue())
 		})
 		It("offers external PostgreSQL for in-cluster deployments", func() {
 			Expect(manager.ApplyProfile("dev")).To(Succeed())
 
-			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 10) + "external\npostgres.example.net\n"
+			manager.GetInstallConfig().Secrets.BaseDir = "/existing/secrets"
+
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 9) + "external\npostgres.example.net\n"
 			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
 			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
 			stdin, err := os.Open(inputPath)
@@ -97,6 +103,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 
 			Expect(manager.GetInstallConfig().Postgres.Mode).To(Equal("external"))
 			Expect(manager.GetInstallConfig().Postgres.ServerAddress).To(Equal("postgres.example.net"))
+			Expect(manager.GetInstallConfig().Secrets.BaseDir).To(Equal("/existing/secrets"))
 		})
 		It("should collect configuration after applying profile", func() {
 			err := manager.ApplyProfile("dev")
@@ -108,6 +115,43 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			config := manager.GetInstallConfig()
 			Expect(config).ToNot(BeNil())
 			Expect(config.Datacenter.Name).ToNot(BeEmpty())
+		})
+
+		It("defaults the workspace base domain to a subdomain of the main domain", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			config := manager.GetInstallConfig()
+			config.Codesphere.Domain = "platform.example.net"
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.platform.example.net"))
+		})
+
+		It("preserves an explicitly configured ws.local workspace domain", func() {
+			config := manager.GetInstallConfig()
+			config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
+			config.Codesphere.Domain = "platform.example.net"
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.local"))
 		})
 
 		It("should preserve existing MetalLB pools as prompt defaults", func() {

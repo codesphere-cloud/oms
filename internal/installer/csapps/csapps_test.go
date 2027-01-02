@@ -185,6 +185,12 @@ func asJSON(value any) any {
 }
 
 var _ = Describe("Install", func() {
+	It("passes the resolved signing algorithm to the release", func() {
+		cfg := fullConfig("pr-1")
+		cfg.Codesphere.TokenAlgorithm = "ES384"
+		Expect(at(appliedValues(cfg), "global", "authentication", "tokenAlgorithm")).To(Equal("ES384"))
+	})
+
 	It("release pr-1 -> applies pr-1-cs-applications with the cs-applications chart from the BOM", func() {
 		kubeClient := newSyncedCluster()
 

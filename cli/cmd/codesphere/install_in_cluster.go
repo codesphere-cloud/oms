@@ -125,7 +125,7 @@ func prepareInClusterPlatform(ctx context.Context, opts *InstallCodesphereOpts, 
 			return err
 		}
 
-		return syncPlatformVault(ctx, opts, *cfg)
+		return syncPlatformVault(ctx, opts, cfg)
 	}
 
 	db := postgres.Database{Context: ctx, KubeClient: kube}
@@ -142,7 +142,7 @@ func prepareInClusterPlatform(ctx context.Context, opts *InstallCodesphereOpts, 
 
 	cfg.Postgres.MigrationMode = files.MigrationModeInCluster
 
-	return syncPlatformVault(ctx, opts, *cfg)
+	return syncPlatformVault(ctx, opts, cfg)
 }
 
 // The packaged installer reads prod.vault.yaml from secrets.baseDir. Stage the

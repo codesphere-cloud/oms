@@ -123,10 +123,6 @@ func (g *InstallConfig) applyCommonProperties() {
 		g.Config.Codesphere.Domain = "codesphere.local"
 	}
 
-	if g.Config.Codesphere.WorkspaceHostingBaseDomain == "" {
-		g.Config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
-	}
-
 	if g.Config.Codesphere.PublicIP == "" {
 		g.Config.Codesphere.PublicIP = "127.0.0.1"
 	}

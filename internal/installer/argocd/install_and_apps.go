@@ -17,6 +17,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/bom"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/util"
 	jsonpatch "github.com/evanphx/json-patch/v5"
@@ -325,6 +326,10 @@ func (i *AppInstaller) InstallArgoCD(ctx context.Context) error {
 // SyncVaultSecret refreshes the service account tokens and creates or updates
 // the Codesphere vault secret in Kubernetes.
 func (i *AppInstaller) SyncVaultSecret(ctx context.Context) error {
+	if _, err := secrets.ResolveTokenAlgorithm(i.cfg.Vault, &i.cfg.Config); err != nil {
+		return fmt.Errorf("resolve token signing algorithm: %w", err)
+	}
+
 	creator := vault.NewVaultSecretCreator(i.cfg.KubeClient)
 	if err := creator.CreateSecretFromVault(ctx, i.cfg.Vault, vault.VaultSecretNamespace, vault.VaultSecretName); err != nil {
 		return fmt.Errorf("failed to sync vault secret: %w", err)
