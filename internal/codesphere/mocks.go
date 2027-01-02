@@ -291,8 +291,8 @@ func (_c *MockClient_GetPipelineState_Call) RunAndReturn(run func(workspaceID in
 }
 
 // ListTeams provides a mock function for the type MockClient
-func (_mock *MockClient) ListTeams(orgId string) ([]api.Team, error) {
-	ret := _mock.Called(orgId)
+func (_mock *MockClient) ListTeams(orgID string) ([]api.Team, error) {
+	ret := _mock.Called(orgID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListTeams")
@@ -301,17 +301,17 @@ func (_mock *MockClient) ListTeams(orgId string) ([]api.Team, error) {
 	var r0 []api.Team
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(string) ([]api.Team, error)); ok {
-		return returnFunc(orgId)
+		return returnFunc(orgID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(string) []api.Team); ok {
-		r0 = returnFunc(orgId)
+		r0 = returnFunc(orgID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]api.Team)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(string) error); ok {
-		r1 = returnFunc(orgId)
+		r1 = returnFunc(orgID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -324,12 +324,12 @@ type MockClient_ListTeams_Call struct {
 }
 
 // ListTeams is a helper method to define mock.On call
-//   - orgId string
-func (_e *MockClient_Expecter) ListTeams(orgId any) *MockClient_ListTeams_Call {
-	return &MockClient_ListTeams_Call{Call: _e.mock.On("ListTeams", orgId)}
+//   - orgID string
+func (_e *MockClient_Expecter) ListTeams(orgID any) *MockClient_ListTeams_Call {
+	return &MockClient_ListTeams_Call{Call: _e.mock.On("ListTeams", orgID)}
 }
 
-func (_c *MockClient_ListTeams_Call) Run(run func(orgId string)) *MockClient_ListTeams_Call {
+func (_c *MockClient_ListTeams_Call) Run(run func(orgID string)) *MockClient_ListTeams_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 string
 		if args[0] != nil {
@@ -347,7 +347,7 @@ func (_c *MockClient_ListTeams_Call) Return(teams []api.Team, err error) *MockCl
 	return _c
 }
 
-func (_c *MockClient_ListTeams_Call) RunAndReturn(run func(orgId string) ([]api.Team, error)) *MockClient_ListTeams_Call {
+func (_c *MockClient_ListTeams_Call) RunAndReturn(run func(orgID string) ([]api.Team, error)) *MockClient_ListTeams_Call {
 	_c.Call.Return(run)
 	return _c
 }

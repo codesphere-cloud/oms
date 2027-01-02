@@ -95,10 +95,15 @@ func EnsureClusterAdminSecret(ctx context.Context, vaultPath, privKey, vaultType
 		return fmt.Errorf("failed to create kubernetes client: %w", err)
 	}
 
-	return clusteradmin.AddClusterAdmin(ctx, clientset, clusteradmin.Opts{
+	err = clusteradmin.AddClusterAdmin(ctx, clientset, clusteradmin.Opts{
 		Email:           email,
 		Namespace:       clusteradmin.DefaultNamespace,
 		SecretName:      clusteradmin.DefaultSecretName,
 		CreateNamespace: true,
 	})
+	if err != nil {
+		return fmt.Errorf("failed to add cluster admin: %w", err)
+	}
+
+	return nil
 }

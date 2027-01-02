@@ -13,7 +13,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
-	. "github.com/codesphere-cloud/oms/internal/util/testing"
+	inttesting "github.com/codesphere-cloud/oms/internal/util/testing"
 )
 
 var _ = Describe("ApplyResourceProfile", func() {
@@ -61,23 +61,23 @@ var _ = Describe("ApplyResourceProfile", func() {
 			Expect(config.Cluster.Monitoring.Prometheus.RemoteWrite.Enabled).To(BeTrue())
 			Expect(config.Cluster.Monitoring.Prometheus.RemoteWrite.ClusterName).To(Equal("existing-cluster"))
 
-			controller := MustMap[any](MustMap[any](config.Cluster.Gateway.Override["ingress-nginx"])["controller"])
-			AssertZeroRequests(MustMap[any](controller["resources"])["requests"])
+			controller := inttesting.MustMap[any](inttesting.MustMap[any](config.Cluster.Gateway.Override["ingress-nginx"])["controller"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](controller["resources"])["requests"])
 
-			deployService := MustMap[any](MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])["deployment_service"])
+			deployService := inttesting.MustMap[any](inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])["deployment_service"])
 			Expect(deployService["requests"]).To(Equal(map[string]string{"cpu": "0", "memory": "0"}))
 			Expect(deployService["replicas"]).To(Equal(2))
 
-			authService := MustMap[any](MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])["auth_service"])
+			authService := inttesting.MustMap[any](inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])["auth_service"])
 			Expect(authService["replicas"]).To(Equal(2))
 
-			publicAPIService := MustMap[any](MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])["public_api_service"])
+			publicAPIService := inttesting.MustMap[any](inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])["public_api_service"])
 			Expect(publicAPIService["replicas"]).To(Equal(2))
 
-			workspaceService := MustMap[any](MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])["workspace_service"])
+			workspaceService := inttesting.MustMap[any](inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])["workspace_service"])
 			Expect(workspaceService["replicas"]).To(Equal(2))
 
-			underprovisionFactors := MustMap[string](MustMap[any](config.Codesphere.Override["global"])["underprovisionFactors"])
+			underprovisionFactors := inttesting.MustMap[string](inttesting.MustMap[any](config.Codesphere.Override["global"])["underprovisionFactors"])
 			Expect(underprovisionFactors["cpu"]).To(Equal("0.01"))
 			Expect(underprovisionFactors["memory"]).To(Equal("0.01"))
 
@@ -96,24 +96,24 @@ var _ = Describe("ApplyResourceProfile", func() {
 			Expect(config.ManagedServiceBackends.S3).NotTo(BeNil())
 			Expect(config.ManagedServiceBackends.BarmanCloudPlugin).NotTo(BeNil())
 
-			trustManager := MustMap[any](config.Cluster.TrustManager.Override["trust-manager"])
-			AssertZeroRequests(MustMap[any](trustManager["resources"])["requests"])
+			trustManager := inttesting.MustMap[any](config.Cluster.TrustManager.Override["trust-manager"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](trustManager["resources"])["requests"])
 
-			pgOperator := MustMap[any](config.Cluster.PgOperator.Override["cloudnative-pg"])
-			AssertZeroRequests(MustMap[any](pgOperator["resources"])["requests"])
+			pgOperator := inttesting.MustMap[any](config.Cluster.PgOperator.Override["cloudnative-pg"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](pgOperator["resources"])["requests"])
 
-			barmanCloud := MustMap[any](config.ManagedServiceBackends.BarmanCloudPlugin.Override["plugin-barman-cloud"])
-			AssertZeroRequests(MustMap[any](barmanCloud["resources"])["requests"])
+			barmanCloud := inttesting.MustMap[any](config.ManagedServiceBackends.BarmanCloudPlugin.Override["plugin-barman-cloud"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](barmanCloud["resources"])["requests"])
 
 			Expect(config.Cluster.RgwLoadBalancer.Override["replicas"]).To(Equal(1))
 
 			managedPostgres := config.ManagedServiceBackends.Postgres.Override
 			Expect(managedPostgres["replicas"]).To(Equal(1))
-			AssertZeroRequests(MustMap[any](managedPostgres["resources"])["requests"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](managedPostgres["resources"])["requests"])
 
 			managedS3 := config.ManagedServiceBackends.S3.Override
 			Expect(managedS3["replicas"]).To(Equal(1))
-			AssertZeroRequests(MustMap[any](managedS3["resources"])["requests"])
+			inttesting.AssertZeroRequests(inttesting.MustMap[any](managedS3["resources"])["requests"])
 		})
 	})
 
@@ -150,16 +150,16 @@ var _ = Describe("ApplyResourceProfile", func() {
 
 			Expect(installer.ApplyResourceProfile(config, installer.ResourceProfileNoRequestsSingleReplica)).To(Succeed())
 
-			services := MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])
+			services := inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])
 			Expect(services).To(HaveEach(And(
 				HaveKeyWithValue("replicas", 1),
 				HaveKeyWithValue("requests", map[string]string{"cpu": "0", "memory": "0"}),
 			)))
-			proxy := MustMap[any](MustMap[any](services["error_page_server"])["proxy"])
+			proxy := inttesting.MustMap[any](inttesting.MustMap[any](services["error_page_server"])["proxy"])
 			Expect(proxy).To(HaveKeyWithValue("replicas", 1))
 			Expect(proxy).To(HaveKeyWithValue("requests", map[string]string{"cpu": "0", "memory": "0"}))
 
-			global := MustMap[any](config.Codesphere.Override["global"])
+			global := inttesting.MustMap[any](config.Codesphere.Override["global"])
 			Expect(global["frontendGateway"]).To(HaveKeyWithValue("replicas", 1))
 			Expect(global["frontendGateway"]).To(HaveKeyWithValue("requests", map[string]string{"cpu": "0", "memory": "0"}))
 			Expect(global["otel"]).To(HaveKeyWithValue("replicas", 1))

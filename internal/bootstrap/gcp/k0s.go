@@ -19,7 +19,7 @@ import (
 // jumpbox before installing, airgapped bootstraps also download the airgap bundle and generate an
 // airgap k0sctl config first.
 // Returns an error if k0s could not be ensured.
-func (b *GCPBootstrapper) EnsureK0s() error {
+func (b *Bootstrapper) EnsureK0s() error {
 	err := b.GenerateK0sConfigScript()
 	if err != nil {
 		return fmt.Errorf("failed to generate k0s config script: %w", err)
@@ -65,7 +65,7 @@ func (b *GCPBootstrapper) EnsureK0s() error {
 // dataCentersWithoutConfiguredK0s returns the data centers k0s has to be installed into. A data
 // center whose k0s is already configured is left out: k0sctl would take the cloud provider flag
 // the config script adds for changed install flags, reinstall the k0s service and restart it.
-func (b *GCPBootstrapper) dataCentersWithoutConfiguredK0s() ([]*datacenter.DataCenter, error) {
+func (b *Bootstrapper) dataCentersWithoutConfiguredK0s() ([]*datacenter.DataCenter, error) {
 	var unconfigured []*datacenter.DataCenter
 
 	for _, dc := range b.Env.DataCenters {
@@ -106,7 +106,7 @@ func (b *GCPBootstrapper) dataCentersWithoutConfiguredK0s() ([]*datacenter.DataC
 // it but still replaces the jumpbox's copy. Workers are checked too, since recovering a project
 // recreates a missing VM without k0s. A node failing the check needs k0s; a node that cannot be
 // checked at all is an error, so an unreachable node never leads to reinstalling k0s.
-func (b *GCPBootstrapper) k0sReinstallReason(dc *datacenter.DataCenter) (string, error) {
+func (b *Bootstrapper) k0sReinstallReason(dc *datacenter.DataCenter) (string, error) {
 	vault := dc.ConfigManager.GetVault()
 	if vault == nil || vault.GetSecret(files.SecretKubeConfig) == nil {
 		return "the vault has no kubeconfig", nil
@@ -168,7 +168,7 @@ func cloudProviderInUnitCheck(unit string) string {
 // GenerateK0sConfigScript writes and uploads the k0s cloud-provider configuration script of
 // every data center to that data center's first control plane node.
 // Returns an error if a script can't be generated, written, copied.
-func (b *GCPBootstrapper) GenerateK0sConfigScript() error {
+func (b *Bootstrapper) GenerateK0sConfigScript() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (b *GCPBootstrapper) GenerateK0sConfigScript() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) generateK0sConfigScript(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) generateK0sConfigScript(dc *datacenter.DataCenter) error {
 	var enableWorkerDaemonsCmds strings.Builder
 
 	// The first control plane node runs k0scontroller with an enabled worker, the others are
@@ -228,7 +228,7 @@ grep -qxF 'alias k="k0s kubectl"' /root/.bashrc || echo 'alias k="k0s kubectl"' 
 // cloudControllerCommand stages the controller image on each node and applies the
 // controller resources through SSH from the connected jumpbox. Deploy a resolved
 // content-addressed tag with IfNotPresent so kube-system needs neither internet nor registry auth.
-func (b *GCPBootstrapper) cloudControllerCommand(dc *datacenter.DataCenter) string {
+func (b *Bootstrapper) cloudControllerCommand(dc *datacenter.DataCenter) string {
 	var imports strings.Builder
 	for _, node := range dc.ControlPlaneNodes {
 		fmt.Fprintf(&imports, "podman save --format docker-archive \"$image\" | ssh -o StrictHostKeyChecking=no root@%s 'k0s ctr -n k8s.io images import -'\n", node.GetInternalIP())
@@ -341,7 +341,7 @@ func enableCloudProviderCmd(service string) string {
 // RunK0sConfigScript runs every data center's k0s configuration script on its first control
 // plane node, after staging the cloud controller from the jumpbox. No Codesphere
 // services need to exist yet.
-func (b *GCPBootstrapper) RunK0sConfigScript() error {
+func (b *Bootstrapper) RunK0sConfigScript() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (b *GCPBootstrapper) RunK0sConfigScript() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) runK0sConfigScript(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) runK0sConfigScript(dc *datacenter.DataCenter) error {
 	if err := b.Env.Jumpbox.RunSSHCommand("root", b.cloudControllerCommand(dc)); err != nil {
 		return fmt.Errorf("failed to configure cloud controller from jumpbox: %w", err)
 	}
@@ -373,7 +373,7 @@ func (b *GCPBootstrapper) runK0sConfigScript(dc *datacenter.DataCenter) error {
 
 // DownloadK0s caches the k0s binary on the jumpbox, together with its airgap image bundle for
 // airgapped bootstraps. All data centers install the same k0s version, so they share the cache.
-func (b *GCPBootstrapper) DownloadK0s() error {
+func (b *Bootstrapper) DownloadK0s() error {
 	downloadCmd := fmt.Sprintf("oms download k0s --version %s", b.Env.K0sVersion)
 	if b.Env.Airgapped {
 		downloadCmd += " --airgapped"
@@ -388,7 +388,7 @@ func (b *GCPBootstrapper) DownloadK0s() error {
 
 // GenerateK0sAirgapConfig generates the given data centers' airgap k0sctl configs on the jumpbox
 // from the cached airgap bundle, without installing them yet.
-func (b *GCPBootstrapper) GenerateK0sAirgapConfig(dataCenters []*datacenter.DataCenter) error {
+func (b *Bootstrapper) GenerateK0sAirgapConfig(dataCenters []*datacenter.DataCenter) error {
 	for _, dc := range dataCenters {
 		err := b.stlog.Step(dc.StepName("Generate k0s airgap config"), func() error {
 			return b.generateK0sAirgapConfig(dc)
@@ -401,7 +401,7 @@ func (b *GCPBootstrapper) GenerateK0sAirgapConfig(dataCenters []*datacenter.Data
 	return nil
 }
 
-func (b *GCPBootstrapper) generateK0sAirgapConfig(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) generateK0sAirgapConfig(dc *datacenter.DataCenter) error {
 	generateCmd := fmt.Sprintf("oms init k0s-config --version %s --install-config %s --airgapped --output %s --yes",
 		b.Env.K0sVersion, dc.RemoteConfigPath, dc.RemoteK0sctlConfigPath())
 	if err := b.Env.Jumpbox.RunSSHCommand("root", generateCmd); err != nil {
@@ -415,7 +415,7 @@ func (b *GCPBootstrapper) generateK0sAirgapConfig(dc *datacenter.DataCenter) err
 // center gets its own cluster, so every run stores its kubeconfig in that data center's encrypted
 // install vault for the remaining installer steps. Airgapped bootstraps apply the airgap
 // k0sctl config generated by GenerateK0sAirgapConfig.
-func (b *GCPBootstrapper) InstallK0s(dataCenters []*datacenter.DataCenter) error {
+func (b *Bootstrapper) InstallK0s(dataCenters []*datacenter.DataCenter) error {
 	for _, dc := range dataCenters {
 		err := b.stlog.Step(dc.StepName("Install k0s"), func() error {
 			return b.installK0s(dc)
@@ -428,7 +428,7 @@ func (b *GCPBootstrapper) InstallK0s(dataCenters []*datacenter.DataCenter) error
 	return nil
 }
 
-func (b *GCPBootstrapper) installK0s(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) installK0s(dc *datacenter.DataCenter) error {
 	// Reuse matching cached binaries and let k0sctl reconcile normally. Without
 	// --force, an unchanged cluster remains untouched on bootstrap retries. --yes regenerates
 	// the k0sctl config of an earlier run, as there is no one to confirm it.
@@ -450,7 +450,7 @@ func (b *GCPBootstrapper) installK0s(dc *datacenter.DataCenter) error {
 // Kubernetes setup. k0sctl apply completing is not sufficient for the
 // Codesphere charts: all schedulable nodes must be Ready before gateway
 // controllers and their admission webhooks are installed.
-func (b *GCPBootstrapper) WaitForK0sNodes() error {
+func (b *Bootstrapper) WaitForK0sNodes() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -467,7 +467,7 @@ func (b *GCPBootstrapper) WaitForK0sNodes() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) waitForK0sNodes(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) waitForK0sNodes(dc *datacenter.DataCenter) error {
 	if err := b.waitForK0sAPI(dc); err != nil {
 		return err
 	}
@@ -484,7 +484,7 @@ func (b *GCPBootstrapper) waitForK0sNodes(dc *datacenter.DataCenter) error {
 // uses the local API endpoint. Enabling the cloud provider restarts k0scontroller;
 // systemd returning does not imply that the API is listening yet. kubectl wait
 // cannot wait through an initial connection refusal, so probe readiness first.
-func (b *GCPBootstrapper) waitForK0sAPI(dc *datacenter.DataCenter) error {
+func (b *Bootstrapper) waitForK0sAPI(dc *datacenter.DataCenter) error {
 	const (
 		timeout = 5 * time.Minute
 		command = "k0s kubectl --request-timeout=5s get --raw=/readyz"

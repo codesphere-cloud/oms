@@ -11,7 +11,7 @@ import (
 
 var _ = Describe("Local Codesphere installer options", func() {
 	It("configures local components and forwards bootstrap settings", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{RegistryURL: "ghcr.io"}, Verbose: true}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{RegistryURL: "ghcr.io"}, Verbose: true}
 		opts := b.localInstallCodesphereOptions("/bundle", "/config.yaml", "/vault.yaml", "/age-key", "/config")
 		Expect(opts.LocalComponents).To(BeTrue())
 		Expect(opts.AutoApprove).To(BeTrue())
@@ -26,13 +26,13 @@ var _ = Describe("Local Codesphere installer options", func() {
 	})
 
 	It("uses the vault secret name required by the dependencies phase", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{}}
 		opts := b.localInstallCodesphereOptions("/bundle", "/config.yaml", "/vault.yaml", "/age-key", "/config")
 		Expect(opts.VaultSecretName).To(Equal(vault.VaultSecretName))
 	})
 
 	It("codesphere-via-argocd set -> forwards it to the install", func() {
-		b := &LocalBootstrapper{Env: &CodesphereEnvironment{CodesphereViaArgoCD: true}}
+		b := &Bootstrapper{Env: &CodesphereEnvironment{CodesphereViaArgoCD: true}}
 		opts := b.localInstallCodesphereOptions("/bundle", "/config.yaml", "/vault.yaml", "/age-key", "/config")
 		Expect(opts.CodesphereViaArgoCD).To(BeTrue())
 	})

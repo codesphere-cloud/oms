@@ -39,6 +39,10 @@ func (c *InstallCodesphereInfraCmd) Run(ctx context.Context) error {
 	}
 	defer cleanup()
 
+	if cfg.InCluster() {
+		return fmt.Errorf("deployment.mode in-cluster uses an existing Kubernetes cluster; use install codesphere")
+	}
+
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
 	}
@@ -70,6 +74,7 @@ func installCodesphereInfra(ctx context.Context, opts *InstallCodesphereOpts, en
 	return nil
 }
 
+// AddInstallCodesphereInfraCmd adds the infra subcommand (Phase 1) to the given install codesphere command.
 func AddInstallCodesphereInfraCmd(codesphere *cobra.Command, opts *InstallCodesphereOpts) {
 	infra := InstallCodesphereInfraCmd{
 		cmd: &cobra.Command{

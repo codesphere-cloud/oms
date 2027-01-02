@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package testuser creates a Codesphere test user and its API token directly in the Codesphere database.
 package testuser
 
 import (

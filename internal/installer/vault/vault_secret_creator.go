@@ -7,18 +7,18 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/secrets"
-	"go.yaml.in/yaml/v3"
+	"github.com/codesphere-cloud/oms/internal/util"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
+// VaultSecretNamespace and VaultSecretName identify the Kubernetes secret that holds the vault contents.
 const (
 	VaultSecretNamespace = "codesphere"
 	VaultSecretName      = "cs-vault"
@@ -35,12 +35,14 @@ func UsernameKey(entry string) string {
 	return entry + ".username"
 }
 
-type VaultSecretCreator struct {
+// SecretCreator creates the Kubernetes secret that holds the vault contents.
+type SecretCreator struct {
 	client client.Client
 }
 
-func NewVaultSecretCreator(c client.Client) *VaultSecretCreator {
-	return &VaultSecretCreator{client: c}
+// NewVaultSecretCreator returns a SecretCreator that uses the given Kubernetes client.
+func NewVaultSecretCreator(c client.Client) *SecretCreator {
+	return &SecretCreator{client: c}
 }
 
 // CreateSecretFromFile decrypts a SOPS-encrypted vault file and creates or
@@ -49,7 +51,7 @@ func NewVaultSecretCreator(c client.Client) *VaultSecretCreator {
 // Each vault entry is mapped to one or more secret keys:
 //   - File entries produce a single key equal to the entry name.
 //   - Field entries produce "entryName.password" and, when present, "entryName.username".
-func (v *VaultSecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile, ageKeyPath, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile, ageKeyPath, namespace, secretName string) error {
 	backend, err := New(TypeSOPS, Options{Path: vaultFile, AgeKey: ageKeyPath})
 	if err != nil {
 		return err
@@ -60,7 +62,7 @@ func (v *VaultSecretCreator) CreateSecretFromFile(ctx context.Context, vaultFile
 
 // CreateSecretFromStore loads secrets through the abstract vault and syncs them
 // to a Kubernetes secret.
-func (v *VaultSecretCreator) CreateSecretFromStore(ctx context.Context, store Vault, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromStore(ctx context.Context, store Vault, namespace, secretName string) error {
 	data, err := store.Load()
 	if err != nil {
 		return fmt.Errorf("failed to load vault: %w", err)
@@ -75,7 +77,7 @@ func (v *VaultSecretCreator) CreateSecretFromStore(ctx context.Context, store Va
 // Each vault entry is mapped to one or more secret keys:
 //   - File entries produce a single key equal to the entry name.
 //   - Field entries produce "entryName.password" and, when present, "entryName.username".
-func (v *VaultSecretCreator) CreateSecretFromVault(ctx context.Context, vault *files.InstallVault, namespace, secretName string) error {
+func (v *SecretCreator) CreateSecretFromVault(ctx context.Context, vault *files.InstallVault, namespace, secretName string) error {
 	// Always create new service accounts tokens during creation to ensure they are always valid and updated.
 	if err := secrets.EnsureServiceAccountTokens(vault); err != nil {
 		return fmt.Errorf("failed to ensure service account tokens: %w", err)
@@ -110,7 +112,7 @@ func (v *VaultSecretCreator) CreateSecretFromVault(ctx context.Context, vault *f
 	return nil
 }
 
-func (v *VaultSecretCreator) ensureNamespace(ctx context.Context, namespace string) error {
+func (v *SecretCreator) ensureNamespace(ctx context.Context, namespace string) error {
 	ns := &corev1.Namespace{
 		Name: namespace,
 	}
@@ -160,41 +162,19 @@ func ValidateSecretName(name string) error {
 // change, so a changed vault reaches the release in the same deploy.
 // TODO(CU-869fkgjbv): remove once OMS deploys through the cs-applications app of apps and sets
 // these in the values it builds.
-func WriteVaultValuesToConfig(configPath, secretName, syncTrigger string) error {
-	data, err := os.ReadFile(configPath)
+func WriteVaultValuesToConfig(configPath, secretName, syncTrigger, tokenAlgorithm string) error {
+	_, err := util.EditYAMLMapping(configPath, func(config map[string]any) map[string]any {
+		return util.DeepMergeMaps(config, map[string]any{
+			"codesphere": map[string]any{"override": map[string]any{"global": map[string]any{
+				"externalSecretsVaultSecret": secretName,
+				"externalSecretsSyncTrigger": syncTrigger,
+				"authentication":             map[string]any{"tokenAlgorithm": tokenAlgorithm},
+			}}},
+		})
+	})
 	if err != nil {
-		return fmt.Errorf("failed to read config %s: %w", configPath, err)
-	}
-
-	config := map[string]any{}
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return fmt.Errorf("failed to parse config %s: %w", configPath, err)
-	}
-
-	global := childMap(childMap(childMap(config, "codesphere"), "override"), "global")
-	global["externalSecretsVaultSecret"] = secretName
-	global["externalSecretsSyncTrigger"] = syncTrigger
-
-	updated, err := yaml.Marshal(config)
-	if err != nil {
-		return fmt.Errorf("failed to marshal config: %w", err)
-	}
-
-	// 0o600: Same as what the file already has but has no effect here anyway, because the file already exists.
-	if err := os.WriteFile(configPath, updated, 0o600); err != nil {
-		return fmt.Errorf("failed to write config %s: %w", configPath, err)
+		return fmt.Errorf("update vault values in installer config: %w", err)
 	}
 
 	return nil
-}
-
-// childMap returns parent[key], replacing anything that is not a map with an empty one.
-func childMap(parent map[string]any, key string) map[string]any {
-	child, ok := parent[key].(map[string]any)
-	if !ok {
-		child = map[string]any{}
-		parent[key] = child
-	}
-
-	return child
 }

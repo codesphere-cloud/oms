@@ -4,7 +4,6 @@
 package pcapps
 
 import (
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -19,12 +18,10 @@ const (
 )
 
 // MsBackendS3PcAppsValues derives the pc-applications values for the S3 managed service backend:
-// `enabled: false` when the config does not ask for it or the run skips the ms-backends step,
-// otherwise its admin credentials with the override of managedServiceBackends.s3 on top.
-func MsBackendS3PcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
-	installed := stepRuns(config, skipSteps, installer.MsBackendsStep) && msBackendS3Installed(config)
-
-	return applicationValues(MsBackendS3, installed, msBackendS3Values(config))
+// `enabled: false` when the config does not ask for it, otherwise its admin credentials with the
+// override of managedServiceBackends.s3 on top.
+func MsBackendS3PcAppsValues(config *files.RootConfig) files.ChartValues {
+	return applicationValues(MsBackendS3, msBackendS3Installed(config), msBackendS3Values(config))
 }
 
 func msBackendS3Config(config *files.RootConfig) *files.S3ManagedServiceConfig {

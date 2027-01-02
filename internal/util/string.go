@@ -3,11 +3,12 @@
 
 package util
 
-func Truncate(s string, max int) string {
+// Truncate shortens s to at most maxLen runes, replacing the end with "..." when it is cut.
+func Truncate(s string, maxLen int) string {
 	runes := []rune(s)
-	if len(runes) <= max {
+	if len(runes) <= maxLen {
 		return s
 	}
 
-	return string(runes[:max-3]) + "..."
+	return string(runes[:maxLen-3]) + "..."
 }

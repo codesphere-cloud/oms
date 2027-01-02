@@ -8,6 +8,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/bootstrap/gcp"
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -119,6 +120,25 @@ var _ = Describe("Single VM restart environment", func() {
 	})
 })
 
+var _ = Describe("In-cluster GCP restart environment", func() {
+	It("restores only the jumpbox and k0s nodes from a saved in-cluster deployment", func() {
+		fw := intutil.NewMockFileIO(GinkgoT())
+		path := gcp.GetInfraFilePath()
+		fw.EXPECT().Exists(path).Return(true)
+		fw.EXPECT().ReadFile(path).Return([]byte(`{"project_id":"project","zone":"zone","deployment_mode":"in-cluster"}`), nil)
+
+		command := &BootstrapGcpRestartVMsCmd{Opts: &BootstrapGcpRestartVMsOpts{}}
+
+		env, err := command.resolveEnvironment(fw)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.DeploymentMode).To(Equal(files.DeploymentInCluster))
+		Expect(gcp.VMDefsForEnv(env)).To(ConsistOf(
+			HaveField("Name", "jumpbox"), HaveField("Name", "k0s-1"),
+			HaveField("Name", "k0s-2"), HaveField("Name", "k0s-3"),
+		))
+	})
+})
+
 var _ = Describe("Multi-node GCP bootstrap options", func() {
 	var command *BootstrapGcpCmd
 
@@ -187,7 +207,7 @@ var _ = Describe("Multi-node GCP bootstrap options", func() {
 
 	It("enables the codesphere registry by default with the OMS portal API key as its password", func() {
 		mockEnv := env.NewMockEnv(GinkgoT())
-		mockEnv.EXPECT().GetOmsPortalApiKey().Return("portal-api-key", nil)
+		mockEnv.EXPECT().GetOmsPortalAPIKey().Return("portal-api-key", nil)
 		command.Env = mockEnv
 
 		Expect(command.prepareBootstrapOptions()).To(Succeed())
@@ -203,7 +223,7 @@ var _ = Describe("Multi-node GCP bootstrap options", func() {
 
 	It("requires the OMS portal API key for the codesphere registry", func() {
 		mockEnv := env.NewMockEnv(GinkgoT())
-		mockEnv.EXPECT().GetOmsPortalApiKey().Return("", errors.New("OMS_PORTAL_API_KEY env var required, but not set"))
+		mockEnv.EXPECT().GetOmsPortalAPIKey().Return("", errors.New("OMS_PORTAL_API_KEY env var required, but not set"))
 		command.Env = mockEnv
 
 		Expect(command.prepareBootstrapOptions()).To(MatchError(ContainSubstring("OMS Portal Key not set")))
@@ -232,6 +252,15 @@ var _ = Describe("Single-node GCP bootstrap options", func() {
 		Expect(command.validateSingleVMOptions()).To(Succeed())
 		Expect(command.CodesphereEnv.SingleVM).To(BeTrue())
 		Expect(command.CodesphereEnv.RootDiskSize).To(Equal(int64(50)))
+	})
+
+	It("defaults to 110 pods per node", func() {
+		Expect(command.CodesphereEnv.MaxPods).To(Equal(int32(110)))
+	})
+
+	It("rejects zero pod capacity before provisioning", func() {
+		Expect(command.cmd.Flags().Set("max-pods", "0")).To(Succeed())
+		Expect(command.validateSingleVMOptions()).To(MatchError(ContainSubstring("--max-pods")))
 	})
 
 	It("preserves an explicit larger single-VM disk size", func() {

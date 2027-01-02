@@ -86,7 +86,7 @@ the CSI node plugin to use `/var/lib/k0s/kubelet` for registration and mounts.
 
 With `--airgapped`, the connected jumpbox stages cloud-controller manifests and images immediately after k0s installation, before Codesphere is installed. Nodes keep internet egress blocked; Private Google Access and a VPC-private DNS zone route Google API requests to `199.36.153.8/30`, with HTTPS allowed for k0s nodes so the cloud controller can manage load balancers. Reserved IPs are configured when the gateway Services are created.
 
-Before every release, CI bootstraps the latest official Codesphere release on fresh GCP infrastructure with an OMS binary built from `main` ([`.github/workflows/bootstrap-gcp.yml`](.github/workflows/bootstrap-gcp.yml), called by `tag-release.yml`). A failing bootstrap blocks the release. To run it on demand, use `gh workflow run bootstrap-gcp.yml --ref <branch>`; pass `-f install_version=codesphere-vX.Y.Z` to install a specific version and `-f prevent_destroy=true` to keep the project for debugging. The workflow uses the same GCP folder, DNS zone, and secrets as the monorepo's installer test, so the monorepo's TTL cleanup also removes leaked projects.
+Before every release, CI bootstraps the latest official Codesphere release on fresh GCP infrastructure with an OMS binary built from `main` ([`.github/workflows/bootstrap-gcp.yml`](.github/workflows/bootstrap-gcp.yml), called by `tag-release.yml`). A failing bootstrap blocks the release. To run it on demand, use `gh workflow run bootstrap-gcp-trigger-testing.yml --ref <branch>`; pass `-f install_version=codesphere-vX.Y.Z` to install a specific version, `-f oms_version=latest` or a release tag instead of building OMS from the branch, and `-f prevent_destroy=true` to keep the project for debugging. The workflow uses the same GCP folder, DNS zone, and secrets as the monorepo's installer test, so the monorepo's TTL cleanup also removes leaked projects. Other repositories call the same reusable workflow to test a Codesphere or OMS build on GCP; see [`.github/workflows/bootstrap-gcp.md`](.github/workflows/bootstrap-gcp.md).
 
 #### Supported Host Operating Systems
 
@@ -118,8 +118,8 @@ The Codesphere installation commands (`oms install codesphere`, `oms install k0s
 | Item | How OMS provides it | Source | Preinstall to avoid the download |
 |---|---|---|---|
 | `oms` | Copied from the local machine when `--remote-oms-binary` is set; otherwise downloaded and moved to `/usr/local/bin/oms`. | `oms-portal.codesphere.com` | Install `oms` in the image, or pass `--remote-oms-binary`. |
-| `sops` | Downloaded as v3.11.0 to `/usr/local/bin/sops`. | `github.com/getsops/sops/releases` | Install `sops` in the image so `sops` is in `PATH`. |
-| `age`, `age-keygen` | Downloaded as the **latest** release and moved to `/usr/local/bin/`. The version is not pinned. | `dl.filippo.io/age` | Install `age` and `age-keygen` in the image so `age-keygen` is in `PATH`. |
+| `sops` | Downloaded as v3.13.3 to `/usr/local/bin/sops`. | `github.com/getsops/sops/releases` | Install `sops` in the image so `sops` is in `PATH`. |
+| `age`, `age-keygen` | Downloaded as v1.3.2 and moved to `/usr/local/bin/`. Pinned because age v1.4.0+ generates post-quantum keys by default. | `dl.filippo.io/age` | Install `age` and `age-keygen` in the image so `age-keygen` is in `PATH`. |
 | `curl`, `jq`, `tar`, `sudo` | Not installed. The downloads above need them, and the readiness checks for the registry and package proxy need `curl`. | OS package repositories | Install them in the image. |
 | `podman` | Installed with the OS package manager when an air-gapped installation needs the local registry or the package proxy. | OS package repositories | Install `podman` in the image. |
 | `apache2-utils` (Ubuntu) or `httpd-tools` (RHEL), `openssl` | `htpasswd` and `openssl` create the registry credentials and its self-signed certificate. `httpd-tools` or `apache2-utils` is installed together with `podman` for the registry; `openssl` is used but not installed. | OS package repositories | Install them in the image. |
@@ -137,7 +137,24 @@ Commands that run on the jumpbox download further artifacts:
 | `oms install codesphere` | Nothing from the internet apart from the registry pulls below. The installer Node.js runtime, `sops`, container runtime dependencies and the Argo CD chart come from the installer package. | The installer package |
 | `oms update oms` | A new `oms` release. | `github.com` and `api.github.com` |
 
-`oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in the user cache directory, `~/.cache/oms` on Linux, so running `oms download k0s --airgapped` first, or copying that directory to the jumpbox, avoids the GitHub downloads. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
+For new single-node installations, `oms beta bootstrap-gcp single-node` and
+`oms install k0s --single` accept `--max-pods` (default `110`). For example,
+`oms install k0s --single --max-pods 200` sets the limit in the k0s systemd unit.
+Rerunning the installer reuses an existing unit. Choose a limit that fits the
+node's pod network and available resources.
+
+For managed k0sctl installations, set the optional `kubernetes.maxPods` field
+in the OMS install config. Both `oms init k0s-config --install-config` and
+`oms install k0s --install-config` write this positive integer into the default
+k0s worker profile. Omit it to keep the kubelet default of 110.
+
+```yaml
+kubernetes:
+  managedByCodesphere: true
+  maxPods: 200
+```
+
+`oms install k0s` downloads `k0sctl` and, unless already cached, `k0s`. Downloads are cached in `OMS_CACHE_DIR`, or in the user cache directory, `~/.cache/oms` on Linux, when it is unset. Running `oms download k0s --airgapped` first, or copying that directory to the jumpbox and pointing `OMS_CACHE_DIR` at it, avoids the GitHub downloads. `oms download k0s` and `oms init k0s-config` also run on macOS and Windows and always fetch the Linux amd64 binaries, so the cache and config can be prepared there and copied to the jumpbox; only `oms install k0s` requires Linux amd64. The installer package and its extracted contents live in `OMS_WORKDIR` (default `./oms-workdir`).
 
 ##### Nodes
 

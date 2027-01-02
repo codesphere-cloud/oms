@@ -15,23 +15,23 @@ const (
 	SecretCustomCertificateKey = "customCertificateKey"
 
 	// OIDC
-	SecretOidcClientId     = "oidcClientId"
+	SecretOidcClientID     = "oidcClientId"
 	SecretOidcClientSecret = "oidcClientSecret"
 
 	// GitHub
-	SecretGithubAppsClientId     = "githubAppsClientId"
+	SecretGithubAppsClientID     = "githubAppsClientId"
 	SecretGithubAppsClientSecret = "githubAppsClientSecret"
 
 	// GitLab
-	SecretGitlabAppClientId     = "gitlabAppClientId"
+	SecretGitlabAppClientID     = "gitlabAppClientId"
 	SecretGitlabAppClientSecret = "gitlabAppClientSecret"
 
 	// Bitbucket
-	SecretBitbucketAppsClientId     = "bitbucketAppsClientId"
+	SecretBitbucketAppsClientID     = "bitbucketAppsClientId"
 	SecretBitbucketAppsClientSecret = "bitbucketAppsClientSecret"
 
 	// Azure DevOps
-	SecretAzureDevOpsAppClientId     = "azureDevOpsAppClientId"
+	SecretAzureDevOpsAppClientID     = "azureDevOpsAppClientId"
 	SecretAzureDevOpsAppClientSecret = "azureDevOpsAppClientSecret"
 
 	// Registry
@@ -47,7 +47,7 @@ const (
 
 	// OpenFGA
 	SecretOpenFgaPresharedKey            = "openFgaPresharedKey"
-	SecretOpenfgaDbBackupAccessKeyId     = "openfgaDbBackupAccessKeyId"
+	SecretOpenfgaDbBackupAccessKeyID     = "openfgaDbBackupAccessKeyId"
 	SecretOpenfgaDbBackupSecretAccessKey = "openfgaDbBackupSecretAccessKey"
 
 	// Monitoring
@@ -62,12 +62,12 @@ const (
 	SecretPostgresReplicaServerKeyPem = "postgresReplicaServerKeyPem"
 
 	// Ceph
-	SecretCephSshPrivateKey = "cephSshPrivateKey"
+	SecretCephSSHPrivateKey = "cephSshPrivateKey"
 	SecretRgwAdminAccessKey = "rgwAdminAccessKey"
 	SecretRgwAdminSecretKey = "rgwAdminSecretKey"
 
 	// SSH workspace proxy
-	SecretSshWorkspaceProxyHostKey = "sshWorkspaceProxyHostKey"
+	SecretSSHWorkspaceProxyHostKey = "sshWorkspaceProxyHostKey"
 
 	// Cluster / TLS
 	SecretSelfSignedCaKeyPem = "selfSignedCaKeyPem"
@@ -84,31 +84,31 @@ const (
 	SecretKubeConfig            = "kubeConfig"
 
 	// Default/optional
-	SecretDigitalOceanApiToken          = "digitalOceanApiToken"
+	SecretDigitalOceanAPIToken          = "digitalOceanApiToken"
 	SecretMongoDbPasswordEncryptionKey  = "mongoDbPasswordEncryptionKey"
 	SecretGoogleCloudAvatarPrivateKey   = "googleCloudAvatarPrivateKey"
-	SecretGoogleCloudVmImagesPrivateKey = "googleCloudVmImagesPrivateKey"
-	SecretGoogleClientId                = "googleClientId"
+	SecretGoogleCloudVMImagesPrivateKey = "googleCloudVmImagesPrivateKey"
+	SecretGoogleClientID                = "googleClientId"
 	SecretGoogleClientSecret            = "googleClientSecret"
 	SecretGoogleCloudAvatarBucket       = "googleCloudAvatarBucket"
 	SecretGoogleCloudAvatarClientEmail  = "googleCloudAvatarClientEmail"
-	SecretGoogleCloudAvatarProjectId    = "googleCloudAvatarProjectId"
-	SecretGitHubClientId                = "gitHubClientId"
+	SecretGoogleCloudAvatarProjectID    = "googleCloudAvatarProjectId"
+	SecretGitHubClientID                = "gitHubClientId"
 	SecretGitHubClientSecret            = "gitHubClientSecret"
-	SecretGitlabClientId                = "gitlabClientId"
+	SecretGitlabClientID                = "gitlabClientId"
 	SecretGitlabClientSecret            = "gitlabClientSecret"
-	SecretBitbucketClientId             = "bitbucketClientId"
+	SecretBitbucketClientID             = "bitbucketClientId"
 	SecretBitbucketClientSecret         = "bitbucketClientSecret"
 	SecretRecaptchaKey                  = "recaptchaKey"
 	SecretRecaptchaSecret               = "recaptchaSecret"
 	SecretRecaptchaKeyV3                = "recaptchaKeyV3"
 	SecretRecaptchaSecretV3             = "recaptchaSecretV3"
 	SecretRecaptchaClientEmailV3        = "recaptchaClientEmailV3"
-	SecretRecaptchaProjectIdV3          = "recaptchaProjectIdV3"
+	SecretRecaptchaProjectIDV3          = "recaptchaProjectIdV3"
 	SecretStripeWebhookEndpointSecret   = "stripeWebhookEndpointSecret"
 	SecretStripePublishableKey          = "stripePublishableKey"
 	SecretStripeSecretKey               = "stripeSecretKey"
-	SecretSendGridApiKey                = "sendGridApiKey"
+	SecretSendGridAPIKey                = "sendGridApiKey"
 )
 
 // PostgresUserSecretName returns the vault secret name holding the postgres username of the

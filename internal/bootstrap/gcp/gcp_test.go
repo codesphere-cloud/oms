@@ -21,6 +21,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
@@ -37,19 +38,19 @@ func jumpboxMatcher(node *node.Node) bool {
 
 var _ = Describe("GCP Bootstrapper", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		ctx        context.Context
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 
 		localVaults map[string][]byte
 	)
@@ -57,7 +58,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -74,16 +75,17 @@ var _ = Describe("GCP Bootstrapper", func() {
 	})
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		localVaults = map[string][]byte{"": nil, "fake-secret": nil, "fake-secret-dc2": nil}
 		expectLocalVaults(fw, localVaults)
+
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{
@@ -104,7 +106,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			DNSZoneName:                "test-zone",
 			SSHPublicKeyPath:           "key.pub",
 			ProjectID:                  "pid",
-			CodesphereRegistry:         gcp.DefaultCodesphereRegistry,
+			CodesphereRegistry:         installer.CodesphereRegistryURL,
 			CodesphereRegistryPassword: "portal-api-key",
 			InternalFlags:              gcp.DefaultInternalFlags,
 			PreviewFlags:               gcp.DefaultPreviewFlags,
@@ -124,8 +126,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 			CephNodes:         []*node.Node{fakeNode("ceph-1", nodeClient), fakeNode("ceph-2", nodeClient), fakeNode("ceph-3", nodeClient)},
 		}
 	})
-	Describe("NewGCPBootstrapper", func() {
-		It("creates a valid GCPBootstrapper", func() {
+	Describe("NewBootstrapper", func() {
+		It("creates a valid Bootstrapper", func() {
 			csEnv = &gcp.CodesphereEnvironment{}
 
 			Expect(bs).NotTo(BeNil())
@@ -423,7 +425,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			gc.EXPECT().GetAddress(projectID, "us-central1", "ssh-proxy").Return(&computepb.Address{Address: protoString("3.3.3.3")}, nil)
 
 			// UpdateInstallConfig
-			icg.EXPECT().GenerateSecrets().Return(nil)
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil)
 			icg.EXPECT().WriteInstallConfig("fake-config-file", true).Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-config-file", "/etc/codesphere/config.yaml").Return(nil)
 			nodeClient.EXPECT().CopyFile(mock.Anything, "fake-secret", "/etc/codesphere/secrets/prod.vault.yaml").Return(nil)
@@ -1092,9 +1094,9 @@ var _ = Describe("GCP Bootstrapper", func() {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(fmt.Errorf("not running"))
 
-				// Install commands (8) + jumpbox registry access (5)
+				// Install commands (8) + jumpbox registry access (6)
 				// + scp/update-ca/docker restart (3) for 4 cluster nodes and Postgres.
-				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).Return(nil).Times(8 + 5 + 3*5)
+				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).Return(nil).Times(8 + 6 + 3*5)
 
 				bs.Env.ControlPlaneNodes = []*node.Node{fakeNode("k0s-1", nodeClient), fakeNode("k0s-2", nodeClient)}
 				bs.Env.CephNodes = []*node.Node{fakeNode("ceph-1", nodeClient), fakeNode("ceph-2", nodeClient)}
@@ -1125,10 +1127,10 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(nil)
-				// Jumpbox registry access is ensured on every run (5 commands).
+				// Jumpbox registry access is ensured on every run (6 commands).
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return !strings.HasPrefix(cmd, "scp ") && !strings.Contains(cmd, "podman ps")
-				})).Return(nil).Times(5)
+				})).Return(nil).Times(6)
 
 				scpTargets := []string{}
 
@@ -1190,10 +1192,10 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(nil)
-				// Jumpbox registry access is ensured on every run (5 commands).
+				// Jumpbox registry access is ensured on every run (6 commands).
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return !strings.HasPrefix(cmd, "scp ") && !strings.Contains(cmd, "podman ps")
-				})).Return(nil).Times(5)
+				})).Return(nil).Times(6)
 				nodeClient.EXPECT().HasFile(trusted, "/usr/local/share/ca-certificates/registry.crt").Return(true)
 				nodeClient.EXPECT().HasFile(bs.Env.PostgreSQLNode, "/usr/local/share/ca-certificates/registry.crt").Return(true)
 				nodeClient.EXPECT().HasFile(added, "/usr/local/share/ca-certificates/registry.crt").Return(false)
@@ -1229,9 +1231,9 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(nil)
-				// Install commands (8) + jumpbox registry access (5) + scp/update-ca/docker restart (3)
-				// for the node and Postgres.
-				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).Return(nil).Times(8 + 5 + 3*2)
+				// Install commands (8) + jumpbox registry access (6, including the Codesphere registry
+				// login) + scp/update-ca/docker restart (3) for the node and Postgres.
+				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).Return(nil).Times(8 + 6 + 3*2)
 
 				Expect(bs.EnsureLocalContainerRegistry()).To(Succeed())
 				Expect(bs.Env.RegistryUsername).To(Equal("custom-registry"))
@@ -1262,7 +1264,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				Expect(err.Error()).NotTo(ContainSubstring("secret-pat"))
 			})
 
-			It("trusts the registry CA and logs in to both registries on the jumpbox", func() {
+			It("trusts the registry CA and logs in to all registries on the jumpbox", func() {
 				icg.EXPECT().GetVault().Return(&files.InstallVault{})
 
 				bs.Env.RegistryUser = "codesphere"
@@ -1282,6 +1284,11 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "podman login --authfile /root/.docker/config.json") &&
 						strings.HasSuffix(cmd, "ghcr.io")
+				})).Return(nil).Once()
+				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
+					return strings.Contains(cmd, "podman login --authfile /root/.docker/config.json") &&
+						strings.Contains(cmd, "--username 'oms-gcp-bootstrap@codesphere.com'") &&
+						strings.HasSuffix(cmd, "registry.codesphere.com")
 				})).Return(nil).Once()
 
 				nodeClient.EXPECT().RunCommand(mock.Anything, "root", mock.Anything).Return(nil)
@@ -1384,7 +1391,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(nil)
-				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.Anything).Return(nil).Times(5)
+				nodeClient.EXPECT().RunCommand(bs.Env.Jumpbox, "root", mock.Anything).Return(nil).Times(6)
 				nodeClient.EXPECT().HasFile(mock.Anything, "/etc/pki/ca-trust/source/anchors/registry.crt").Return(true)
 
 				Expect(bs.EnsureLocalContainerRegistry()).To(Succeed())
@@ -1408,7 +1415,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				icg = installer.NewMockInstallConfigManager(GinkgoT())
 				icg.EXPECT().GetVault().Return(&files.InstallVault{})
 
-				gc = gcp.NewMockGCPClientManager(GinkgoT())
+				gc = gcp.NewMockClientManager(GinkgoT())
 				fw = util.NewMockFileIO(GinkgoT())
 			})
 
@@ -1435,7 +1442,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(fmt.Errorf("not running"))
 
-				// All 8 install commands and the 5 jumpbox registry access commands succeed
+				// All 8 install commands and the 5 jumpbox registry access commands succeed; this
+				// environment sets no Codesphere registry password, so that login is skipped.
 				nodeClient.EXPECT().RunCommand(csEnv.Jumpbox, "root", mock.Anything).Return(nil).Times(8 + 5)
 
 				// First scp command fails
@@ -1458,7 +1466,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(fmt.Errorf("not running"))
 
-				// All 8 install commands and the 5 jumpbox registry access commands succeed
+				// All 8 install commands and the 5 jumpbox registry access commands succeed; this
+				// environment sets no Codesphere registry password, so that login is skipped.
 				nodeClient.EXPECT().RunCommand(csEnv.Jumpbox, "root", mock.Anything).Return(nil).Times(8 + 5)
 				// scp succeeds
 				nodeClient.EXPECT().RunCommand(csEnv.Jumpbox, "root", mock.MatchedBy(func(cmd string) bool {
@@ -1483,7 +1492,8 @@ var _ = Describe("GCP Bootstrapper", func() {
 					return strings.Contains(cmd, "podman ps")
 				})).Return(fmt.Errorf("not running"))
 
-				// All 8 install commands and the 5 jumpbox registry access commands succeed
+				// All 8 install commands and the 5 jumpbox registry access commands succeed; this
+				// environment sets no Codesphere registry password, so that login is skipped.
 				nodeClient.EXPECT().RunCommand(csEnv.Jumpbox, "root", mock.Anything).Return(nil).Times(8 + 5)
 
 				// scp succeeds
@@ -1729,7 +1739,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	Describe("EnsureRootLoginEnabled", func() {
 		Context("When WaitReady times out", func() {
 			It("fails", func() {
-				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("TIMEOUT!"))
+				nodeClient.EXPECT().WaitReady(mock.Anything, mock.Anything).Return(fmt.Errorf("timeout"))
 
 				err := bs.EnsureRootLoginEnabled()
 				Expect(err).To(HaveOccurred())
@@ -2552,8 +2562,9 @@ var _ = Describe("GCP Bootstrapper", func() {
 	Describe("UpdateInstallConfig", func() {
 		BeforeEach(func() {
 			csEnv.PublicGatewayIP = "1.1.1.2"
+
 			icg.EXPECT().GetVault().Return(&files.InstallVault{}).Maybe()
-			icg.EXPECT().GenerateSecrets().Return(nil).Maybe()
+			icg.EXPECT().GenerateSecrets(secrets.DefaultSSHKeyType).Return(nil).Maybe()
 			icg.EXPECT().WriteInstallConfig(mock.Anything, mock.Anything).Return(nil).Maybe()
 			icg.EXPECT().WriteVault(mock.Anything, mock.Anything).Return(nil).Maybe()
 			nodeClient.EXPECT().CopyFile(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
@@ -2652,7 +2663,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 
 					// Expect install codesphere
 					nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root",
-						"oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,load-container-images").Return(nil)
+						"oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,load-container-images").Return(nil)
 
 					err := bs.InstallCodesphere()
 					Expect(err).NotTo(HaveOccurred())
@@ -2687,7 +2698,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 					nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms copy package -p oms-workdir/codesphere-v1.2.3-def9876543210-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil)
 
 					// Expect install codesphere
-					nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
+					nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
 
 					err := bs.InstallCodesphere()
 					Expect(err).NotTo(HaveOccurred())
@@ -2697,7 +2708,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			It("downloads and installs codesphere with hash", func() {
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "mkdir -p oms-workdir && cd oms-workdir && oms download package -f installer-lite.tar.gz -H abc1234567890 codesphere-v1.2.3").Return(nil)
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms copy package -p oms-workdir/codesphere-v1.2.3-abc1234567890-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil)
-				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
+				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
 
 				err := bs.InstallCodesphere()
 				Expect(err).NotTo(HaveOccurred())
@@ -2710,7 +2721,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				nodeClient.EXPECT().CopyFile(mock.Anything, "values/base.yaml", "/root/pc-apps-values/0-base.yaml").Return(nil)
 				nodeClient.EXPECT().CopyFile(mock.Anything, "overlay/base.yaml", "/root/pc-apps-values/1-base.yaml").Return(nil)
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms copy package -p oms-workdir/codesphere-v1.2.3-abc1234567890-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil)
-				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt --pc-apps-values /root/pc-apps-values/0-base.yaml --pc-apps-values /root/pc-apps-values/1-base.yaml -s kubernetes,load-container-images").Return(nil)
+				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt --pc-apps-values /root/pc-apps-values/0-base.yaml --pc-apps-values /root/pc-apps-values/1-base.yaml -s kubernetes,load-container-images").Return(nil)
 
 				err := bs.InstallCodesphere()
 				Expect(err).NotTo(HaveOccurred())
@@ -2731,7 +2742,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "mkdir -p oms-workdir && cd oms-workdir && oms download package -f installer-lite.tar.gz -H abc1234567890 codesphere-v1.2.3").Return(nil)
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms copy package -p oms-workdir/codesphere-v1.2.3-abc1234567890-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil)
-				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,postgres,load-container-images").Return(nil)
+				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,postgres,load-container-images").Return(nil)
 
 				err := bs.InstallCodesphere()
 				Expect(err).NotTo(HaveOccurred())
@@ -2750,7 +2761,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 					It("installs codesphere from local package", func() {
 						nodeClient.EXPECT().CopyFile(mock.Anything, csEnv.InstallLocal, "/root/local-installer-lite.tar.gz").Return(nil)
 						nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root",
-							"oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -p local-installer-lite.tar.gz -s kubernetes,load-container-images").Return(nil)
+							"oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -p local-installer-lite.tar.gz -s kubernetes,load-container-images").Return(nil)
 
 						err := bs.InstallCodesphere()
 						Expect(err).NotTo(HaveOccurred())
@@ -2766,7 +2777,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 						nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root",
 							"oms copy package -p local-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil)
 						nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root",
-							"oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -p local-installer-lite.tar.gz --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
+							"oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -p local-installer-lite.tar.gz --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(nil)
 
 						err := bs.InstallCodesphere()
 						Expect(err).NotTo(HaveOccurred())
@@ -2820,7 +2831,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 			It("fails when install codesphere fails", func() {
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "mkdir -p oms-workdir && cd oms-workdir && oms download package -f installer-lite.tar.gz -H abc1234567890 codesphere-v1.2.3").Return(nil).Once()
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms copy package -p oms-workdir/codesphere-v1.2.3-abc1234567890-installer-lite.tar.gz --dest 10.10.0.2 --yes").Return(nil).Once()
-				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(fmt.Errorf("install error")).Once()
+				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root", "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml --argo-registry-ca /root/registry.crt -s kubernetes,load-container-images").Return(fmt.Errorf("install error")).Once()
 
 				err := bs.InstallCodesphere()
 				Expect(err).To(HaveOccurred())
@@ -2836,7 +2847,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 
 		var vault *files.InstallVault
 
-		const installCommand = "oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,load-container-images"
+		const installCommand = "oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,load-container-images"
 
 		BeforeEach(func() {
 			csEnv.InstallVersion = "v1.2.3"
@@ -2944,7 +2955,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 				csEnv.InstallSkipSteps = []string{"set-up-cluster"}
 
 				nodeClient.EXPECT().RunCommand(mock.MatchedBy(jumpboxMatcher), "root",
-					"oms install codesphere -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,set-up-cluster,load-container-images --codesphere-only").Return(nil)
+					"oms install codesphere --direct-connection=true -c /etc/codesphere/config.yaml -k /etc/codesphere/secrets/age_key.txt --vault /etc/codesphere/secrets/prod.vault.yaml -s kubernetes,set-up-cluster,load-container-images --codesphere-only").Return(nil)
 
 				Expect(bs.InstallK0sAndCodesphere()).To(Succeed())
 			})
@@ -3329,7 +3340,7 @@ var _ = Describe("GCP Bootstrapper", func() {
 	})
 })
 
-func fakeNode(name string, commandRunner node.NodeClient) *node.Node {
+func fakeNode(name string, commandRunner node.Client) *node.Node {
 	return &node.Node{
 		Name:       name,
 		ExternalIP: "1.2.3.4",

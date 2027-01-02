@@ -7,14 +7,13 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
 var _ = Describe("rgw application", func() {
-	application := func(config *files.RootConfig, skipSteps ...string) files.ChartValues {
-		return applicationOf(pcapps.RgwPcAppsValues(config, skipSteps), pcapps.Rgw)
+	application := func(config *files.RootConfig) files.ChartValues {
+		return applicationOf(pcapps.RgwPcAppsValues(config), pcapps.Rgw)
 	}
 	withRgw := func(rgw *files.RgwConfig) *files.RootConfig {
 		return &files.RootConfig{Ceph: cephWithHosts(), Cluster: files.ClusterConfig{Rgw: rgw}}
@@ -47,19 +46,11 @@ var _ = Describe("rgw application", func() {
 
 			Expect(application(config)).To(Equal(off))
 		})
-
-		It("turns the application off when the run skips the set-up-cluster step", func() {
-			Expect(application(withRgw(&files.RgwConfig{}), installer.SetUpClusterStep)).To(Equal(off))
-		})
-
-		It("keeps the application when the run skips the ms-backends step", func() {
-			Expect(application(withRgw(&files.RgwConfig{}), installer.MsBackendsStep)).ToNot(Equal(off))
-		})
 	})
 
 	Describe("the values", func() {
 		It("writes nothing for an rgw without an override", func() {
-			Expect(pcapps.RgwPcAppsValues(withRgw(&files.RgwConfig{}), nil)["applications"]).ToNot(HaveKey(pcapps.Rgw))
+			Expect(pcapps.RgwPcAppsValues(withRgw(&files.RgwConfig{}))["applications"]).ToNot(HaveKey(pcapps.Rgw))
 		})
 
 		It("never writes enabled: true", func() {

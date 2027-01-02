@@ -210,7 +210,7 @@ var _ = Describe("DownloadPackages", func() {
 		Expect(err).NotTo(HaveOccurred())
 		mockFileWriter.EXPECT().OpenAppend(build.BuildPackageFilename(filename)).Return(file, nil)
 		mockFileWriter.EXPECT().Open(build.BuildPackageFilename(filename)).Return(file, nil)
-		mockPortal.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, expectedBuild, file, 0, suppressProgress).Return(nil)
+		mockPortal.EXPECT().DownloadBuildArtifact(mock.Anything, portal.CodesphereProduct, expectedBuild, mock.Anything, 0, suppressProgress).Return(nil)
 		mockPortal.EXPECT().VerifyBuildArtifactDownload(file, expectedBuild).Return(nil)
 		Expect(c.DownloadBuild(context.Background(), mockPortal, build, filename)).To(Succeed())
 	},

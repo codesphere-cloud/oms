@@ -20,11 +20,14 @@ jobs:
   # Bootstraps the latest official Codesphere release on GCP with this commit's OMS build,
   # so a broken bootstrap blocks the release instead of surfacing in the monorepo.
   bootstrap-gcp:
-    uses: ./.github/workflows/bootstrap-gcp.yml
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
     secrets: inherit
     permissions:
       contents: read
       id-token: write
+    with:
+      name: main
+      notify: true
 
   tag:
     runs-on: ubuntu-latest

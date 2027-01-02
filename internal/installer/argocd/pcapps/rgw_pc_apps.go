@@ -4,7 +4,6 @@
 package pcapps
 
 import (
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -13,12 +12,10 @@ import (
 const Rgw = "rgw"
 
 // RgwPcAppsValues derives the pc-applications values for the opt-in standalone rgw: `enabled: false`
-// when the config does not ask for it or the run skips the set-up-cluster step, otherwise the
-// override of cluster.rgw. Enablement is otherwise left to the pc-applications default.
-func RgwPcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
-	installed := stepRuns(config, skipSteps, installer.SetUpClusterStep) && rgwInstalled(config)
-
-	return applicationValues(Rgw, installed, rgwValues(config))
+// when the config does not ask for it, otherwise the override of cluster.rgw with enablement left to
+// the pc-applications default.
+func RgwPcAppsValues(config *files.RootConfig) files.ChartValues {
+	return applicationValues(Rgw, rgwInstalled(config), rgwValues(config))
 }
 
 // rgwInstalled reports whether the config deploys the opt-in standalone rgw. Mirrors setUpCluster in

@@ -10,9 +10,11 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// ResourceProfile names a set of resource settings that ApplyResourceProfile applies to a config.
 type ResourceProfile string
 
 const (
+	// ResourceProfileNoRequests removes the resource requests of the Codesphere services.
 	ResourceProfileNoRequests ResourceProfile = "noRequests"
 	// ResourceProfileNoRequestsSingleReplica is ResourceProfileNoRequests with a
 	// single replica for the Codesphere services, for setups with a single node.

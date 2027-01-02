@@ -4,7 +4,6 @@
 package pcapps
 
 import (
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
@@ -18,12 +17,10 @@ const (
 )
 
 // RgwLoadBalancerPcAppsValues derives the pc-applications values for the rgw load balancer:
-// `enabled: false` when the config does not ask for it or the run skips the set-up-cluster step,
-// otherwise the endpoints it forwards to with the override of cluster.rgwLoadBalancer on top.
-func RgwLoadBalancerPcAppsValues(config *files.RootConfig, skipSteps []string) files.ChartValues {
-	installed := stepRuns(config, skipSteps, installer.SetUpClusterStep) && rgwLoadBalancerInstalled(config)
-
-	return applicationValues(RgwLoadBalancer, installed, rgwLoadBalancerValues(config))
+// `enabled: false` when the config does not ask for it, otherwise the endpoints it forwards to with
+// the override of cluster.rgwLoadBalancer on top.
+func RgwLoadBalancerPcAppsValues(config *files.RootConfig) files.ChartValues {
+	return applicationValues(RgwLoadBalancer, rgwLoadBalancerInstalled(config), rgwLoadBalancerValues(config))
 }
 
 // rgwLoadBalancerInstalled mirrors setUpCluster in codesphere-monorepo

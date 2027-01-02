@@ -11,6 +11,7 @@ import (
 	"cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/gcp"
 	"github.com/codesphere-cloud/oms/internal/github"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/util"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -22,6 +23,18 @@ import (
 
 var _ = Describe("GCE", func() {
 	Describe("VMDefsForEnv", func() {
+		It("uses dedicated Rook disks on the Kubernetes nodes for in-cluster deployment", func() {
+			env := &gcp.CodesphereEnvironment{DeploymentMode: files.DeploymentInCluster}
+			defs := gcp.VMDefsForEnv(env)
+
+			Expect(vmNames(defs)).To(Equal([]string{"jumpbox", "k0s-1", "k0s-2", "k0s-3"}))
+			Expect(defs[0].AdditionalDisks).To(BeEmpty())
+			Expect(defs[1:]).To(HaveEach(SatisfyAll(
+				HaveField("AdditionalDisks", Equal([]int64{200})),
+				HaveField("OSDDeviceName", Equal("codesphere-rook-osd")),
+			)))
+		})
+
 		It("keeps the names a single-data-center bootstrap has always used", func() {
 			env := &gcp.CodesphereEnvironment{}
 			env.DataCenters = gcp.BuildDataCenters(env)
@@ -65,6 +78,23 @@ var _ = Describe("GCE", func() {
 			Expect(byName["k0s-3"]).To(Equal(1))
 			Expect(byName["ceph-1-dc2"]).To(Equal(2))
 			Expect(byName["k0s-3-dc2"]).To(Equal(2))
+		})
+
+		It("raises the jumpbox root disk only when the installation uses the local container registry", func() {
+			minSizes := map[string]int64{}
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeLocalContainer}) {
+				minSizes[def.Name] = def.MinRootDiskSize
+			}
+
+			Expect(minSizes["jumpbox"]).To(Equal(int64(200)))
+			Expect(minSizes["postgres"]).To(BeZero())
+			Expect(minSizes["k0s-1"]).To(BeZero())
+		})
+
+		It("keeps the configured root disk size when the installation uses a remote registry", func() {
+			for _, def := range gcp.VMDefsForEnv(&gcp.CodesphereEnvironment{RegistryType: gcp.RegistryTypeArtifactRegistry}) {
+				Expect(def.MinRootDiskSize).To(BeZero(), def.Name)
+			}
 		})
 
 		// Infra files written before multi-DC support carry no data center list.
@@ -192,7 +222,7 @@ var _ = Describe("GCE", func() {
 
 	Describe("BuildSchedulingConfig", func() {
 		var (
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 			csEnv *gcp.CodesphereEnvironment
 		)
 
@@ -209,7 +239,7 @@ var _ = Describe("GCE", func() {
 				InternalFlags: gcp.DefaultInternalFlags,
 				PreviewFlags:  gcp.DefaultPreviewFlags,
 			}
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			bs = newTestBootstrapper(csEnv, gc)
 		})
 
@@ -271,7 +301,7 @@ var _ = Describe("GCE", func() {
 			func(spot, preemptible bool) {
 				csEnv.SpotVMs = spot
 				csEnv.Preemptible = preemptible
-				gc := gcp.NewMockGCPClientManager(GinkgoT())
+				gc := gcp.NewMockClientManager(GinkgoT())
 				bs := newTestBootstrapper(csEnv, gc)
 				err := bs.ValidateInput()
 				Expect(err).NotTo(HaveOccurred())
@@ -283,20 +313,20 @@ var _ = Describe("GCE", func() {
 
 		It("accepts RHEL 9 as host OS", func() {
 			csEnv.HostOS = gcp.HostOSRHEL9
-			bs := newTestBootstrapper(csEnv, gcp.NewMockGCPClientManager(GinkgoT()))
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
 			Expect(bs.ValidateInput()).To(Succeed())
 		})
 
 		It("fails for an unsupported host OS", func() {
 			csEnv.HostOS = "debian-12"
-			bs := newTestBootstrapper(csEnv, gcp.NewMockGCPClientManager(GinkgoT()))
+			bs := newTestBootstrapper(csEnv, gcp.NewMockClientManager(GinkgoT()))
 			Expect(bs.ValidateInput()).To(MatchError(ContainSubstring(`invalid --os: unsupported host OS "debian-12" (supported: rhel-9, ubuntu)`)))
 		})
 
 		It("fails when both spot and preemptible are set", func() {
 			csEnv.SpotVMs = true
 			csEnv.Preemptible = true
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			bs := newTestBootstrapper(csEnv, gc)
 			err := bs.ValidateInput()
 			Expect(err).To(HaveOccurred())
@@ -307,14 +337,14 @@ var _ = Describe("GCE", func() {
 
 	Describe("CreateInstanceWithFallback", func() {
 		var (
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 			csEnv *gcp.CodesphereEnvironment
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			logCh chan string
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectName:   "test",
 				ProjectID:     "test-pid",
@@ -553,12 +583,12 @@ var _ = Describe("GCE", func() {
 
 	Describe("readSSHKey", func() {
 		var (
-			bs *gcp.GCPBootstrapper
+			bs *gcp.Bootstrapper
 			fw *util.MockFileIO
 		)
 
 		BeforeEach(func() {
-			gc := gcp.NewMockGCPClientManager(GinkgoT())
+			gc := gcp.NewMockClientManager(GinkgoT())
 			fw = util.NewMockFileIO(GinkgoT())
 			csEnv := &gcp.CodesphereEnvironment{
 				ProjectName:   "test",
@@ -602,17 +632,17 @@ var _ = Describe("GCE", func() {
 
 	Describe("EnsureComputeInstances", func() {
 		var (
-			bs               *gcp.GCPBootstrapper
+			bs               *gcp.Bootstrapper
 			csEnv            *gcp.CodesphereEnvironment
-			gc               *gcp.MockGCPClientManager
+			gc               *gcp.MockClientManager
 			fw               *util.MockFileIO
-			mockGitHubClient *github.MockGitHubClient
+			mockGitHubClient *github.MockClient
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			fw = util.NewMockFileIO(GinkgoT())
-			mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+			mockGitHubClient = github.NewMockClient(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectName:      "test-project",
 				ProjectID:        "pid",
@@ -649,7 +679,7 @@ var _ = Describe("GCE", func() {
 					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
 						// Testing the disk size like this instead of a matcher
 						// to avoid the test to panic in case of a mismatch in the parallel go funcs
-						func(projectID, zone string, instance *computepb.Instance) error {
+						func(_, _ string, instance *computepb.Instance) error {
 							if instance.GetDisks()[0].GetInitializeParams().GetDiskSizeGb() != 200 {
 								mu.Lock()
 								allRootDiskSizesCorrect = false
@@ -663,6 +693,85 @@ var _ = Describe("GCE", func() {
 					err := bs.EnsureComputeInstances()
 					Expect(err).NotTo(HaveOccurred())
 					Expect(allRootDiskSizesCorrect).To(BeTrue())
+				})
+			})
+
+			Context("When the installation uses the local container registry", func() {
+				var (
+					rootDiskSizes map[string]int64
+					mu            sync.Mutex
+				)
+
+				expectCreatedInstances := func(count int) {
+					gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
+						func(_, _ string, instance *computepb.Instance) error {
+							mu.Lock()
+							defer mu.Unlock()
+
+							rootDiskSizes[instance.GetName()] = instance.GetDisks()[0].GetInitializeParams().GetDiskSizeGb()
+
+							return nil
+						},
+					).Times(count)
+				}
+
+				BeforeEach(func() {
+					csEnv.RegistryType = gcp.RegistryTypeLocalContainer
+					rootDiskSizes = map[string]int64{}
+
+					fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
+				})
+
+				Context("When the jumpbox does not exist yet", func() {
+					BeforeEach(func() {
+						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, makeRunningInstance("10.0.0.x", "1.2.3.x"), 8)
+						expectCreatedInstances(8)
+					})
+
+					It("gives the jumpbox a root disk large enough for the local registry", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(200)))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
+
+					It("keeps a configured root disk size above the minimum", func() {
+						csEnv.RootDiskSize = 300
+
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).To(HaveKeyWithValue("jumpbox", int64(300)))
+					})
+				})
+
+				// A rerun finds the jumpbox from an earlier run, whose disk is neither resized nor
+				// reported as raised again.
+				Context("When the jumpbox already exists", func() {
+					BeforeEach(func() {
+						running := makeRunningInstance("10.0.0.x", "1.2.3.x")
+						seen := map[string]bool{}
+
+						gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
+							func(_, _, name string) (*computepb.Instance, error) {
+								mu.Lock()
+								defer mu.Unlock()
+
+								if name == "jumpbox" || seen[name] {
+									return running, nil
+								}
+
+								seen[name] = true
+
+								return nil, grpcstatus.Errorf(codes.NotFound, "not found")
+							},
+						)
+						expectCreatedInstances(7)
+					})
+
+					It("leaves the existing jumpbox alone and creates the other VMs", func() {
+						Expect(bs.EnsureComputeInstances()).To(Succeed())
+						Expect(rootDiskSizes).NotTo(HaveKey("jumpbox"))
+						Expect(rootDiskSizes).To(HaveLen(7))
+						Expect(rootDiskSizes).To(HaveKeyWithValue("k0s-1", int64(50)))
+					})
 				})
 			})
 
@@ -741,7 +850,7 @@ var _ = Describe("GCE", func() {
 						mockGetInstanceNotFoundThenRunning(gc, csEnv.ProjectID, csEnv.Zone, ipResp, 8)
 
 						fw.EXPECT().ReadFile(csEnv.SSHPublicKeyPath).Return([]byte("ssh-rsa AAA..."), nil).Times(1)
-						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+						gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 							sshMetadata := ""
 
 							for _, item := range instance.GetMetadata().GetItems() {
@@ -801,7 +910,7 @@ var _ = Describe("GCE", func() {
 				var mu sync.Mutex
 
 				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(
-					func(projectID, zone, name string) (*computepb.Instance, error) {
+					func(_, _, name string) (*computepb.Instance, error) {
 						mu.Lock()
 						defer mu.Unlock()
 
@@ -854,7 +963,7 @@ var _ = Describe("GCE", func() {
 
 				var mu sync.Mutex
 
-				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone string, instance *computepb.Instance) error {
+				gc.EXPECT().CreateInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _ string, instance *computepb.Instance) error {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -880,7 +989,7 @@ var _ = Describe("GCE", func() {
 				stoppedResp := makeStoppedInstance("10.0.0.x", "1.2.3.x")
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -919,7 +1028,7 @@ var _ = Describe("GCE", func() {
 				runningResp := makeRunningInstance("10.0.0.x", "1.2.3.x")
 
 				fw.EXPECT().ReadFile(mock.Anything).Return([]byte("ssh-rsa AAAA...  \n"), nil)
-				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(projectID, zone, name string) (*computepb.Instance, error) {
+				gc.EXPECT().GetInstance(csEnv.ProjectID, csEnv.Zone, mock.Anything).RunAndReturn(func(_, _, name string) (*computepb.Instance, error) {
 					mu.Lock()
 					defer mu.Unlock()
 
@@ -961,13 +1070,13 @@ var _ = Describe("GCE", func() {
 
 	Describe("RestartVM", func() {
 		var (
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			csEnv *gcp.CodesphereEnvironment
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectID: "test-project",
 				Zone:      "us-central1-a",
@@ -1066,13 +1175,13 @@ var _ = Describe("GCE", func() {
 
 	Describe("RestartVMs", func() {
 		var (
-			gc    *gcp.MockGCPClientManager
+			gc    *gcp.MockClientManager
 			csEnv *gcp.CodesphereEnvironment
-			bs    *gcp.GCPBootstrapper
+			bs    *gcp.Bootstrapper
 		)
 
 		BeforeEach(func() {
-			gc = gcp.NewMockGCPClientManager(GinkgoT())
+			gc = gcp.NewMockClientManager(GinkgoT())
 			csEnv = &gcp.CodesphereEnvironment{
 				ProjectID: "test-project",
 				Zone:      "us-central1-a",

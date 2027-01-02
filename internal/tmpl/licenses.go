@@ -15,10 +15,12 @@ var license string
 //go:embed NOTICE
 var notice string
 
+// License returns the embedded LICENSE text.
 func License() string {
 	return license
 }
 
+// Notice returns the embedded NOTICE text.
 func Notice() string {
 	return notice
 }

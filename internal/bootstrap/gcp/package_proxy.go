@@ -92,7 +92,7 @@ func packageProxyURL(jumpbox *node.Node) string {
 
 // needsPackageProxy reports whether the nodes install their packages through the package proxy,
 // which is the case for air-gapped installations.
-func (b *GCPBootstrapper) needsPackageProxy(hostOSSettings hostOSSettings) bool {
+func (b *Bootstrapper) needsPackageProxy(hostOSSettings hostOSSettings) bool {
 	return b.Env.Airgapped && hostOSSettings.packageProxy != nil
 }
 
@@ -100,7 +100,7 @@ func (b *GCPBootstrapper) needsPackageProxy(hostOSSettings hostOSSettings) bool 
 // jumpbox boots the same image as the nodes, so the repositories it ships are the ones the nodes
 // install from, and their hosts are allowed through together with the extra repositories of the
 // host OS. The proxy is recreated on every run, so it picks up changed repositories.
-func (b *GCPBootstrapper) EnsurePackageProxy() error {
+func (b *Bootstrapper) EnsurePackageProxy() error {
 	hostOSSettings, err := b.Env.HostOS.settings()
 	if err != nil {
 		return fmt.Errorf("failed to get the host OS settings for the package proxy: %w", err)
@@ -181,7 +181,7 @@ func repoHostsCommand(repoFiles []string) string {
 // ensureNodePackageProxy points the node's package manager at the package proxy on the jumpbox
 // when the installation is air-gapped, and back at the repositories themselves otherwise, so a
 // re-run that switches air-gapping off installs directly again.
-func (b *GCPBootstrapper) ensureNodePackageProxy(n *node.Node, hostOSSettings hostOSSettings) error {
+func (b *Bootstrapper) ensureNodePackageProxy(n *node.Node, hostOSSettings hostOSSettings) error {
 	if hostOSSettings.packageProxy == nil {
 		return nil
 	}

@@ -7,14 +7,13 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
 var _ = Describe("ms-backend-s3 application", func() {
-	application := func(config *files.RootConfig, skipSteps ...string) files.ChartValues {
-		return applicationOf(pcapps.MsBackendS3PcAppsValues(config, skipSteps), pcapps.MsBackendS3)
+	application := func(config *files.RootConfig) files.ChartValues {
+		return applicationOf(pcapps.MsBackendS3PcAppsValues(config), pcapps.MsBackendS3)
 	}
 	withS3 := func(s3 *files.S3ManagedServiceConfig) *files.RootConfig {
 		return &files.RootConfig{ManagedServiceBackends: &files.ManagedServiceBackendsConfig{S3: s3}}
@@ -65,14 +64,6 @@ var _ = Describe("ms-backend-s3 application", func() {
 			config.Codesphere = files.CodesphereConfig{Internal: []string{files.WorkspacePVCStorageFlag}}
 
 			Expect(application(config)).ToNot(Equal(off))
-		})
-
-		It("turns the application off when the run skips the ms-backends step", func() {
-			Expect(application(&files.RootConfig{}, installer.MsBackendsStep)).To(Equal(off))
-		})
-
-		It("keeps the application when the run skips the set-up-cluster step", func() {
-			Expect(application(&files.RootConfig{}, installer.SetUpClusterStep)).ToNot(Equal(off))
 		})
 	})
 

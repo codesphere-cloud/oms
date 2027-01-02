@@ -4,6 +4,7 @@
 package secrets
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -16,15 +17,69 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 )
 
-func GenerateSSHKeyPair() (privateKey string, publicKey string, err error) {
+// SSHKeyType selects the algorithm of the SSH keys generated for the vault.
+type SSHKeyType string
+
+const (
+	// SSHKeyTypeECDSA generates ECDSA P-384 keys, which hosts in FIPS mode (e.g. RHEL 9) accept.
+	SSHKeyTypeECDSA SSHKeyType = "ecdsa"
+	// SSHKeyTypeRSA generates RSA-4096 keys, the fallback for hosts that cannot use ECDSA.
+	SSHKeyTypeRSA SSHKeyType = "rsa"
+
+	// DefaultSSHKeyType is used when no key type is requested.
+	DefaultSSHKeyType = SSHKeyTypeECDSA
+)
+
+// ParseSSHKeyType validates a user supplied SSH key type. An empty value selects the default.
+func ParseSSHKeyType(value string) (SSHKeyType, error) {
+	switch keyType := SSHKeyType(strings.ToLower(strings.TrimSpace(value))); keyType {
+	case "":
+		return DefaultSSHKeyType, nil
+	case SSHKeyTypeECDSA, SSHKeyTypeRSA:
+		return keyType, nil
+	default:
+		return "", fmt.Errorf("unsupported SSH key type %q (must be %q or %q)", value, SSHKeyTypeECDSA, SSHKeyTypeRSA)
+	}
+}
+
+// GenerateSSHKeyPair returns a PEM private key and an authorized_keys public key of the given type.
+func GenerateSSHKeyPair(keyType SSHKeyType) (privateKey string, publicKey string, err error) {
+	switch keyType {
+	case SSHKeyTypeECDSA:
+		return generateECDSASSHKeyPair()
+	case SSHKeyTypeRSA:
+		return generateRSASSHKeyPair()
+	default:
+		return "", "", fmt.Errorf("unsupported SSH key type %q", keyType)
+	}
+}
+
+// generateECDSASSHKeyPair writes the private key in the OpenSSH format, which cephadm and the
+// SSH workspace proxy both parse.
+func generateECDSASSHKeyPair() (privateKey string, publicKey string, err error) {
+	ecKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		return "", "", fmt.Errorf("generate ECDSA key: %w", err)
+	}
+
+	privKeyBlock, err := ssh.MarshalPrivateKey(ecKey, "")
+	if err != nil {
+		return "", "", fmt.Errorf("marshal ECDSA private key: %w", err)
+	}
+
+	return marshalSSHKeyPair(pem.EncodeToMemory(privKeyBlock), &ecKey.PublicKey)
+}
+
+func generateRSASSHKeyPair() (privateKey string, publicKey string, err error) {
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate RSA key: %w", err)
 	}
 
 	privKeyPEM := pem.EncodeToMemory(&pem.Block{
@@ -32,20 +87,23 @@ func GenerateSSHKeyPair() (privateKey string, publicKey string, err error) {
 		Bytes: x509.MarshalPKCS1PrivateKey(rsaKey),
 	})
 
-	sshPubKey, err := ssh.NewPublicKey(&rsaKey.PublicKey)
-	if err != nil {
-		return "", "", err
-	}
-
-	pubKeySSH := string(ssh.MarshalAuthorizedKey(sshPubKey))
-
-	return string(privKeyPEM), pubKeySSH, nil
+	return marshalSSHKeyPair(privKeyPEM, &rsaKey.PublicKey)
 }
 
+func marshalSSHKeyPair(privKeyPEM []byte, pubKey crypto.PublicKey) (privateKey string, publicKey string, err error) {
+	sshPubKey, err := ssh.NewPublicKey(pubKey)
+	if err != nil {
+		return "", "", fmt.Errorf("convert public key to SSH format: %w", err)
+	}
+
+	return string(privKeyPEM), string(ssh.MarshalAuthorizedKey(sshPubKey)), nil
+}
+
+// GenerateECDSAKeyPair generates a P-256 ECDSA key pair and returns both keys PEM encoded.
 func GenerateECDSAKeyPair() (privateKey string, publicKey string, err error) {
 	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate ECDSA key: %w", err)
 	}
 
 	privKeyPEM, err := encodePEMKey(ecKey, "EC")
@@ -55,7 +113,7 @@ func GenerateECDSAKeyPair() (privateKey string, publicKey string, err error) {
 
 	pubBytes, err := x509.MarshalPKIXPublicKey(&ecKey.PublicKey)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("marshal ECDSA public key: %w", err)
 	}
 
 	pubKeyPEM := pem.EncodeToMemory(&pem.Block{
@@ -70,12 +128,12 @@ func GenerateECDSAKeyPair() (privateKey string, publicKey string, err error) {
 func GenerateCA(cn, country, locality, org string) (keyPEM, certPEM string, err error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate CA key: %w", err)
 	}
 
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate CA serial number: %w", err)
 	}
 
 	tmpl := &x509.Certificate{
@@ -95,7 +153,7 @@ func GenerateCA(cn, country, locality, org string) (keyPEM, certPEM string, err 
 
 	certDER, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("create CA certificate: %w", err)
 	}
 
 	keyPEM, err = encodePEMKey(key, "RSA")
@@ -129,12 +187,12 @@ func GenerateServerCertificate(caKeyPEM, caCertPEM, cn string, ipAddresses []str
 
 	serverKey, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate server key: %w", err)
 	}
 
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate server serial number: %w", err)
 	}
 
 	tmpl := &x509.Certificate{
@@ -158,7 +216,7 @@ func GenerateServerCertificate(caKeyPEM, caCertPEM, cn string, ipAddresses []str
 
 	certDER, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, &serverKey.PublicKey, caKey)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("create server certificate: %w", err)
 	}
 
 	keyPEM, err = encodePEMKey(serverKey, "RSA")
@@ -193,7 +251,7 @@ func encodePEMKey(key interface{}, keyType string) (string, error) {
 
 		ecBytes, err := x509.MarshalECPrivateKey(ecKey)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("marshal EC private key: %w", err)
 		}
 
 		pemBytes = pem.EncodeToMemory(&pem.Block{
@@ -229,12 +287,18 @@ func ParseRSAPrivateKey(keyPEM string) (*rsa.PrivateKey, error) {
 
 		return key, nil
 	case "RSA PRIVATE KEY":
-		return x509.ParsePKCS1PrivateKey(block.Bytes)
+		key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("parse PKCS1: %w", err)
+		}
+
+		return key, nil
 	default:
 		return nil, fmt.Errorf("unsupported PEM type %q", block.Type)
 	}
 }
 
+// GeneratePassword returns a random password of the given length.
 func GeneratePassword(length int) (string, error) {
 	b := make([]byte, length)
 	if _, err := rand.Read(b); err != nil {
@@ -247,5 +311,9 @@ func GeneratePassword(length int) (string, error) {
 // ValidateCertKeyPair verifies that a PEM-encoded certificate's public key matches a PEM-encoded private key.
 func ValidateCertKeyPair(certPEM, keyPEM string) error {
 	_, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
-	return err
+	if err != nil {
+		return fmt.Errorf("certificate does not match private key: %w", err)
+	}
+
+	return nil
 }

@@ -24,7 +24,7 @@ var _ = Describe("VaultSecretCreator", func() {
 	var (
 		ctx        context.Context
 		kubeClient ctrlclient.Client
-		creator    *VaultSecretCreator
+		creator    *SecretCreator
 	)
 
 	BeforeEach(func() {
@@ -39,7 +39,7 @@ var _ = Describe("VaultSecretCreator", func() {
 		installVault := &files.InstallVault{Secrets: []files.SecretEntry{
 			{Name: "registry", Fields: &files.SecretFields{Password: "first"}},
 		}}
-		Expect(secrets.EnsureAuthKeys(installVault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(installVault, &files.RootConfig{})).To(Succeed())
 
 		Expect(creator.CreateSecretFromVault(ctx, installVault, VaultSecretNamespace, VaultSecretName)).To(Succeed())
 
@@ -58,7 +58,7 @@ var _ = Describe("VaultSecretCreator", func() {
 		installVault := &files.InstallVault{Secrets: []files.SecretEntry{
 			{Name: "registry", Fields: &files.SecretFields{Password: "first"}},
 		}}
-		Expect(secrets.EnsureAuthKeys(installVault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(installVault, &files.RootConfig{})).To(Succeed())
 		Expect(creator.CreateSecretFromVault(ctx, installVault, VaultSecretNamespace, VaultSecretName)).To(Succeed())
 
 		installVault.SetSecret(files.SecretEntry{Name: "registry", Fields: &files.SecretFields{Password: "updated"}})
@@ -71,7 +71,7 @@ var _ = Describe("VaultSecretCreator", func() {
 
 	It("writes the signed service account tokens into the secret", func() {
 		installVault := &files.InstallVault{}
-		Expect(secrets.EnsureAuthKeys(installVault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(installVault, &files.RootConfig{})).To(Succeed())
 
 		Expect(creator.CreateSecretFromVault(ctx, installVault, VaultSecretNamespace, VaultSecretName)).To(Succeed())
 
@@ -197,7 +197,7 @@ var _ = Describe("WriteVaultValuesToConfig", func() {
 	It("sets the vault Secret and trigger next to the existing global overrides", func() {
 		path := writeConfig("codesphere:\n  domain: example.com\n  override:\n    global:\n      hostName: pr-42\n      externalSecrets: true\n")
 
-		Expect(WriteVaultValuesToConfig(path, "codesphere-pr-42-vault", "abc123")).To(Succeed())
+		Expect(WriteVaultValuesToConfig(path, "codesphere-pr-42-vault", "abc123", "ES384")).To(Succeed())
 
 		Expect(readConfig(path)).To(Equal(map[string]any{
 			"codesphere": map[string]any{
@@ -208,6 +208,7 @@ var _ = Describe("WriteVaultValuesToConfig", func() {
 						"externalSecrets":            true,
 						"externalSecretsVaultSecret": "codesphere-pr-42-vault",
 						"externalSecretsSyncTrigger": "abc123",
+						"authentication":             map[string]any{"tokenAlgorithm": "ES384"},
 					},
 				},
 			},
@@ -217,7 +218,7 @@ var _ = Describe("WriteVaultValuesToConfig", func() {
 	It("creates the override path when the config has none", func() {
 		path := writeConfig("postgres:\n  mode: install\n")
 
-		Expect(WriteVaultValuesToConfig(path, "codesphere-pr-42-vault", "abc123")).To(Succeed())
+		Expect(WriteVaultValuesToConfig(path, "codesphere-pr-42-vault", "abc123", "ES384")).To(Succeed())
 
 		Expect(readConfig(path)).To(Equal(map[string]any{
 			"postgres": map[string]any{"mode": "install"},
@@ -226,6 +227,7 @@ var _ = Describe("WriteVaultValuesToConfig", func() {
 					"global": map[string]any{
 						"externalSecretsVaultSecret": "codesphere-pr-42-vault",
 						"externalSecretsSyncTrigger": "abc123",
+						"authentication":             map[string]any{"tokenAlgorithm": "ES384"},
 					},
 				},
 			},

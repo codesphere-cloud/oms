@@ -255,7 +255,7 @@ var _ = Describe("Bom", func() {
 						"redis":     "docker.io/library/redis:7",
 					},
 					Files: map[string]bom.FileRef{
-						"not-oci": {SrcUrl: "https://example.com/file.tgz"},
+						"not-oci": {SrcURL: "https://example.com/file.tgz"},
 					},
 				},
 			}}

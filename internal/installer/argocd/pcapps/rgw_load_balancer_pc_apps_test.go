@@ -7,14 +7,13 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/argocd/pcapps"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
 var _ = Describe("rgw-load-balancer application", func() {
-	application := func(config *files.RootConfig, skipSteps ...string) files.ChartValues {
-		return applicationOf(pcapps.RgwLoadBalancerPcAppsValues(config, skipSteps), pcapps.RgwLoadBalancer)
+	application := func(config *files.RootConfig) files.ChartValues {
+		return applicationOf(pcapps.RgwLoadBalancerPcAppsValues(config), pcapps.RgwLoadBalancer)
 	}
 	valuesObject := func(config *files.RootConfig) any {
 		return application(config)["valuesObject"]
@@ -53,14 +52,6 @@ var _ = Describe("rgw-load-balancer application", func() {
 			config := &files.RootConfig{Ceph: files.CephConfig{NodesSubnet: "10.0.0.0/24"}}
 
 			Expect(application(config)).To(Equal(off))
-		})
-
-		It("turns the application off when the run skips the set-up-cluster step", func() {
-			Expect(application(&files.RootConfig{Ceph: cephWithHosts()}, installer.SetUpClusterStep)).To(Equal(off))
-		})
-
-		It("keeps the application when the run skips the ms-backends step", func() {
-			Expect(application(&files.RootConfig{Ceph: cephWithHosts()}, installer.MsBackendsStep)).ToNot(Equal(off))
 		})
 	})
 

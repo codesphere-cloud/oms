@@ -1,0 +1,137 @@
+// Copyright (c) Codesphere Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+package pcapps
+
+import (
+	"strings"
+
+	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/util"
+)
+
+// PublicGatewayChartName is the key of the public-gateway chart under `applications` in the pc-applications
+// values. It is also the Helm release name, the same one the PC installer used, so ArgoCD adopts the
+// resources of an installation the PC installer set up.
+const PublicGatewayChartName = "public-gateway"
+
+// publicGatewayTLSSecretName is the secret of the workspace dev domain certificate.
+const publicGatewayTLSSecretName = "workspace-reverse-proxy-tls"
+
+// PublicGatewayPcAppsValues derives the pc-applications values for public-gateway from the config.yaml.
+//
+// The pc-applications chart decides whether the application is enabled, in step with the PC installer
+// dropping its public-gateway installation: a package that still installs the chart pins a
+// pc-applications version that keeps the application off, so these values render nothing there.
+// The package BOM can't tell the two apart, because packaging adds every chart pc-applications
+// references to it.
+//
+// The values reproduce what the PC installer rendered (PublicGatewayComponent in
+// codesphere-monorepo packages/script-lib/src/ts/private-cloud/cluster.ts and the chart's
+// values-private-cloud.yaml), so the handover changes nothing in the cluster but the
+// workspace-reverse-proxy pull secret the installer listed twice. Images are the chart defaults,
+// like for the other pc-applications. cluster.publicGateway.override is merged last.
+func PublicGatewayPcAppsValues(config *files.RootConfig) files.ChartValues {
+	return files.ChartValues{"applications": files.ChartValues{PublicGatewayChartName: files.ChartValues{
+		"valuesObject": util.DeepMergeMaps(publicGatewayValues(config), config.Cluster.PublicGateway.Override),
+	}}}
+}
+
+func publicGatewayValues(config *files.RootConfig) files.ChartValues {
+	gatewayConf := config.Cluster.PublicGateway
+	wildcard := "*." + config.Codesphere.WorkspaceHostingBaseDomain
+
+	// The PC installer left a field out when the config does not set it, so the chart default applies.
+	service := files.ChartValues{}
+	if gatewayConf.ServiceType != "" {
+		service["type"] = gatewayConf.ServiceType
+	}
+
+	if gatewayConf.Annotations != nil {
+		// map[string]any, so that an override merges into the annotations.
+		annotations := files.ChartValues{}
+		for key, value := range gatewayConf.Annotations {
+			annotations[key] = value
+		}
+
+		service["annotations"] = annotations
+	}
+
+	proxy := files.ChartValues{
+		"imagePullSecrets": publicGatewayPullSecrets(config),
+		"service":          service,
+	}
+	if gatewayConf.IPAddresses != nil {
+		proxy["externalIPs"] = gatewayConf.IPAddresses
+	}
+
+	return files.ChartValues{
+		"gateway": files.ChartValues{
+			// The chart renders the external Service `public-gateway-controller` pointing at the
+			// proxy, which keeps its LoadBalancer IP. Envoy's own Service is ClusterIP.
+			"overrideIngressNginxService": true,
+			"proxy":                       proxy,
+		},
+		"workspacesDevGateway": files.ChartValues{
+			"host": files.ChartValues{
+				"name":          wildcard,
+				"tlsSecretName": publicGatewayTLSSecretName,
+			},
+			"extraHosts": []any{},
+		},
+		"nginx": files.ChartValues{
+			// Only feeds the workspace-reverse-proxy-tls certificate.
+			"ingress": files.ChartValues{
+				"issuer":   publicGatewayCertIssuer(config),
+				"hostname": wildcard,
+			},
+			"extraEnvVars": workspaceReverseProxyEnv(config),
+			// values-private-cloud.yaml of the chart.
+			"resources": files.ChartValues{
+				"requests": files.ChartValues{"cpu": "400m", "memory": "256Mi"},
+				"limits":   files.ChartValues{"cpu": "1000m", "memory": "256Mi"},
+			},
+		},
+	}
+}
+
+// publicGatewayPullSecrets mirrors the PC installer, which set the pull secret only with a registry.
+func publicGatewayPullSecrets(config *files.RootConfig) []any {
+	if config.Registry == nil || config.Registry.Server == "" {
+		return []any{}
+	}
+
+	return []any{files.ChartValues{"name": files.RegistryPullSecretName}}
+}
+
+// publicGatewayCertIssuer is the ClusterIssuer of the certificate, named after the issuer type.
+func publicGatewayCertIssuer(config *files.RootConfig) string {
+	if issuer := config.Codesphere.CertIssuer; issuer != nil && issuer.Type != "" {
+		return string(issuer.Type)
+	}
+
+	return string(files.CertIssuerTypeSelfSigned)
+}
+
+// workspaceReverseProxyEnv are the env vars the ws-reverse-proxy image renders its nginx server
+// blocks from.
+func workspaceReverseProxyEnv(config *files.RootConfig) []any {
+	return []any{
+		// Embedded into the server_name regexes.
+		envVar("DOMAIN_NAME", strings.ReplaceAll(config.Codesphere.WorkspaceHostingBaseDomain, ".", `\.`)),
+		envVar("PLATFORM_DOMAIN", config.Codesphere.Domain),
+		envVar("ERROR_PAGE_SERVER_HOSTNAME", "error-page-server"),
+		envVar("IDE_SERVICE_HOSTNAME", "ide-service"),
+		// Sizes worker_processes. Rounded up to whole cores.
+		files.ChartValues{
+			"name": "CPU_LIMIT",
+			"valueFrom": files.ChartValues{
+				"resourceFieldRef": files.ChartValues{"resource": "limits.cpu", "divisor": "1"},
+			},
+		},
+	}
+}
+
+func envVar(name, value string) files.ChartValues {
+	return files.ChartValues{"name": name, "value": value}
+}

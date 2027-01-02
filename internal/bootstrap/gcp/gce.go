@@ -15,15 +15,21 @@ import (
 	"cloud.google.com/go/compute/apiv1/computepb"
 	"github.com/codesphere-cloud/oms/internal/bootstrap/datacenter"
 	"github.com/codesphere-cloud/oms/internal/github"
+	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// VMDef describes a GCE VM to create during bootstrap, including its machine type, tags, disks and networking.
 type VMDef struct {
 	Name            string
 	MachineType     string
 	Tags            []string
 	AdditionalDisks []int64
+	OSDDeviceName   string
+	// MinRootDiskSize raises the root disk to at least this size in GB, overriding a smaller
+	// --root-disk-size. Zero keeps the configured size.
+	MinRootDiskSize int64
 	ExternalIP      bool
 	// DataCenterID is the data center the VM belongs to, or 0 for the project-shared VMs
 	// (jumpbox and postgres) that every data center uses.
@@ -40,11 +46,21 @@ const (
 	jumpboxTag             = "jumpbox"
 )
 
+// localRegistryJumpboxRootDiskSize is the minimum root disk size in GB of the jumpbox of an
+// installation using the local container registry. The jumpbox hosts that registry and the
+// downloaded Codesphere package, which together fill the default 50 GB disk.
+const localRegistryJumpboxRootDiskSize = 200
+
 // sharedVMDefs returns the VMs that exist once per project, regardless of how many data centers
 // are bootstrapped. The postgres node hosts the database both data centers share.
-func sharedVMDefs() []VMDef {
+func sharedVMDefs(registryType RegistryType) []VMDef {
+	jumpbox := VMDef{Name: "jumpbox", MachineType: "e2-medium", Tags: []string{jumpboxTag, "ssh"}, AdditionalDisks: []int64{}, ExternalIP: true}
+	if registryType == RegistryTypeLocalContainer {
+		jumpbox.MinRootDiskSize = localRegistryJumpboxRootDiskSize
+	}
+
 	return []VMDef{
-		{Name: "jumpbox", MachineType: "e2-medium", Tags: []string{jumpboxTag, "ssh"}, AdditionalDisks: []int64{}, ExternalIP: true},
+		jumpbox,
 		{Name: "postgres", MachineType: "e2-standard-2", Tags: []string{"postgres"}, AdditionalDisks: []int64{}, ExternalIP: true},
 	}
 }
@@ -84,7 +100,12 @@ func VMDefsForEnv(env *CodesphereEnvironment) []VMDef {
 		return []VMDef{SingleVMDef(env.MachineType)}
 	}
 
-	defs := sharedVMDefs()
+	defs := sharedVMDefs(env.RegistryType)
+	inCluster := env.DeploymentMode == files.DeploymentInCluster
+
+	if inCluster {
+		defs = defs[:1] // jumpbox
+	}
 
 	dcs := env.DataCenters
 	if len(dcs) == 0 {
@@ -92,7 +113,16 @@ func VMDefsForEnv(env *CodesphereEnvironment) []VMDef {
 	}
 
 	for _, dc := range dcs {
-		defs = append(defs, dataCenterVMDefs(dc.ID, dc.Suffix)...)
+		nodes := dataCenterVMDefs(dc.ID, dc.Suffix)
+		if inCluster {
+			nodes = nodes[cephNodesPerDataCenter:]
+			for i := range nodes {
+				nodes[i].AdditionalDisks = []int64{200}
+				nodes[i].OSDDeviceName = rookOSDDeviceName
+			}
+		}
+
+		defs = append(defs, nodes...)
 	}
 
 	if env.MachineType != "" {
@@ -115,7 +145,7 @@ func SingleVMDef(machineType string) VMDef {
 
 // EnsureSingleVM provisions only the all-in-one host, using the same instance lifecycle and
 // Spot capacity fallback as the regular GCP bootstrap.
-func (b *GCPBootstrapper) EnsureSingleVM() error {
+func (b *Bootstrapper) EnsureSingleVM() error {
 	sshKeys, err := b.getSSHKeys()
 	if err != nil {
 		return fmt.Errorf("failed to determine SSH keys: %w", err)
@@ -140,7 +170,7 @@ func (b *GCPBootstrapper) EnsureSingleVM() error {
 }
 
 // validateVMProvisioningOptions checks that spot and preemptible options are not both set
-func (b *GCPBootstrapper) validateVMProvisioningOptions() error {
+func (b *Bootstrapper) validateVMProvisioningOptions() error {
 	if b.Env.SpotVMs && b.Env.Preemptible {
 		return fmt.Errorf("cannot specify both --spot-vms and --preemptible flags; use --spot-vms for the newer spot VM model")
 	}
@@ -161,7 +191,7 @@ type vmResult struct {
 }
 
 // EnsureComputeInstances ensures that all required compute instances are present and running.
-func (b *GCPBootstrapper) EnsureComputeInstances() error {
+func (b *Bootstrapper) EnsureComputeInstances() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -172,10 +202,12 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 	}
 
 	vms := VMDefsForEnv(b.Env)
+
 	wg := sync.WaitGroup{}
 	errCh := make(chan error, len(vms))
 	resultCh := make(chan vmResult, len(vms))
-	logCh := make(chan string, len(vms))
+	// Creating a VM logs at most a raised root disk and a Spot fallback message.
+	logCh := make(chan string, 2*len(vms))
 
 	for _, vm := range vms {
 		wg.Add(1)
@@ -217,6 +249,7 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 		FileIO:     b.fw,
 		KeyPath:    util.ExpandPath(b.Env.SSHPrivateKeyPath),
 	}
+	b.Env.PostgreSQLNode = nil
 	dcByID := map[int]*datacenter.DataCenter{}
 
 	for _, dc := range b.Env.DataCenters {
@@ -262,7 +295,7 @@ func (b *GCPBootstrapper) EnsureComputeInstances() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) getSSHKeys() (string, error) {
+func (b *Bootstrapper) getSSHKeys() (string, error) {
 	sshKeys := ""
 
 	if b.Env.GitHubPAT != "" && b.Env.GitHubTeamOrg != "" && b.Env.GitHubTeamSlug != "" {
@@ -286,7 +319,7 @@ func (b *GCPBootstrapper) getSSHKeys() (string, error) {
 
 // ensureVM handles the full lifecycle of a single VM: check existence, restart if stopped,
 // or create a new instance with spot fallback. Returns the VM result with assigned IPs.
-func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
+func (b *Bootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) (vmResult, error) {
 	projectID := b.Env.ProjectID
 	zone := b.Env.Zone
 
@@ -304,15 +337,8 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 		case "SUSPENDED":
 			return vmResult{}, fmt.Errorf("instance %s is SUSPENDED; manual resume is required", vm.Name)
 		}
-	} else {
-		instance, err := b.buildInstanceSpec(vm, rootDiskSize, sshKeys)
-		if err != nil {
-			return vmResult{}, err
-		}
-
-		if err := b.CreateInstanceWithFallback(projectID, zone, instance, vm.Name, logCh); err != nil {
-			return vmResult{}, err
-		}
+	} else if err := b.createVM(vm, rootDiskSize, sshKeys, logCh); err != nil {
+		return vmResult{}, err
 	}
 
 	readyInstance, err := b.waitForInstanceRunning(projectID, zone, vm.Name, vm.ExternalIP)
@@ -331,8 +357,25 @@ func (b *GCPBootstrapper) ensureVM(vm VMDef, rootDiskSize int64, sshKeys string,
 	}, nil
 }
 
+// createVM creates a new instance for the VM. A VM with a minimum root disk size gets at least that
+// size, which is only reported here so runs that find the VM already existing stay quiet.
+func (b *Bootstrapper) createVM(vm VMDef, rootDiskSize int64, sshKeys string, logCh chan<- string) error {
+	if vm.MinRootDiskSize > rootDiskSize {
+		logCh <- fmt.Sprintf("Increasing the root disk of %s from %d GB to the minimum of %d GB", vm.Name, rootDiskSize, vm.MinRootDiskSize)
+
+		rootDiskSize = vm.MinRootDiskSize
+	}
+
+	instance, err := b.buildInstanceSpec(vm, rootDiskSize, sshKeys)
+	if err != nil {
+		return err
+	}
+
+	return b.CreateInstanceWithFallback(b.Env.ProjectID, b.Env.Zone, instance, vm.Name, logCh)
+}
+
 // buildInstanceSpec constructs the full compute instance specification for a VM.
-func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKeys string) (*computepb.Instance, error) {
+func (b *Bootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKeys string) (*computepb.Instance, error) {
 	projectID := b.Env.ProjectID
 	region := b.Env.Region
 	zone := b.Env.Zone
@@ -359,7 +402,7 @@ func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKey
 		},
 	}
 	for _, diskSize := range vm.AdditionalDisks {
-		disks = append(disks, &computepb.AttachedDisk{
+		disk := &computepb.AttachedDisk{
 			Boot:       protoBool(false),
 			AutoDelete: protoBool(true),
 			Type:       protoString("PERSISTENT"),
@@ -367,7 +410,12 @@ func (b *GCPBootstrapper) buildInstanceSpec(vm VMDef, rootDiskSize int64, sshKey
 				DiskSizeGb: protoInt64(diskSize),
 				DiskType:   &diskType,
 			},
-		})
+		}
+		if vm.OSDDeviceName != "" {
+			disk.DeviceName = protoString(vm.OSDDeviceName)
+		}
+
+		disks = append(disks, disk)
 	}
 
 	serviceAccount := fmt.Sprintf("cloud-controller@%s.iam.gserviceaccount.com", projectID)
@@ -445,7 +493,7 @@ func IsInstanceReady(inst *computepb.Instance, needsExternalIP bool) bool {
 }
 
 // BuildSchedulingConfig creates the scheduling configuration based on spot/preemptible settings
-func (b *GCPBootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
+func (b *Bootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
 	if b.Env.SpotVMs {
 		return &computepb.Scheduling{
 			ProvisioningModel:         protoString("SPOT"),
@@ -466,7 +514,7 @@ func (b *GCPBootstrapper) BuildSchedulingConfig() *computepb.Scheduling {
 
 // CreateInstanceWithFallback attempts to create an instance with the configured settings.
 // If spot VMs are enabled and creation fails due to capacity issues, it falls back to standard VMs.
-func (b *GCPBootstrapper) CreateInstanceWithFallback(projectID, zone string, instance *computepb.Instance, vmName string, logCh chan<- string) error {
+func (b *Bootstrapper) CreateInstanceWithFallback(projectID, zone string, instance *computepb.Instance, vmName string, logCh chan<- string) error {
 	err := b.GCPClient.CreateInstance(projectID, zone, instance)
 	if err == nil {
 		return nil
@@ -495,7 +543,7 @@ func (b *GCPBootstrapper) CreateInstanceWithFallback(projectID, zone string, ins
 // waitForInstanceRunning polls GetInstance until the instance status is RUNNING
 // and its internal IP (and external IP, when needsExternalIP is true) are populated.
 // It returns the ready instance or an error if the deadline is exceeded.
-func (b *GCPBootstrapper) waitForInstanceRunning(projectID, zone, name string, needsExternalIP bool) (*computepb.Instance, error) {
+func (b *Bootstrapper) waitForInstanceRunning(projectID, zone, name string, needsExternalIP bool) (*computepb.Instance, error) {
 	const (
 		maxAttempts  = 60
 		pollInterval = 5 * time.Second
@@ -550,7 +598,7 @@ func validVMNames(defs []VMDef) []string {
 }
 
 // RestartVM restarts a single stopped or terminated VM by a name defined for this environment.
-func (b *GCPBootstrapper) RestartVM(name string) error {
+func (b *Bootstrapper) RestartVM(name string) error {
 	defs := VMDefsForEnv(b.Env)
 
 	vm := findVMDef(defs, name)
@@ -598,7 +646,7 @@ func (b *GCPBootstrapper) RestartVM(name string) error {
 }
 
 // RestartVMs restarts all stopped or terminated VMs of the environment, across every data center.
-func (b *GCPBootstrapper) RestartVMs() error {
+func (b *Bootstrapper) RestartVMs() error {
 	var errs []error
 
 	for _, vm := range VMDefsForEnv(b.Env) {
@@ -615,7 +663,7 @@ func (b *GCPBootstrapper) RestartVMs() error {
 }
 
 // ReadSSHKey reads an SSH key file, expanding ~ in the path
-func (b *GCPBootstrapper) ReadSSHKey(path string) (string, error) {
+func (b *Bootstrapper) ReadSSHKey(path string) (string, error) {
 	realPath := util.ExpandPath(path)
 
 	data, err := b.fw.ReadFile(realPath)
@@ -633,7 +681,7 @@ func (b *GCPBootstrapper) ReadSSHKey(path string) (string, error) {
 
 // GetNodeByName returns the node by the given name
 // Returns an error if gce instance is not found
-func (b *GCPBootstrapper) GetNodeByName(name string) (*node.Node, error) {
+func (b *Bootstrapper) GetNodeByName(name string) (*node.Node, error) {
 	existingInstance, err := b.GCPClient.GetInstance(b.Env.ProjectID, b.Env.Zone, name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instance %s: %w", name, err)

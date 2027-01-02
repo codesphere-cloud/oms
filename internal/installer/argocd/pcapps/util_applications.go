@@ -3,13 +3,18 @@
 
 package pcapps
 
-import (
-	"github.com/codesphere-cloud/oms/internal/installer"
-	"github.com/codesphere-cloud/oms/internal/installer/files"
+import "github.com/codesphere-cloud/oms/internal/installer/files"
+
+// Keys under `applications` in the pc-applications values of the managed service backends whose
+// values oms derives only for in-cluster installs.
+const (
+	MsBackendClickHouse = "ms-backend-clickhouse"
+	MsBackendK8s        = "ms-backend-k8s"
+	MsBackendPostgres   = "ms-backend-postgres"
 )
 
 // applicationValues returns the pc-applications values of one chart of the PC installer:
-// `enabled: false` when the run does not install it, otherwise its values under `valuesObject`
+// `enabled: false` when the config does not request it, otherwise its values under `valuesObject`
 // with `enabled` left to the pc-applications default. A chart that is installed and has no values
 // gets no entry.
 func applicationValues(name string, installed bool, values files.ChartValues) files.ChartValues {
@@ -21,12 +26,6 @@ func applicationValues(name string, installed bool, values files.ChartValues) fi
 	default:
 		return files.ChartValues{"applications": files.ChartValues{}}
 	}
-}
-
-// stepRuns reports whether the run executes the installer step, which neither skipSteps nor
-// operations.skip of the config skip.
-func stepRuns(config *files.RootConfig, skipSteps []string, step string) bool {
-	return !installer.IsStepSkipped(*config, skipSteps, step)
 }
 
 // enabled mirrors the installer's isComponentEnabled: a component without `enabled` is enabled.

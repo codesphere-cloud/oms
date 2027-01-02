@@ -1,9 +1,16 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer_test
+package k0s_test
 
-import "github.com/codesphere-cloud/oms/internal/installer/files"
+import (
+	"os"
+
+	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/util"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
 
 // newTestConfig creates a minimal RootConfig for testing.
 // Pass control plane IPs as variadic args; omit for nil ControlPlanes.
@@ -26,4 +33,15 @@ func newTestConfig(name string, managed bool, ips ...string) *files.RootConfig {
 			ControlPlanes:       nodes,
 		},
 	}
+}
+
+// FileIO.Create returns *os.File. A pipe gives the downloader a closable
+// destination without creating a file on disk.
+func downloadSink() *os.File {
+	reader, writer, err := os.Pipe()
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(util.CloseFileIgnoreError, reader)
+	DeferCleanup(util.CloseFileIgnoreError, writer)
+
+	return writer
 }
