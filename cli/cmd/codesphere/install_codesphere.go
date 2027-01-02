@@ -82,7 +82,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(c.Opts, installer.NewConfig())
+	effectiveOpts, cfg, cleanup, err := prepareInstall(c.Opts)
 	if err != nil {
 		return err
 	}
@@ -209,6 +209,38 @@ func validateInstallCodesphereVault(opts *InstallCodesphereOpts) error {
 
 	if err := vault.ValidateSecretName(opts.VaultSecretName); err != nil {
 		return fmt.Errorf("failed to validate --vault-secret-name: %w", err)
+	}
+
+	return nil
+}
+
+// prepareInstall merges the config files and checks the registry, which every install command does
+// before it touches the package or a phase. On success the caller runs the returned cleanup.
+func prepareInstall(opts *InstallCodesphereOpts) (*InstallCodesphereOpts, files.RootConfig, func(), error) {
+	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(opts, installer.NewConfig())
+	if err != nil {
+		return nil, files.RootConfig{}, nil, err
+	}
+
+	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
+		cleanup()
+
+		return nil, files.RootConfig{}, nil, err
+	}
+
+	return effectiveOpts, cfg, cleanup, nil
+}
+
+// checkInstallRegistry fails before the package download and any phase when the merged config or
+// the vault lack the registry the installation pulls its charts and images from.
+func checkInstallRegistry(opts *InstallCodesphereOpts, cfg files.RootConfig) error {
+	installVault, err := installer.LoadInstallVault(opts.Vault, opts.PrivKey, opts.VaultType, cfg)
+	if err != nil {
+		return fmt.Errorf("failed to load the vault to check the registry: %w", err)
+	}
+
+	if problems := installer.RegistryErrors(&cfg, installVault); len(problems) > 0 {
+		return fmt.Errorf("registry check failed: %s", strings.Join(problems, "; "))
 	}
 
 	return nil

@@ -5,8 +5,6 @@ package codesphere_test
 
 import (
 	"context"
-	"os"
-	"runtime"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -51,36 +49,6 @@ var _ = Describe("InstallCodesphereCmd", func() {
 			c.Opts.LocalComponents = true
 			err := c.Run(context.Background())
 			Expect(err).To(MatchError("--local-components requires install codesphere dependencies or install codesphere platform"))
-		})
-
-		It("calls GetOmsWorkdir and fails on non-linux platform", func() {
-			c.Opts.Package = "test-package.tar.gz"
-
-			tempConfigFile, err := os.CreateTemp("", "test-config.yaml")
-			Expect(err).To(BeNil())
-
-			defer func() { _ = os.Remove(tempConfigFile.Name()) }()
-
-			_, err = tempConfigFile.WriteString("codesphere:\n  deployConfig:\n    images: {}\n")
-			Expect(err).To(BeNil())
-
-			_ = tempConfigFile.Close()
-
-			c.Opts.Configs = []string{tempConfigFile.Name()}
-
-			mockEnv.EXPECT().GetOmsWorkdir().Return("/test/workdir")
-
-			err = c.Run(context.Background())
-
-			Expect(err).To(HaveOccurred())
-
-			if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-				// Should fail with platform error on non-Linux platform
-				Expect(err.Error()).To(ContainSubstring("codesphere installation is only supported on Linux amd64"))
-			} else {
-				// On Linux amd64, it should fail on package extraction since the package doesn't exist
-				Expect(err.Error()).To(ContainSubstring("failed to extract package to workdir"))
-			}
 		})
 	})
 })

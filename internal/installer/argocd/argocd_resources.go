@@ -21,10 +21,6 @@ type Resources interface {
 	ApplyAll(ctx context.Context) error
 }
 
-// defaultOciUsername is the user of the Codesphere registry on GHCR, which is where the Helm
-// charts are pulled from unless an installation mirrors them into a registry of its own.
-const defaultOciUsername = "github"
-
 type argoCDResources struct {
 	clientset kubernetes.Interface
 
@@ -36,13 +32,12 @@ type argoCDResources struct {
 }
 
 // NewResources collects the Codesphere-managed resources an ArgoCD installation needs, above
-// all the repository credentials it pulls the Helm charts with. An empty ociUsername falls back to
-// the GHCR user.
+// all the repository credentials it pulls the Helm charts with.
 func NewResources(clientset kubernetes.Interface, dataCenterID string, ociUsername string, ociPassword string, ociRegistryURL string, gitPassword string) (Resources, error) {
 	return &argoCDResources{
 		clientset:      clientset,
 		DatacenterID:   dataCenterID,
-		OciUsername:    ociUsernameOrDefault(ociUsername),
+		OciUsername:    ociUsername,
 		OciPassword:    ociPassword,
 		OciRegistryURL: ociRegistryURL,
 		GitPassword:    gitPassword,

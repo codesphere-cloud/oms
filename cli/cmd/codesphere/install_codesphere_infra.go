@@ -33,7 +33,7 @@ func (c *InstallCodesphereInfraCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(c.Opts, installer.NewConfig())
+	effectiveOpts, cfg, cleanup, err := prepareInstall(c.Opts)
 	if err != nil {
 		return err
 	}

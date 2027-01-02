@@ -34,8 +34,4 @@ var _ = Describe("ArgoCDResources", func() {
 		Expect(secret["password"]).To(Equal("registry-password"))
 		Expect(secret["url"]).To(Equal("10.10.0.7:5000/codesphere-cloud/charts"))
 	})
-
-	It("falls back to the GHCR user when no username is configured", func() {
-		Expect(registrySecret("")["username"]).To(Equal("github"))
-	})
 })
