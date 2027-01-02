@@ -43,15 +43,11 @@ func (c *InstallCodespherePlatformCmd) Run(ctx context.Context) error {
 		return fmt.Errorf("--local-config-dir is required with --local-components")
 	}
 
-	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(c.Opts, installer.NewConfig())
+	effectiveOpts, cfg, cleanup, err := prepareInstall(c.Opts)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-
-	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
-		return err
-	}
 
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err

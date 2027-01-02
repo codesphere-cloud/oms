@@ -812,11 +812,18 @@ codesphere:
 	})
 })
 
-var _ = Describe("checkInstallRegistry", func() {
+var _ = Describe("install registry check", func() {
 	var (
-		cfg  files.RootConfig
-		opts *InstallCodesphereOpts
+		opts    *InstallCodesphereOpts
+		mockEnv *env.MockEnv
 	)
+
+	writeConfig := func(config string) {
+		configPath := filepath.Join(GinkgoT().TempDir(), "config.yaml")
+		Expect(os.WriteFile(configPath, []byte(config), 0600)).To(Succeed())
+
+		opts.Configs = []string{configPath}
+	}
 
 	// writeVault encrypts secrets into a SOPS vault the way an operator's prod.vault.yaml is.
 	writeVault := func(secrets ...files.SecretEntry) {
@@ -842,24 +849,67 @@ var _ = Describe("checkInstallRegistry", func() {
 			Skip("sops and age-keygen not available")
 		}
 
-		cfg = files.RootConfig{Registry: &files.RegistryConfig{Server: "registry.example.com"}}
-		opts = &InstallCodesphereOpts{VaultType: string(vault.TypeSOPS)}
+		// Without expectations, a command that gets past the check to the package step fails on it.
+		mockEnv = env.NewMockEnv(GinkgoT())
+		opts = &InstallCodesphereOpts{
+			GlobalOptions:   &util.GlobalOptions{},
+			Package:         "test-package.tar.gz",
+			VaultType:       string(vault.TypeSOPS),
+			VaultSecretName: vault.VaultSecretName,
+		}
+
+		writeConfig("registry:\n  server: registry.example.com\n")
+		writeVault(username, password)
 	})
 
 	It("registry server and both credentials -> passes", func() {
-		writeVault(username, password)
-		Expect(checkInstallRegistry(opts, cfg)).To(Succeed())
-	})
+		_, cfg, cleanup, err := prepareInstall(opts)
+		Expect(err).NotTo(HaveOccurred())
 
-	It("no registry server -> names registry.server", func() {
-		writeVault(username, password)
+		defer cleanup()
 
-		cfg.Registry = nil
-		Expect(checkInstallRegistry(opts, cfg)).To(MatchError(ContainSubstring("registry.server is required")))
+		Expect(cfg.Registry.Server).To(Equal("registry.example.com"))
 	})
 
 	It("no registry password -> names registryPassword", func() {
 		writeVault(username)
-		Expect(checkInstallRegistry(opts, cfg)).To(MatchError(ContainSubstring("vault secret registryPassword")))
+
+		_, _, _, err := prepareInstall(opts)
+		Expect(err).To(MatchError(ContainSubstring("vault secret registryPassword")))
+	})
+
+	It("vault that cannot be loaded -> names the vault", func() {
+		opts.Vault = ""
+
+		_, _, _, err := prepareInstall(opts)
+		Expect(err).To(MatchError(ContainSubstring("failed to load the vault to check the registry")))
+	})
+
+	Context("without a registry server", func() {
+		const registryError = "registry check failed: registry.server is required"
+
+		BeforeEach(func() {
+			writeConfig("codesphere:\n  deployConfig:\n    images: {}\n")
+		})
+
+		It("install codesphere fails before the package step", func() {
+			c := InstallCodesphereCmd{Opts: opts, Env: mockEnv}
+			Expect(c.Run(context.Background())).To(MatchError(ContainSubstring(registryError)))
+		})
+
+		It("install codesphere infra fails before the package step", func() {
+			c := InstallCodesphereInfraCmd{Opts: opts, Env: mockEnv}
+			Expect(c.Run(context.Background())).To(MatchError(ContainSubstring(registryError)))
+		})
+
+		It("install codesphere dependencies fails before the package step", func() {
+			c := InstallCodesphereDepenciesCmd{Opts: opts, Env: mockEnv}
+			Expect(c.Run(context.Background())).To(MatchError(ContainSubstring(registryError)))
+		})
+
+		It("install codesphere platform fails before the package step", func() {
+			c := InstallCodespherePlatformCmd{Opts: opts, Env: mockEnv}
+			Expect(c.Run(context.Background())).To(MatchError(ContainSubstring(registryError)))
+		})
 	})
 })

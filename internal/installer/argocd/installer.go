@@ -204,7 +204,7 @@ func (a *Installer) Install(ctx context.Context) error {
 		chartName, repoURL = a.PackageChart, ""
 	}
 
-	if err := installer.LoginChartRegistry(ctx, a.Helm, chartName, ociUsernameOrDefault(a.OciUsername), a.OciPassword); err != nil {
+	if err := installer.LoginChartRegistry(ctx, a.Helm, chartName, a.OciUsername, a.OciPassword); err != nil {
 		return fmt.Errorf("logging in to ArgoCD chart registry: %w", err)
 	}
 
@@ -342,14 +342,12 @@ func (a *Installer) imagePullSecret() (*corev1.Secret, error) {
 		host = "ghcr.io"
 	}
 
-	username := ociUsernameOrDefault(a.OciUsername)
-
 	config, err := json.Marshal(map[string]any{
 		"auths": map[string]any{
 			host: map[string]string{
-				"username": username,
+				"username": a.OciUsername,
 				"password": a.OciPassword,
-				"auth":     base64.StdEncoding.EncodeToString([]byte(username + ":" + a.OciPassword)),
+				"auth":     base64.StdEncoding.EncodeToString([]byte(a.OciUsername + ":" + a.OciPassword)),
 			},
 		},
 	})
@@ -402,14 +400,6 @@ func (a *Installer) configureRegistryCA() (map[string]any, error) {
 			},
 		},
 	}, nil
-}
-
-func ociUsernameOrDefault(username string) string {
-	if username != "" {
-		return username
-	}
-
-	return defaultOciUsername
 }
 
 func (a *Installer) install(ctx context.Context, cfg installer.ChartConfig) error {

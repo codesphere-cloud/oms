@@ -402,10 +402,11 @@ var _ = Describe("Installer.Install", func() {
 	})
 
 	Context("image pull credentials", func() {
-		It("supplies the default GHCR credentials before installing the chart", func() {
+		It("supplies the registry credentials, for ghcr.io without a registry URL, before installing the chart", func() {
+			a.OciUsername = "registry-user"
 			a.OciPassword = "registry-token"
 			provision := expectNewImagePullSecret(kube).Run(func(args mock.Arguments) {
-				expectImagePullSecret(args.Get(1).(*corev1.Secret), "ghcr.io", "github", "registry-token")
+				expectImagePullSecret(args.Get(1).(*corev1.Secret), "ghcr.io", "registry-user", "registry-token")
 			})
 
 			helmMock.EXPECT().FindRelease("argocd", "argocd").Return(nil, nil)

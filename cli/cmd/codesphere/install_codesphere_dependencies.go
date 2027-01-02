@@ -49,15 +49,11 @@ func (c *InstallCodesphereDepenciesCmd) Run(ctx context.Context) error {
 		return fmt.Errorf("--local-config-dir is required with --local-components")
 	}
 
-	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(c.Opts, installer.NewConfig())
+	effectiveOpts, cfg, cleanup, err := prepareInstall(c.Opts)
 	if err != nil {
 		return err
 	}
 	defer cleanup()
-
-	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
-		return err
-	}
 
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
 		return err
@@ -109,18 +105,13 @@ func installCodesphereDepencies(ctx context.Context, opts *InstallCodesphereOpts
 		return fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 
-	registry := ""
-	if cfg.Registry != nil {
-		registry = cfg.Registry.Server
-	}
-
 	if err := stlog.Step("Configure Codesphere image registry", func() error {
 		versionClient, err := discovery.NewDiscoveryClientForConfig(restConfig)
 		if err != nil {
 			return fmt.Errorf("failed to create Kubernetes discovery client: %w", err)
 		}
 
-		return installer.EnsureRegistryPolicy(ctx, kubeClient, registry, versionClient)
+		return installer.EnsureRegistryPolicy(ctx, kubeClient, cfg.Registry.Server, versionClient)
 	}); err != nil {
 		return fmt.Errorf("failed to configure Codesphere image registry: %w", err)
 	}
@@ -249,16 +240,11 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 	}
 
 	imageRegistry := ""
-	if cfg.Registry != nil && cfg.Registry.ReplaceImagesInBom {
+	if cfg.Registry.ReplaceImagesInBom {
 		imageRegistry = cfg.Registry.Server
 	}
 
-	registryServer := ""
-	if cfg.Registry != nil {
-		registryServer = cfg.Registry.Server
-	}
-
-	registryURL, err := installer.ChartRegistryURL(registryServer)
+	registryURL, err := installer.ChartRegistryURL(cfg.Registry.Server)
 	if err != nil {
 		return fmt.Errorf("resolving chart registry: %w", err)
 	}

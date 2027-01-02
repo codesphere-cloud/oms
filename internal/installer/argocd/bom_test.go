@@ -25,11 +25,11 @@ var _ = Describe("ArgoCD chart from BOM", func() {
 	})
 
 	It("installs the exact chart and version from the BOM with registry credentials", func() {
-		cfg, err := argocd.ConfigFromBOM(config, argocd.InstallerConfig{OciPassword: "token"})
+		cfg, err := argocd.ConfigFromBOM(config, argocd.InstallerConfig{OciUsername: "user", OciPassword: "token"})
 		Expect(err).NotTo(HaveOccurred())
 
 		helm := installer.NewMockHelmClient(GinkgoT())
-		helm.EXPECT().LoginRegistry(mock.Anything, "registry.example.com", "github", "token").Return(nil)
+		helm.EXPECT().LoginRegistry(mock.Anything, "registry.example.com", "user", "token").Return(nil)
 		helm.EXPECT().FindRelease("argocd", "argocd").Return(nil, nil)
 		helm.EXPECT().InstallChart(mock.Anything, mock.MatchedBy(func(chart installer.ChartConfig) bool {
 			return chart.ChartName == "oci://registry.example.com/charts/argocd" && chart.Version == "2.3.4" && chart.RepoURL == ""

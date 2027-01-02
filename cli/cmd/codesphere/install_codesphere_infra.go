@@ -33,7 +33,7 @@ func (c *InstallCodesphereInfraCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	effectiveOpts, cfg, cleanup, err := prepareInstallConfig(c.Opts, installer.NewConfig())
+	effectiveOpts, cfg, cleanup, err := prepareInstall(c.Opts)
 	if err != nil {
 		return err
 	}
@@ -41,10 +41,6 @@ func (c *InstallCodesphereInfraCmd) Run(ctx context.Context) error {
 
 	if cfg.InCluster() {
 		return fmt.Errorf("deployment.mode in-cluster uses an existing Kubernetes cluster; use install codesphere")
-	}
-
-	if err := checkInstallRegistry(effectiveOpts, cfg); err != nil {
-		return err
 	}
 
 	if err := ensureCodespherePackageForVersion(ctx, effectiveOpts, cfg, c.Env); err != nil {
