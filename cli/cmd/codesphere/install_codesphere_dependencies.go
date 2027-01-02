@@ -382,6 +382,12 @@ func installArgoCDAndApps(ctx context.Context, opts *InstallCodesphereOpts, cfg 
 		return fmt.Errorf("failed to wait for Gateway CRDs: %w", err)
 	}
 
+	if err := stlog.Substep("Wait for Rook CRDs", func() error {
+		return install.WaitForExternalRookCRDs(ctx)
+	}); err != nil {
+		return fmt.Errorf("failed to wait for Rook CRDs: %w", err)
+	}
+
 	return nil
 }
 

@@ -52,6 +52,12 @@ func (c RootConfig) UsesInClusterRook() bool {
 	return c.InCluster() && c.Deployment.Storage.StorageEngine(StorageExistingCSI) == StorageRookCeph
 }
 
+// UsesExternalRook reports whether the cluster connects to Ceph hosts outside Kubernetes through
+// the Rook external-cluster chart, which stays on unless rookExternalCluster disables it.
+func (c RootConfig) UsesExternalRook() bool {
+	return !c.InCluster() && (c.Cluster.RookExternalCluster == nil || c.Cluster.RookExternalCluster.Enabled)
+}
+
 // StorageEngine returns the configured engine, or the caller's default.
 func (s DeploymentStorageConfig) StorageEngine(defaultEngine string) string {
 	return cmp.Or(s.Engine, s.Provider, defaultEngine)
