@@ -8,6 +8,16 @@ import (
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// Rgw is the key of the rgw chart under `applications` in the pc-applications values.
+const Rgw = "rgw"
+
+// RgwPcAppsValues derives the pc-applications values for the opt-in standalone rgw: `enabled: false`
+// when the config does not ask for it, otherwise the override of cluster.rgw with enablement left to
+// the pc-applications default.
+func RgwPcAppsValues(config *files.RootConfig) files.ChartValues {
+	return applicationValues(Rgw, rgwInstalled(config), rgwValues(config))
+}
+
 // rgwInstalled reports whether the config deploys the opt-in standalone rgw. Mirrors setUpCluster in
 // codesphere-monorepo packages/script-lib/src/ts/private-cloud/cluster.ts.
 func rgwInstalled(config *files.RootConfig) bool {
