@@ -16,17 +16,16 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-
 	"github.com/codesphere-cloud/oms/internal/codesphere"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
 // EnsureSecrets generates all secrets required by the Helm chart that are not derived from
 // the installer configuration. Each sub-function is idempotent; the whole call is safe to
-// repeat on an already-populated vault.
-func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig) error {
-	if err := EnsureAuthKeys(vault); err != nil {
+// repeat on an already-populated vault. sshKeyType only applies to SSH keys the vault does not
+// have yet.
+func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig, sshKeyType SSHKeyType) error {
+	if err := EnsureAuthKeys(vault, config); err != nil {
 		return fmt.Errorf("ensure auth keys: %w", err)
 	}
 
@@ -34,15 +33,15 @@ func EnsureSecrets(vault *files.InstallVault, config *files.RootConfig) error {
 		return fmt.Errorf("ensure ingress CA: %w", err)
 	}
 
-	if err := EnsureCephSSHKeys(vault, &config.Ceph); err != nil {
+	if err := EnsureCephSSHKeys(vault, &config.Ceph, sshKeyType); err != nil {
 		return fmt.Errorf("ensure ceph SSH keys: %w", err)
 	}
 
-	if err := EnsureSshWorkspaceProxyHostKey(vault); err != nil {
+	if err := EnsureSSHWorkspaceProxyHostKey(vault, sshKeyType); err != nil {
 		return fmt.Errorf("ensure ssh workspace proxy host key: %w", err)
 	}
 
-	if config.Postgres.Primary != nil {
+	if config.Postgres.Primary != nil && config.Postgres.Mode != files.PostgresModeInCluster {
 		if err := EnsurePostgresSecrets(vault, &config.Postgres); err != nil {
 			return fmt.Errorf("ensure postgres secrets: %w", err)
 		}
@@ -98,54 +97,16 @@ var codesphereServiceUsers = []serviceUser{
 	{tokenName: "teamServiceUserToken", serviceID: "team-service", email: "team.service@codesphere.com"},
 }
 
-// EnsureServiceAccountTokens signs RS512 JWTs for all Codesphere internal service accounts
-// and stores them in vault. Requires tokenPrivateKey to already be present (call EnsureAuthKeys
-// first). Idempotent: skips if authServiceUserToken already exists.
-func EnsureServiceAccountTokens(vault *files.InstallVault) error {
-	privKeyEntry := vault.GetSecret(files.SecretTokenPrivateKey)
-	if privKeyEntry == nil || privKeyEntry.File == nil {
-		return fmt.Errorf("tokenPrivateKey not found in vault; call EnsureAuthKeys first")
-	}
-
-	rsaKey, err := ParseRSAPrivateKey(privKeyEntry.File.Content)
+// EnsureAuthKeys generates token signing and domain-auth keys when absent.
+// Existing token keys select the algorithm unless one is explicitly configured.
+func EnsureAuthKeys(vault *files.InstallVault, config *files.RootConfig) error {
+	algorithm, err := ResolveTokenAlgorithm(vault, config)
 	if err != nil {
-		return fmt.Errorf("parse tokenPrivateKey: %w", err)
+		return err
 	}
 
-	expiresAt := time.Now().Add(serviceAccountTokenExpiry)
-
-	for _, su := range codesphereServiceUsers {
-		claims := jwt.MapClaims{
-			"userId":               -1,
-			"firstName":            su.serviceID,
-			"lastName":             "",
-			"avatarId":             "",
-			"serviceId":            su.serviceID,
-			"authenticationMethod": "service",
-			"email":                su.email,
-			"exp":                  expiresAt.Unix(),
-			"iat":                  time.Now().Unix(),
-		}
-
-		token, err := jwt.NewWithClaims(jwt.SigningMethodRS512, claims).SignedString(rsaKey)
-		if err != nil {
-			return fmt.Errorf("sign token for %s: %w", su.tokenName, err)
-		}
-
-		vault.SetSecret(files.SecretEntry{
-			Name:   su.tokenName,
-			Fields: &files.SecretFields{Password: token},
-		})
-	}
-
-	return nil
-}
-
-// EnsureAuthKeys generates RSA-4096 token keys and EC P-256 domain-auth keys in
-// PKCS8/SPKI PEM format if not already present. Each key pair is checked independently.
-func EnsureAuthKeys(vault *files.InstallVault) error {
 	if vault.GetSecret(files.SecretTokenPrivateKey) == nil {
-		tokenPriv, tokenPub, err := generateRSAPKCS8KeyPair(4096)
+		tokenPriv, tokenPub, err := generateTokenKeyPair(algorithm)
 		if err != nil {
 			return fmt.Errorf("generate token key pair: %w", err)
 		}
@@ -273,7 +234,7 @@ func EnsureNixSigningKeys(vault *files.InstallVault, host string) error {
 // the installer config. Idempotent: a value the vault already holds is kept.
 func EnsureDefaultSecrets(vault *files.InstallVault) error {
 	// Unused in private cloud, but the chart does not render without a value.
-	setPasswordIfEmpty(vault, files.SecretDigitalOceanApiToken, "dummy")
+	setPasswordIfEmpty(vault, files.SecretDigitalOceanAPIToken, "dummy")
 
 	for _, name := range optionalPasswordSecrets {
 		setPasswordIfAbsent(vault, name, "dummy")
@@ -305,37 +266,37 @@ func EnsureDefaultSecrets(vault *files.InstallVault) error {
 // optionalPasswordSecrets are set to "dummy" only when absent. They are not required for
 // private cloud but must be present for the Helm chart to render.
 var optionalPasswordSecrets = []string{
-	files.SecretGithubAppsClientId,
+	files.SecretGithubAppsClientID,
 	files.SecretGithubAppsClientSecret,
-	files.SecretGitlabAppClientId,
+	files.SecretGitlabAppClientID,
 	files.SecretGitlabAppClientSecret,
-	files.SecretBitbucketAppsClientId,
+	files.SecretBitbucketAppsClientID,
 	files.SecretBitbucketAppsClientSecret,
-	files.SecretAzureDevOpsAppClientId,
+	files.SecretAzureDevOpsAppClientID,
 	files.SecretAzureDevOpsAppClientSecret,
-	files.SecretGoogleCloudVmImagesPrivateKey,
-	files.SecretGoogleClientId,
+	files.SecretGoogleCloudVMImagesPrivateKey,
+	files.SecretGoogleClientID,
 	files.SecretGoogleClientSecret,
 	files.SecretGoogleCloudAvatarBucket,
 	files.SecretGoogleCloudAvatarClientEmail,
-	files.SecretGoogleCloudAvatarProjectId,
-	files.SecretGitHubClientId,
+	files.SecretGoogleCloudAvatarProjectID,
+	files.SecretGitHubClientID,
 	files.SecretGitHubClientSecret,
-	files.SecretGitlabClientId,
+	files.SecretGitlabClientID,
 	files.SecretGitlabClientSecret,
-	files.SecretBitbucketClientId,
+	files.SecretBitbucketClientID,
 	files.SecretBitbucketClientSecret,
 	files.SecretRecaptchaKey,
 	files.SecretRecaptchaSecret,
 	files.SecretRecaptchaKeyV3,
 	files.SecretRecaptchaSecretV3,
 	files.SecretRecaptchaClientEmailV3,
-	files.SecretRecaptchaProjectIdV3,
+	files.SecretRecaptchaProjectIDV3,
 	files.SecretStripeWebhookEndpointSecret,
 	files.SecretStripePublishableKey,
 	files.SecretStripeSecretKey,
 	files.SecretOpenBaoPassword,
-	files.SecretOpenfgaDbBackupAccessKeyId,
+	files.SecretOpenfgaDbBackupAccessKeyID,
 	files.SecretOpenfgaDbBackupSecretAccessKey,
 }
 
@@ -367,19 +328,19 @@ func setPasswordIfAbsent(vault *files.InstallVault, name, password string) {
 func generateRSAPKCS8KeyPair(bits int) (privatePEM, publicPEM string, err error) {
 	key, err := rsa.GenerateKey(rand.Reader, bits)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate RSA key: %w", err)
 	}
 
 	pkcs8Bytes, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("marshal PKCS8 private key: %w", err)
 	}
 
 	privatePEM = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8Bytes}))
 
 	spkiBytes, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	if err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("marshal public key: %w", err)
 	}
 
 	publicPEM = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spkiBytes}))
@@ -411,18 +372,19 @@ func EnsureIngressCA(vault *files.InstallVault, cluster *files.ClusterConfig) er
 
 // EnsureCephSSHKeys generates the Ceph SSH key pair if not already present in vault.
 // The private key is written to vault; the public key is set on ceph.CephAdmSSHKey.PublicKey.
-func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig) error {
-	if vault.GetSecret(files.SecretCephSshPrivateKey) != nil {
+func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig, keyType SSHKeyType) error {
+	if vault.GetSecret(files.SecretCephSSHPrivateKey) != nil {
 		return nil
 	}
 
-	privKey, pubKey, err := GenerateSSHKeyPair()
+	privKey, pubKey, err := GenerateSSHKeyPair(keyType)
 	if err != nil {
 		return fmt.Errorf("generate ceph SSH keys: %w", err)
 	}
 
 	vault.SetSecret(files.SecretEntry{
-		Name: files.SecretCephSshPrivateKey,
+		Name: files.SecretCephSSHPrivateKey,
+		// The file name predates the key type switch; consumers read the secret by name.
 		File: &files.SecretFile{Name: "id_rsa", Content: privKey},
 	})
 
@@ -431,21 +393,21 @@ func EnsureCephSSHKeys(vault *files.InstallVault, ceph *files.CephConfig) error 
 	return nil
 }
 
-// EnsureSshWorkspaceProxyHostKey generates the SSH host key for the SSH workspace proxy if not
+// EnsureSSHWorkspaceProxyHostKey generates the SSH host key for the SSH workspace proxy if not
 // already present in vault. Only the private key is stored (as key.pem); the matching public key
 // is derived by the proxy at runtime.
-func EnsureSshWorkspaceProxyHostKey(vault *files.InstallVault) error {
-	if vault.GetSecret(files.SecretSshWorkspaceProxyHostKey) != nil {
+func EnsureSSHWorkspaceProxyHostKey(vault *files.InstallVault, keyType SSHKeyType) error {
+	if vault.GetSecret(files.SecretSSHWorkspaceProxyHostKey) != nil {
 		return nil
 	}
 
-	privKey, _, err := GenerateSSHKeyPair()
+	privKey, _, err := GenerateSSHKeyPair(keyType)
 	if err != nil {
 		return fmt.Errorf("generate ssh workspace proxy host key: %w", err)
 	}
 
 	vault.SetSecret(files.SecretEntry{
-		Name: files.SecretSshWorkspaceProxyHostKey,
+		Name: files.SecretSSHWorkspaceProxyHostKey,
 		File: &files.SecretFile{Name: "key.pem", Content: privKey},
 	})
 
@@ -521,6 +483,7 @@ func EnsurePostgresSecrets(vault *files.InstallVault, postgres *files.PostgresCo
 	return nil
 }
 
+// EnsurePostgresUsers adds a username and a generated password to the vault for each Postgres service that has none yet.
 func EnsurePostgresUsers(vault *files.InstallVault) error {
 	for _, svc := range codesphere.PostgresServices {
 		svcPwd, err := GeneratePassword(32)

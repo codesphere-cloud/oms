@@ -9,7 +9,7 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
-	. "github.com/codesphere-cloud/oms/internal/util/testing"
+	inttesting "github.com/codesphere-cloud/oms/internal/util/testing"
 )
 
 var _ = Describe("ConfigManagerProfile", func() {
@@ -22,7 +22,7 @@ var _ = Describe("ConfigManagerProfile", func() {
 	Describe("ApplyProfile", func() {
 		Context("with dev profile", func() {
 			It("should configure single-node development setup", func() {
-				err := manager.ApplyProfile(installer.PROFILE_DEV)
+				err := manager.ApplyProfile(installer.ProfileDev)
 				Expect(err).ToNot(HaveOccurred())
 
 				config := manager.GetInstallConfig()
@@ -43,15 +43,15 @@ var _ = Describe("ConfigManagerProfile", func() {
 			It("keeps an existing Codesphere public IP", func() {
 				manager.GetInstallConfig().Codesphere.PublicIP = "203.0.113.10"
 
-				Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+				Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 				Expect(manager.GetInstallConfig().Codesphere.PublicIP).To(Equal("203.0.113.10"))
 			})
 
 			It("uses one replica and explicit zero requests for every Codesphere service", func() {
-				Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+				Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
-				global := MustMap[any](manager.GetInstallConfig().Codesphere.Override["global"])
+				global := inttesting.MustMap[any](manager.GetInstallConfig().Codesphere.Override["global"])
 				Expect(global["services"]).To(HaveEach(And(
 					HaveKeyWithValue("replicas", 1),
 					HaveKeyWithValue("requests", map[string]string{"cpu": "0", "memory": "0"}),
@@ -59,7 +59,7 @@ var _ = Describe("ConfigManagerProfile", func() {
 			})
 
 			It("should set managed Kubernetes configuration", func() {
-				err := manager.ApplyProfile(installer.PROFILE_DEV)
+				err := manager.ApplyProfile(installer.ProfileDev)
 				Expect(err).ToNot(HaveOccurred())
 
 				config := manager.GetInstallConfig()
@@ -70,12 +70,12 @@ var _ = Describe("ConfigManagerProfile", func() {
 
 		Context("with development profile", func() {
 			It("should apply development profile as alias for dev", func() {
-				err := manager.ApplyProfile(installer.PROFILE_DEVELOPMENT)
+				err := manager.ApplyProfile(installer.ProfileDevelopment)
 				Expect(err).ToNot(HaveOccurred())
 
 				config := manager.GetInstallConfig()
 				Expect(config.Datacenter.Name).To(Equal("dev"))
-				global := MustMap[any](config.Codesphere.Override["global"])
+				global := inttesting.MustMap[any](config.Codesphere.Override["global"])
 				Expect(global["services"]).To(HaveEach(HaveKeyWithValue("replicas", 1)))
 				Expect(getAuthServiceRequests(config)).To(Equal(map[string]string{"cpu": "0", "memory": "0"}))
 			})
@@ -91,9 +91,9 @@ var _ = Describe("ConfigManagerProfile", func() {
 
 		Context("common configuration across all profiles", func() {
 			profiles := []string{
-				installer.PROFILE_DEV,
-				installer.PROFILE_PROD,
-				installer.PROFILE_MINIMAL,
+				installer.ProfileDev,
+				installer.ProfileProd,
+				installer.ProfileMinimal,
 			}
 
 			for _, profile := range profiles {
@@ -181,7 +181,7 @@ var _ = Describe("ConfigManagerProfile", func() {
 		})
 
 		Context("CloudNativePG operator", func() {
-			for _, profile := range []string{installer.PROFILE_DEV, installer.PROFILE_MINIMAL, installer.PROFILE_PROD} {
+			for _, profile := range []string{installer.ProfileDev, installer.ProfileMinimal, installer.ProfileProd} {
 				It("with an empty config, applying the "+profile+" profile enables the pgOperator and barman plugin", func() {
 					Expect(manager.ApplyProfile(profile)).To(Succeed())
 
@@ -195,7 +195,7 @@ var _ = Describe("ConfigManagerProfile", func() {
 			It("with an explicitly disabled pgOperator, applying the dev profile keeps it disabled", func() {
 				manager.GetInstallConfig().Cluster.PgOperator = &files.PgOperatorConfig{Enabled: false}
 
-				Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+				Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 				Expect(manager.GetInstallConfig().Cluster.PgOperator.Enabled).To(BeFalse())
 			})
@@ -207,11 +207,11 @@ var _ = Describe("ConfigManagerProfile", func() {
 				prodManager := newPlainInstallConfigManager()
 				minimalManager := newPlainInstallConfigManager()
 
-				err := devManager.ApplyProfile(installer.PROFILE_DEV)
+				err := devManager.ApplyProfile(installer.ProfileDev)
 				Expect(err).ToNot(HaveOccurred())
-				err = prodManager.ApplyProfile(installer.PROFILE_PROD)
+				err = prodManager.ApplyProfile(installer.ProfileProd)
 				Expect(err).ToNot(HaveOccurred())
-				err = minimalManager.ApplyProfile(installer.PROFILE_MINIMAL)
+				err = minimalManager.ApplyProfile(installer.ProfileMinimal)
 				Expect(err).ToNot(HaveOccurred())
 
 				Expect(devManager.GetInstallConfig().Datacenter.Name).To(Equal("dev"))
@@ -224,11 +224,11 @@ var _ = Describe("ConfigManagerProfile", func() {
 				prodManager := newPlainInstallConfigManager()
 				minimalManager := newPlainInstallConfigManager()
 
-				err := devManager.ApplyProfile(installer.PROFILE_DEV)
+				err := devManager.ApplyProfile(installer.ProfileDev)
 				Expect(err).ToNot(HaveOccurred())
-				err = prodManager.ApplyProfile(installer.PROFILE_PROD)
+				err = prodManager.ApplyProfile(installer.ProfileProd)
 				Expect(err).ToNot(HaveOccurred())
-				err = minimalManager.ApplyProfile(installer.PROFILE_MINIMAL)
+				err = minimalManager.ApplyProfile(installer.ProfileMinimal)
 				Expect(err).ToNot(HaveOccurred())
 
 				Expect(devManager.GetInstallConfig().Datacenter.Name).To(Equal("dev"))
@@ -255,11 +255,11 @@ var _ = Describe("ConfigManagerProfile", func() {
 				prodManager := newPlainInstallConfigManager()
 				minimalManager := newPlainInstallConfigManager()
 
-				err := devManager.ApplyProfile(installer.PROFILE_DEV)
+				err := devManager.ApplyProfile(installer.ProfileDev)
 				Expect(err).ToNot(HaveOccurred())
-				err = prodManager.ApplyProfile(installer.PROFILE_PROD)
+				err = prodManager.ApplyProfile(installer.ProfileProd)
 				Expect(err).ToNot(HaveOccurred())
-				err = minimalManager.ApplyProfile(installer.PROFILE_MINIMAL)
+				err = minimalManager.ApplyProfile(installer.ProfileMinimal)
 				Expect(err).ToNot(HaveOccurred())
 
 				plan := func(mgr installer.InstallConfigManager) files.WorkspacePlan {
@@ -281,16 +281,16 @@ var _ = Describe("ConfigManagerProfile", func() {
 
 	Describe("Profile Constants", func() {
 		It("should have correct profile constant values", func() {
-			Expect(installer.PROFILE_DEV).To(Equal("dev"))
-			Expect(installer.PROFILE_DEVELOPMENT).To(Equal("development"))
-			Expect(installer.PROFILE_PROD).To(Equal("prod"))
-			Expect(installer.PROFILE_PRODUCTION).To(Equal("production"))
-			Expect(installer.PROFILE_MINIMAL).To(Equal("minimal"))
+			Expect(installer.ProfileDev).To(Equal("dev"))
+			Expect(installer.ProfileDevelopment).To(Equal("development"))
+			Expect(installer.ProfileProd).To(Equal("prod"))
+			Expect(installer.ProfileProduction).To(Equal("production"))
+			Expect(installer.ProfileMinimal).To(Equal("minimal"))
 		})
 	})
 })
 
 func getAuthServiceRequests(config *files.RootConfig) map[string]string {
-	authService := MustMap[any](MustMap[any](MustMap[any](config.Codesphere.Override["global"])["services"])["auth_service"])
-	return MustMap[string](authService["requests"])
+	authService := inttesting.MustMap[any](inttesting.MustMap[any](inttesting.MustMap[any](config.Codesphere.Override["global"])["services"])["auth_service"])
+	return inttesting.MustMap[string](authService["requests"])
 }

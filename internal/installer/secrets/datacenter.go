@@ -21,7 +21,7 @@ var DataCenterScopedSecretNames = []string{
 	// Cluster ingress CA — paired with cluster.certificates.ca.certPem.
 	files.SecretSelfSignedCaKeyPem,
 	// cephadm SSH key — paired with ceph.cephAdmSshKey.publicKey.
-	files.SecretCephSshPrivateKey,
+	files.SecretCephSSHPrivateKey,
 	// Written by the installer's kubernetes step; points at one cluster's API server.
 	files.SecretKubeConfig,
 	// ACME external account binding — paired with codesphere.certIssuer.acme.eabKeyId.

@@ -18,7 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/codesphere-cloud/oms/cli/cmd/util"
-	"github.com/codesphere-cloud/oms/internal/installer"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -43,7 +43,7 @@ type CleanupK0sOpts struct {
 
 // RunE removes k0s from all nodes of the install-config via SSH
 func (c *CleanupK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
-	config, err := installer.LoadManagedInstallConfig(c.Opts.InstallConfig)
+	config, err := k0sinstaller.LoadManagedInstallConfig(c.Opts.InstallConfig)
 	if err != nil {
 		return fmt.Errorf("failed to clean up k0s: %w", err)
 	}
@@ -51,7 +51,7 @@ func (c *CleanupK0sCmd) RunE(cmd *cobra.Command, _ []string) error {
 	nodeClient := node.NewSSHNodeClient(cmd.Context(), !c.Opts.Verbose)
 
 	var nodes []*node.Node
-	for _, ip := range installer.K0sCleanupNodeIPs(config) {
+	for _, ip := range k0sinstaller.CleanupNodeIPs(config) {
 		nodes = append(nodes, &node.Node{
 			FileIO:     c.FileWriter,
 			KeyPath:    intutil.ExpandPath(c.Opts.SSHKeyPath),
@@ -128,7 +128,7 @@ func (c *CleanupK0sCmd) CleanupK0s(ctx context.Context, nodes []*node.Node) erro
 
 		log.Printf("Cleaning up k0s on %s...", n.GetName())
 
-		if err := n.RunSSHCommand("root", installer.K0sCleanupScript()); err != nil {
+		if err := n.RunSSHCommand("root", k0sinstaller.CleanupScript()); err != nil {
 			errs = append(errs, fmt.Errorf("failed to clean up k0s on %s: %w", n.GetName(), err))
 			continue
 		}
@@ -144,7 +144,7 @@ func (c *CleanupK0sCmd) CleanupK0s(ctx context.Context, nodes []*node.Node) erro
 
 			log.Printf("Rebooting %s...", n.GetName())
 
-			if err := n.RunSSHCommand("root", installer.K0sRebootCommand); err != nil {
+			if err := n.RunSSHCommand("root", k0sinstaller.K0sRebootCommand); err != nil {
 				errs = append(errs, fmt.Errorf("failed to reboot %s: %w", n.GetName(), err))
 			}
 		}

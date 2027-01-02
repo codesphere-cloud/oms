@@ -371,6 +371,32 @@ codesphere:
 		})
 	})
 
+	Describe("Ceph SSH user", func() {
+		It("config with ceph.sshUser -> keeps it through unmarshal and marshal", func() {
+			var cfg files.RootConfig
+			Expect(cfg.Unmarshal([]byte("ceph:\n  sshUser: cephadmin\n"))).To(Succeed())
+			Expect(cfg.Ceph.SSHUser).To(Equal("cephadmin"))
+
+			data, err := cfg.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+
+			var raw map[string]interface{}
+			Expect(yaml.Unmarshal(data, &raw)).To(Succeed())
+			Expect(raw["ceph"]).To(HaveKeyWithValue("sshUser", "cephadmin"))
+		})
+
+		It("config without ceph.sshUser -> marshals without the key", func() {
+			cfg := files.RootConfig{}
+
+			data, err := cfg.Marshal()
+			Expect(err).NotTo(HaveOccurred())
+
+			var raw map[string]interface{}
+			Expect(yaml.Unmarshal(data, &raw)).To(Succeed())
+			Expect(raw["ceph"]).NotTo(HaveKey("sshUser"))
+		})
+	})
+
 	Describe("ACME config structure", func() {
 		// Verifies the marshaled YAML matches the structure documented at:
 		// https://docs.codesphere.com/private-cloud/cluster-ingress-ca-options

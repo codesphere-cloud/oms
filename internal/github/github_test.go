@@ -16,14 +16,14 @@ import (
 var _ = Describe("Github", func() {
 	Describe("GetSSHKeysFromGitHubTeam", func() {
 		var (
-			mockGitHubClient *github.MockGitHubClient
+			mockGitHubClient *github.MockClient
 			org              string
 			teamSlug         string
 		)
 
 		Context("when org and team slug are provided", func() {
 			BeforeEach(func() {
-				mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+				mockGitHubClient = github.NewMockClient(GinkgoT())
 				org = "example-org"
 				teamSlug = "dev"
 			})

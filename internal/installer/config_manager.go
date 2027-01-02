@@ -12,14 +12,18 @@ import (
 
 	"github.com/codesphere-cloud/oms/internal/configtemplating"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/secrets"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/util"
 )
 
+// IsValidIP reports whether ip is a valid IPv4 or IPv6 address.
 func IsValidIP(ip string) bool {
 	return net.ParseIP(ip) != nil
 }
 
+// InstallConfigManager creates, loads, validates and writes the install config and its vault.
+//
 //mockery:generate: true
 type InstallConfigManager interface {
 	// Profile management
@@ -42,12 +46,13 @@ type InstallConfigManager interface {
 	CollectInteractively(ctx context.Context) error
 
 	// Output
-	GenerateSecrets() error
+	GenerateSecrets(sshKeyType secrets.SSHKeyType) error
 	WriteInstallConfig(configPath string, withComments bool) error
 	WriteVault(vaultPath string, withComments bool) error
 	WriteUnencryptedVault(vaultPath string, withComments bool) error
 }
 
+// InstallConfig is the InstallConfigManager for an install config and its vault.
 type InstallConfig struct {
 	fileIO      util.FileIO
 	Config      *files.RootConfig
@@ -102,6 +107,7 @@ func (g *InstallConfig) vaultStore(path string, comments bool, t vault.Type) (va
 	return vault, nil
 }
 
+// LoadInstallConfigFromFile reads the install config at configPath, resolving its secret references from the vault.
 func (g *InstallConfig) LoadInstallConfigFromFile(configPath string) error {
 	data, err := g.fileIO.ReadFile(configPath)
 	if err != nil {
@@ -112,7 +118,7 @@ func (g *InstallConfig) LoadInstallConfigFromFile(configPath string) error {
 
 	data, err = configtemplating.RenderInstallConfigTemplate(data, store)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to render install config template: %w", err)
 	}
 
 	config := files.NewRootConfig()
@@ -150,6 +156,7 @@ func (g *InstallConfig) loadVault(vaultPath string, load func(vault.Vault) (*fil
 	return nil
 }
 
+// ValidateInstallConfig checks the install config and returns the problems found, if any.
 func (g *InstallConfig) ValidateInstallConfig() []string {
 	if g.Config == nil {
 		return []string{"config not set, cannot validate"}
@@ -165,44 +172,33 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 		errors = append(errors, "datacenter name is required")
 	}
 
-	if err := g.Config.ValidateDataCenters(); err != nil {
+	err := g.Config.ValidateDataCenters()
+	if err != nil {
 		errors = append(errors, err.Error())
 	}
 
-	if g.Config.Postgres.Mode == "" {
-		errors = append(errors, "postgres mode is required (install or external)")
-	} else if g.Config.Postgres.Mode != "install" && g.Config.Postgres.Mode != "external" {
-		errors = append(errors, fmt.Sprintf("invalid postgres mode: %s (must be 'install' or 'external')", g.Config.Postgres.Mode))
+	err = g.Config.Deployment.Validate()
+	if err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	switch g.Config.Postgres.Mode {
-	case "install":
-		if err := validatePostgresServerAddress(g.Config.Postgres); err != nil {
-			errors = append(errors, err.Error())
-		}
-
-		if g.Config.Postgres.Primary == nil {
-			errors = append(errors, "postgres primary configuration is required when mode is 'install'")
-		} else {
-			if g.Config.Postgres.Primary.IP == "" {
-				errors = append(errors, "postgres primary IP is required")
-			}
-
-			if g.Config.Postgres.Primary.Hostname == "" {
-				errors = append(errors, "postgres primary hostname is required")
-			}
-		}
-	case "external":
-		if g.Config.Postgres.ServerAddress == "" {
-			errors = append(errors, "postgres server address is required when mode is 'external'")
-		}
+	err = g.Config.Postgres.ValidateMigrationMode()
+	if err != nil {
+		errors = append(errors, err.Error())
 	}
 
-	if len(g.Config.Ceph.Hosts) == 0 {
+	errors = append(errors, validatePostgresDeployment(g.Config.Postgres, g.Config.InCluster())...)
+
+	if !g.Config.InCluster() && len(g.Config.Ceph.Hosts) == 0 {
 		errors = append(errors, "at least one Ceph host is required")
 	}
 
-	for _, host := range g.Config.Ceph.Hosts {
+	cephHosts := g.Config.Ceph.Hosts
+	if g.Config.InCluster() {
+		cephHosts = nil
+	}
+
+	for _, host := range cephHosts {
 		if !IsValidIP(host.IPAddress) {
 			errors = append(errors, fmt.Sprintf("invalid Ceph host IP: %s", host.IPAddress))
 		}
@@ -274,8 +270,59 @@ func (g *InstallConfig) ValidateInstallConfig() []string {
 	errors = append(errors, validateWorkspaceImageBuilds(g.Config)...)
 
 	// OpenFGA's database is a CloudNativePG cluster; without the operator's CRDs ArgoCD cannot sync it.
-	if pg := g.Config.Cluster.PgOperator; pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
+	if pg := g.Config.Cluster.PgOperator; !g.Config.InCluster() && pg != nil && !pg.Enabled && !pg.ManagedExternally && g.Config.Codesphere.OpenFga.DeploysOpenFga() {
 		errors = append(errors, "cluster.pgOperator.enabled must be true when this data center deploys OpenFGA (codesphere.openFga.deploy unset or true), unless cluster.pgOperator.managedExternally is true")
+	}
+
+	return errors
+}
+
+func validatePostgresDeployment(config files.PostgresConfig, inCluster bool) []string {
+	if inCluster {
+		err := config.ValidateForInClusterDeployment()
+		if err != nil {
+			return []string{err.Error()}
+		}
+
+		return nil
+	}
+
+	switch config.Mode {
+	case "":
+		return []string{"postgres mode is required (install, external or in-cluster)"}
+	case "install":
+		return validateInstalledPostgres(config)
+	case "external":
+		if config.ServerAddress == "" {
+			return []string{"postgres server address is required when mode is 'external'"}
+		}
+
+		return nil
+	case files.PostgresModeInCluster:
+		return nil
+	default:
+		return []string{fmt.Sprintf("invalid postgres mode: %s (must be 'install', 'external' or 'in-cluster')", config.Mode)}
+	}
+}
+
+func validateInstalledPostgres(config files.PostgresConfig) []string {
+	var errors []string
+
+	err := validatePostgresServerAddress(config)
+	if err != nil {
+		errors = append(errors, err.Error())
+	}
+
+	if config.Primary == nil {
+		return append(errors, "postgres primary configuration is required when mode is 'install'")
+	}
+
+	if config.Primary.IP == "" {
+		errors = append(errors, "postgres primary IP is required")
+	}
+
+	if config.Primary.Hostname == "" {
+		errors = append(errors, "postgres primary hostname is required")
 	}
 
 	return errors
@@ -375,13 +422,14 @@ func validatePostgresServerAddress(config files.PostgresConfig) error {
 	return fmt.Errorf("postgres.serverAddress must not be set when postgres.mode is 'install'")
 }
 
+// ValidateVault checks that the vault contains all required secrets and returns the problems found, if any.
 func (g *InstallConfig) ValidateVault() []string {
 	if g.Vault == nil {
 		return []string{"vault not set, cannot validate"}
 	}
 
 	errors := []string{}
-	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSshPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey}
+	requiredSecrets := []string{files.SecretTokenPrivateKey, files.SecretTokenPublicKey, files.SecretCephSSHPrivateKey, files.SecretSelfSignedCaKeyPem, files.SecretDomainAuthPrivateKey, files.SecretDomainAuthPublicKey}
 	foundSecrets := make(map[string]bool)
 
 	for _, secret := range g.Vault.Secrets {
@@ -412,10 +460,12 @@ func (g *InstallConfig) ValidateVault() []string {
 	return errors
 }
 
+// GetInstallConfig returns the managed install config.
 func (g *InstallConfig) GetInstallConfig() *files.RootConfig {
 	return g.Config
 }
 
+// GetVault returns the managed vault.
 func (g *InstallConfig) GetVault() *files.InstallVault {
 	return g.Vault
 }
@@ -432,10 +482,12 @@ func (g *InstallConfig) SetVault(vault *files.InstallVault) {
 	g.Vault = vault
 }
 
+// GetSecretFilePath returns the path of the vault file in the configured secrets directory.
 func (g *InstallConfig) GetSecretFilePath() string {
 	return filepath.Join(g.Config.Secrets.BaseDir, "prod.vault.yaml")
 }
 
+// WriteInstallConfig writes the install config to configPath, optionally with a header comment.
 func (g *InstallConfig) WriteInstallConfig(configPath string, withComments bool) error {
 	if g.Config == nil {
 		return fmt.Errorf("no configuration provided - config is nil")
@@ -451,7 +503,7 @@ func (g *InstallConfig) WriteInstallConfig(configPath string, withComments bool)
 	}
 
 	if err := g.fileIO.CreateAndWrite(configPath, configYAML, "Configuration"); err != nil {
-		return err
+		return fmt.Errorf("failed to write config to %s: %w", configPath, err)
 	}
 
 	return nil
@@ -481,6 +533,7 @@ func (g *InstallConfig) writeVault(vaultPath string, withComments bool, t vault.
 	return nil
 }
 
+// AddConfigComments prepends the explanatory header comment to an install config YAML.
 func AddConfigComments(yamlData []byte) []byte {
 	header := `# Codesphere Installer Configuration
 # Generated by OMS CLI
@@ -495,6 +548,7 @@ func AddConfigComments(yamlData []byte) []byte {
 	return append([]byte(header), yamlData...)
 }
 
+// AddVaultComments prepends a header comment explaining how to encrypt the vault to a vault YAML.
 func AddVaultComments(yamlData []byte) []byte {
 	header := `# Codesphere Installer Secrets
 # Generated by OMS CLI
@@ -519,16 +573,17 @@ func AddVaultComments(yamlData []byte) []byte {
 	return append([]byte(header), yamlData...)
 }
 
+// ApplyProfile applies the common properties and the given profile (dev, prod or minimal) to the install config.
 func (g *InstallConfig) ApplyProfile(profile string) error {
 	g.applyCommonProperties()
 
 	switch profile {
-	case PROFILE_DEV, PROFILE_DEVELOPMENT:
+	case ProfileDev, ProfileDevelopment:
 		return g.applyProfileDev()
-	case PROFILE_PROD, PROFILE_PRODUCTION:
+	case ProfileProd, ProfileProduction:
 		return g.applyProfileProd()
 
-	case PROFILE_MINIMAL:
+	case ProfileMinimal:
 		return g.applyProfileMinimal()
 	}
 

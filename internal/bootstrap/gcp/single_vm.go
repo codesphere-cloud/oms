@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	k0sinstaller "github.com/codesphere-cloud/oms/internal/installer/k0s"
 	"github.com/codesphere-cloud/oms/internal/installer/node"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -24,7 +25,7 @@ const singleVMVaultPath = "/root/codesphere/prod.vault.yaml"
 // BootstrapSingleVM provisions one VM and runs the local Codesphere installer there.
 // It deliberately uses the local bootstrap's Rook and CloudNativePG setup instead of the
 // multi-host GCP bootstrap's dedicated Ceph and PostgreSQL machines.
-func (b *GCPBootstrapper) BootstrapSingleVM(registryUser, storageEngine string, stepTimer bool) error {
+func (b *Bootstrapper) BootstrapSingleVM(registryUser, storageEngine string, stepTimer bool) error {
 	b.Env.SingleVM = true
 
 	b.Env.GoogleACMEIssuer = true
@@ -80,7 +81,7 @@ func (b *GCPBootstrapper) BootstrapSingleVM(registryUser, storageEngine string, 
 	return nil
 }
 
-func (b *GCPBootstrapper) validateSingleVMPackageSource() error {
+func (b *Bootstrapper) validateSingleVMPackageSource() error {
 	if b.Env.InstallLocal == "" && b.Env.InstallVersion == "" {
 		return fmt.Errorf("either --install-local or --install-version is required")
 	}
@@ -92,7 +93,7 @@ func (b *GCPBootstrapper) validateSingleVMPackageSource() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) prepareSingleVMDataCenter() error {
+func (b *Bootstrapper) prepareSingleVMDataCenter() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return err
 	}
@@ -106,7 +107,7 @@ func (b *GCPBootstrapper) prepareSingleVMDataCenter() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) configureSingleVMHost() error {
+func (b *Bootstrapper) configureSingleVMHost() error {
 	n := b.Env.Jumpbox
 
 	hostOS, err := b.Env.HostOS.settings()
@@ -143,7 +144,7 @@ func (b *GCPBootstrapper) configureSingleVMHost() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) ensureSingleVMPackage() error {
+func (b *Bootstrapper) ensureSingleVMPackage() error {
 	if b.Env.InstallLocal != "" {
 		if err := b.Env.Jumpbox.NodeClient.CopyFile(b.Env.Jumpbox, b.Env.InstallLocal, singleVMPackagePath); err != nil {
 			return fmt.Errorf("copy single VM installer package: %w", err)
@@ -167,7 +168,7 @@ func (b *GCPBootstrapper) ensureSingleVMPackage() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) singleVMConfig(config files.RootConfig) files.RootConfig {
+func (b *Bootstrapper) singleVMConfig(config files.RootConfig) files.RootConfig {
 	config.Codesphere.Domain = "cs." + b.Env.BaseDomain
 	config.Codesphere.WorkspaceHostingBaseDomain = "ws." + b.Env.BaseDomain
 	config.Codesphere.PublicIP = b.primaryDC().PublicGatewayIP
@@ -179,7 +180,7 @@ func (b *GCPBootstrapper) singleVMConfig(config files.RootConfig) files.RootConf
 	return config
 }
 
-func (b *GCPBootstrapper) provideSingleVMConfig() error {
+func (b *Bootstrapper) provideSingleVMConfig() error {
 	if err := b.ensureDataCenters(); err != nil {
 		return fmt.Errorf("prepare single VM data center: %w", err)
 	}
@@ -248,7 +249,7 @@ func (b *GCPBootstrapper) provideSingleVMConfig() error {
 
 // loadSingleVMVault seeds new installations from the supplied vault, then preserves
 // the active VM's secrets on reruns so encryption and signing keys remain stable.
-func (b *GCPBootstrapper) loadSingleVMVault() error {
+func (b *Bootstrapper) loadSingleVMVault() error {
 	if err := b.loadInstallVault(b.icg); err != nil {
 		return err
 	}
@@ -286,7 +287,7 @@ func (b *GCPBootstrapper) loadSingleVMVault() error {
 	return nil
 }
 
-func (b *GCPBootstrapper) loadSingleVMBaseConfig() (files.RootConfig, error) {
+func (b *Bootstrapper) loadSingleVMBaseConfig() (files.RootConfig, error) {
 	config, err := b.loadInstallInputs(files.NewRootConfig(), b.icg)
 	if err != nil {
 		return config, err
@@ -306,15 +307,21 @@ func (b *GCPBootstrapper) loadSingleVMBaseConfig() (files.RootConfig, error) {
 	return config, nil
 }
 
-func (b *GCPBootstrapper) installSingleVMK0s() error {
-	if err := b.Env.Jumpbox.RunSSHCommand("root", "oms install k0s --single"); err != nil {
+func (b *Bootstrapper) installSingleVMK0s() error {
+	command := "oms install k0s --single"
+	// Older remote OMS binaries already use the kubelet default.
+	if b.Env.MaxPods > 0 && b.Env.MaxPods != k0sinstaller.DefaultMaxPods {
+		command += fmt.Sprintf(" --max-pods=%d", b.Env.MaxPods)
+	}
+
+	if err := b.Env.Jumpbox.RunSSHCommand("root", command); err != nil {
 		return fmt.Errorf("failed to install single-node k0s: %w", err)
 	}
 
 	return nil
 }
 
-func (b *GCPBootstrapper) installSingleVMCodesphere(registryUser, storageEngine string, stepTimer bool) error {
+func (b *Bootstrapper) installSingleVMCodesphere(registryUser, storageEngine string, stepTimer bool) error {
 	n := b.Env.Jumpbox
 	if err := n.RunSSHCommand("root", "test -n \"$OMS_REGISTRY_PASSWORD\""); err != nil {
 		return fmt.Errorf("registry password was not forwarded to the VM: %w", err)

@@ -24,12 +24,40 @@ var _ = Describe("ClusterConfigPcAppsValues", func() {
 			{Name: files.SecretRegistryPassword, Fields: &files.SecretFields{Password: "registry-password"}},
 		}}
 	})
-	It("supplies mirror credentials without enabling the application", func() {
+	It("supplies explicit mirror credentials without enabling the application", func() {
+		config.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+
 		values, err := pcapps.ClusterConfigPcAppsValues(&config, vault)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(values).To(Equal(files.ChartValues{"applications": files.ChartValues{"cluster-config": files.ChartValues{
 			"valuesObject": files.ChartValues{"registryCredentials": files.ChartValues{"registry": "mirror.example", "username": "registry-user", "password": "registry-password"}},
 		}}}))
+	})
+
+	checkInClusterRegistryFallback := func(engine string) {
+		config.Registry = nil
+		config.Deployment = &files.DeploymentConfig{
+			Mode:    files.DeploymentInCluster,
+			Storage: files.DeploymentStorageConfig{Engine: engine},
+		}
+
+		values, err := pcapps.ClusterConfigPcAppsValues(&config, vault)
+		Expect(err).NotTo(HaveOccurred())
+
+		chart := values["applications"].(files.ChartValues)["cluster-config"].(files.ChartValues)["valuesObject"].(files.ChartValues)
+		Expect(chart["registryCredentials"]).To(HaveKeyWithValue("registry", "registry.codesphere.com"))
+	}
+
+	It("defaults the shared pull Secret to the Codesphere registry for in-cluster Rook", func() {
+		checkInClusterRegistryFallback(files.StorageRookCeph)
+	})
+
+	It("defaults the shared pull Secret to the Codesphere registry for existing CSI", func() {
+		checkInClusterRegistryFallback(files.StorageExistingCSI)
+	})
+
+	It("defaults the shared pull Secret to the Codesphere registry for local NFS", func() {
+		checkInClusterRegistryFallback(files.StorageLocal)
 	})
 
 	It("preserves component overrides and lets explicit pcApps values win", func() {
@@ -65,6 +93,17 @@ var _ = Describe("ClusterConfigPcAppsValues", func() {
 				"username": "oms@codesphere.com",
 				"password": "portal-api-key",
 			}}))
+		})
+
+		It("keeps the chart's primary registry default when Codesphere is configured separately", func() {
+			config.Registry = nil
+			config.Deployment = &files.DeploymentConfig{Mode: files.DeploymentInCluster}
+
+			values, err := pcapps.ClusterConfigPcAppsValues(&config, vault)
+			Expect(err).NotTo(HaveOccurred())
+
+			chart := values["applications"].(files.ChartValues)["cluster-config"].(files.ChartValues)["valuesObject"].(files.ChartValues)
+			Expect(chart["registryCredentials"]).NotTo(HaveKey("registry"))
 		})
 
 		It("rejects a registry without a username", func() {

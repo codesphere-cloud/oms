@@ -4,6 +4,7 @@
 package installer
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -18,10 +19,15 @@ func (g *InstallConfig) CollectInteractively(ctx context.Context) error {
 	prompter := prompt.NewPrompter(ctx, true)
 
 	g.collectCodespherePackageConfig(prompter)
+	g.collectDeploymentConfig(prompter)
 	g.collectDatacenterConfig(prompter)
 	g.collectRegistryConfig(prompter)
 	g.collectPostgresConfig(prompter)
-	g.collectCephConfig(prompter)
+
+	if !g.Config.InCluster() {
+		g.collectCephConfig(prompter)
+	}
+
 	g.collectK8sConfig(prompter)
 	g.collectGatewayConfig(prompter)
 	g.collectMetalLBConfig(prompter)
@@ -86,6 +92,57 @@ func (g *InstallConfig) collectCodespherePackageConfig(prompter prompt.Prompter)
 	g.Config.SetCodespherePackage(version, hash)
 }
 
+func (g *InstallConfig) collectDeploymentConfig(prompter prompt.Prompter) {
+	log.Println("\n=== Deployment Configuration ===")
+
+	var deployment files.DeploymentConfig
+	if g.Config.Deployment != nil {
+		deployment = *g.Config.Deployment
+	}
+
+	mode := prompter.Choice("Deployment mode", []string{files.DeploymentClassic, files.DeploymentInCluster}, cmp.Or(deployment.Mode, files.DeploymentClassic))
+	if mode == files.DeploymentClassic {
+		if g.Config.Deployment != nil {
+			g.Config.Deployment = &files.DeploymentConfig{Mode: mode}
+		}
+
+		return
+	}
+
+	deployment.Mode = mode
+	if mode == files.DeploymentInCluster {
+		deployment.Storage = collectDeploymentStorage(prompter, deployment.Storage)
+	}
+
+	g.Config.Deployment = &deployment
+}
+
+func collectDeploymentStorage(prompter prompt.Prompter, storage files.DeploymentStorageConfig) files.DeploymentStorageConfig {
+	storage.Engine = prompter.Choice("Storage engine", []string{files.StorageExistingCSI, files.StorageLocal, files.StorageRookCeph}, storage.StorageEngine(files.StorageExistingCSI))
+	storage.Provider = ""
+
+	localPath, deviceFilter, kubeletDir := storage.LocalPath, storage.RookDevicePathFilter, storage.KubeletDir
+	storage.LocalPath, storage.RookDevicePathFilter, storage.KubeletDir = "", "", ""
+
+	switch storage.Engine {
+	case files.StorageLocal:
+		storage.LocalPath = prompter.String("Local NFS export path (optional)", localPath)
+	case files.StorageRookCeph:
+		storage.RookDevicePathFilter = prompter.String("Rook OSD device path filter (required, regular expression)", deviceFilter)
+	}
+
+	if storage.Engine == files.StorageRookCeph || storage.Engine == files.StorageLocal {
+		storage.KubeletDir = prompter.String("Kubelet root directory (optional)", kubeletDir)
+	}
+
+	storage.WorkspaceStorageClass = prompter.String("Workspace RWX StorageClass (optional)", storage.WorkspaceStorageClass)
+	storage.RWOStorageClass = prompter.String("Shared RWO StorageClass (optional)", storage.RWOStorageClass)
+	storage.PostgresStorageClass = prompter.String("PostgreSQL override for shared RWO StorageClass (optional)", storage.PostgresStorageClass)
+	storage.PrometheusStorageClass = prompter.String("Prometheus override for shared RWO StorageClass (optional)", storage.PrometheusStorageClass)
+
+	return storage
+}
+
 func (g *InstallConfig) collectDatacenterConfig(prompter prompt.Prompter) {
 	log.Println("=== Datacenter Configuration ===")
 
@@ -93,7 +150,10 @@ func (g *InstallConfig) collectDatacenterConfig(prompter prompt.Prompter) {
 	g.Config.Datacenter.Name = g.collectString(prompter, "Datacenter name", g.Config.Datacenter.Name)
 	g.Config.Datacenter.City = g.collectString(prompter, "Datacenter city", g.Config.Datacenter.City)
 	g.Config.Datacenter.CountryCode = g.collectString(prompter, "Country code", g.Config.Datacenter.CountryCode)
-	g.Config.Secrets.BaseDir = g.collectString(prompter, "Secrets base directory", "/root/secrets")
+
+	if !g.Config.InCluster() {
+		g.Config.Secrets.BaseDir = g.collectString(prompter, "Secrets base directory on the installer host (contains prod.vault.yaml)", cmp.Or(g.Config.Secrets.BaseDir, "/root/secrets"))
+	}
 }
 
 func (g *InstallConfig) collectRegistryConfig(prompter prompt.Prompter) {
@@ -109,9 +169,23 @@ func (g *InstallConfig) collectRegistryConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 	log.Println("\n=== PostgreSQL Configuration ===")
 
-	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", []string{"install", "external"}, "install")
+	choices := []string{"install", "external", files.PostgresModeInCluster}
+	defaultMode := "install"
 
-	if g.Config.Postgres.Mode == "install" {
+	if g.Config.InCluster() {
+		choices = []string{files.PostgresModeInCluster, "external"}
+
+		defaultMode = files.PostgresModeInCluster
+
+		if g.Config.Postgres.Mode == "external" {
+			defaultMode = "external"
+		}
+	}
+
+	g.Config.Postgres.Mode = g.collectChoice(prompter, "PostgreSQL setup", choices, defaultMode)
+
+	switch g.Config.Postgres.Mode {
+	case "install":
 		if g.Config.Postgres.Primary == nil {
 			g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{}
 		}
@@ -140,8 +214,10 @@ func (g *InstallConfig) collectPostgresConfig(prompter prompt.Prompter) {
 		} else {
 			g.Config.Postgres.Replica = nil
 		}
-	} else {
-		g.Config.Postgres.ServerAddress = g.collectString(prompter, "External PostgreSQL server address", "postgres.example.com:5432")
+	case files.PostgresModeInCluster:
+		g.Config.Postgres.Primary, g.Config.Postgres.Replica = nil, nil
+	case "external":
+		g.Config.Postgres.ServerAddress = g.collectString(prompter, "External PostgreSQL server address", cmp.Or(g.Config.Postgres.ServerAddress, "postgres.example.com:5432"))
 	}
 }
 
@@ -173,36 +249,57 @@ func (g *InstallConfig) collectCephConfig(prompter prompt.Prompter) {
 func (g *InstallConfig) collectK8sConfig(prompter prompt.Prompter) {
 	log.Println("\n=== Kubernetes Configuration ===")
 
-	g.Config.Kubernetes.ManagedByCodesphere = prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
+	g.Config.Kubernetes.ManagedByCodesphere = g.collectKubernetesOwnership(prompter)
 
 	if g.Config.Kubernetes.ManagedByCodesphere {
-		defaultAPIServerHost := g.Config.Kubernetes.APIServerHost
-		if defaultAPIServerHost == "" {
-			defaultAPIServerHost = "10.50.0.2"
-		}
+		g.collectManagedKubernetesConfig(prompter)
 
-		g.Config.Kubernetes.APIServerHost = g.collectString(prompter, "Kubernetes API server host (LB/DNS/IP)", defaultAPIServerHost)
-
-		defaultControlPlanes := k8sNodesToStringSlice(g.Config.Kubernetes.ControlPlanes)
-		if len(defaultControlPlanes) == 0 {
-			defaultControlPlanes = []string{"10.50.0.2"}
-		}
-
-		defaultWorkers := k8sNodesToStringSlice(g.Config.Kubernetes.Workers)
-
-		controlPlaneIPs := g.collectStringSlice(prompter, "Control plane IP addresses (comma-separated)", defaultControlPlanes)
-		workerIPs := g.collectStringSlice(prompter, "Worker node IP addresses (comma-separated)", defaultWorkers)
-
-		g.Config.Kubernetes.ControlPlanes = stringSliceToK8sNodes(controlPlaneIPs)
-		g.Config.Kubernetes.Workers = stringSliceToK8sNodes(workerIPs)
-		g.Config.Kubernetes.NeedsKubeConfig = false
-	} else {
-		g.Config.Kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", files.DefaultKubernetesPodCIDR)
-		g.Config.Kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", files.DefaultKubernetesServiceCIDR)
-		g.Config.Kubernetes.NeedsKubeConfig = true
-
-		log.Println("Note: You'll need to provide kubeconfig in the vault file for external Kubernetes")
+		return
 	}
+
+	g.collectExternalKubernetesConfig(prompter)
+}
+
+func (g *InstallConfig) collectManagedKubernetesConfig(prompter prompt.Prompter) {
+	kubernetes := &g.Config.Kubernetes
+	defaultAPIServerHost := cmp.Or(kubernetes.APIServerHost, "10.50.0.2")
+	kubernetes.APIServerHost = g.collectString(prompter, "Kubernetes API server host (LB/DNS/IP)", defaultAPIServerHost)
+
+	defaultControlPlanes := k8sNodesToStringSlice(kubernetes.ControlPlanes)
+	if len(defaultControlPlanes) == 0 {
+		defaultControlPlanes = []string{"10.50.0.2"}
+	}
+
+	defaultWorkers := k8sNodesToStringSlice(kubernetes.Workers)
+	controlPlaneIPs := g.collectStringSlice(prompter, "Control plane IP addresses (comma-separated)", defaultControlPlanes)
+	workerIPs := g.collectStringSlice(prompter, "Worker node IP addresses (comma-separated)", defaultWorkers)
+
+	kubernetes.ControlPlanes = stringSliceToK8sNodes(controlPlaneIPs)
+	kubernetes.Workers = stringSliceToK8sNodes(workerIPs)
+	kubernetes.NeedsKubeConfig = false
+}
+
+func (g *InstallConfig) collectExternalKubernetesConfig(prompter prompt.Prompter) {
+	kubernetes := &g.Config.Kubernetes
+	kubernetes.PodCIDR = g.collectString(prompter, "Pod CIDR of external cluster", cmp.Or(kubernetes.PodCIDR, files.DefaultKubernetesPodCIDR))
+
+	kubernetes.ServiceCIDR = g.collectString(prompter, "Service CIDR of external cluster", cmp.Or(kubernetes.ServiceCIDR, files.DefaultKubernetesServiceCIDR))
+	if g.Config.InCluster() {
+		kubernetes.APIServerHost = ""
+		kubernetes.ControlPlanes, kubernetes.Workers = nil, nil
+	}
+
+	kubernetes.NeedsKubeConfig = true
+
+	log.Println("Note: You'll need to provide kubeconfig in the vault file for external Kubernetes")
+}
+
+func (g *InstallConfig) collectKubernetesOwnership(prompter prompt.Prompter) bool {
+	if g.Config.InCluster() {
+		return false
+	}
+
+	return prompter.Bool("Use Codesphere-managed Kubernetes (k0s)", g.Config.Kubernetes.ManagedByCodesphere)
 }
 
 func (g *InstallConfig) collectGatewayConfig(prompter prompt.Prompter) {
@@ -392,11 +489,6 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 		defaultDomain = "codesphere.yourcompany.com"
 	}
 
-	defaultWorkspaceDomain := g.Config.Codesphere.WorkspaceHostingBaseDomain
-	if defaultWorkspaceDomain == "" {
-		defaultWorkspaceDomain = "ws.yourcompany.com"
-	}
-
 	defaultCustomDomain := g.Config.Codesphere.CustomDomains.CNameBaseDomain
 	if defaultCustomDomain == "" {
 		defaultCustomDomain = "custom.yourcompany.com"
@@ -407,10 +499,18 @@ func (g *InstallConfig) collectCodesphereConfig(prompter prompt.Prompter) {
 		defaultDNSServers = []string{"1.1.1.1", "8.8.8.8"}
 	}
 
-	g.Config.Codesphere.Domain = g.collectString(prompter, "Main Codesphere domain", defaultDomain)
-	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter, "Workspace base domain (*.domain should point to public gateway)", defaultWorkspaceDomain)
+	g.Config.Codesphere.Domain = g.collectString(prompter, "Domain users visit to manage resources deployed on Codesphere", defaultDomain)
+
+	workspaceDomain := cmp.Or(g.Config.Codesphere.WorkspaceHostingBaseDomain, "ws."+g.Config.Codesphere.Domain)
+
+	g.Config.Codesphere.WorkspaceHostingBaseDomain = g.collectString(prompter,
+		"Workspace base domain (create a wildcard DNS record for *.<workspace base domain> pointing to the public gateway)",
+		workspaceDomain)
 	g.Config.Codesphere.PublicIP = g.collectString(prompter, "Public IP custom domains' A records point to (public gateway IP)", g.Config.Codesphere.PublicIP)
-	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter, "Custom domain CNAME base", defaultCustomDomain)
+	g.Config.Codesphere.CustomDomains.CNameBaseDomain = g.collectString(prompter,
+		"Base domain for CNAME targets Codesphere gives users when they connect their own domains", defaultCustomDomain)
+	log.Printf("Point the wildcard DNS record *.%d.%s to the public gateway so those CNAME targets resolve.",
+		g.Config.Datacenter.ID, g.Config.Codesphere.CustomDomains.CNameBaseDomain)
 	g.Config.Codesphere.DNSServers = g.collectStringSlice(prompter, "DNS servers (comma-separated)", defaultDNSServers)
 	g.collectSSHWorkspaceProxyConfig(prompter)
 
@@ -511,7 +611,7 @@ func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
 	secretAccessKey := ""
 
 	if g.Vault != nil {
-		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyId); s != nil && s.Fields != nil {
+		if s := g.Vault.GetSecret(files.SecretOpenfgaDbBackupAccessKeyID); s != nil && s.Fields != nil {
 			accessKeyID = s.Fields.Password
 		}
 
@@ -529,7 +629,7 @@ func (g *InstallConfig) collectOpenfgaBackupsConfig(prompter prompt.Prompter) {
 		}
 
 		if accessKeyID != "" {
-			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyId, Fields: &files.SecretFields{Password: accessKeyID}})
+			g.Vault.SetSecret(files.SecretEntry{Name: files.SecretOpenfgaDbBackupAccessKeyID, Fields: &files.SecretFields{Password: accessKeyID}})
 		}
 
 		if secretAccessKey != "" {

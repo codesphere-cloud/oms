@@ -20,10 +20,10 @@ var _ = Describe("prerequisite charts", func() {
 			return cfg.ChartName == "rook-ceph" && cfg.RepoURL == "https://charts.rook.io/release" &&
 				cfg.Namespace == "rook-ceph" && cfg.CreateNamespace
 		}), installer.InstallChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{ctx: context.Background(), helmClient: helm}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
-			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release", Namespace: "rook-ceph",
-		})).To(Succeed())
+		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{
+			ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: "https://charts.rook.io/release", Namespace: "rook-ceph", CreateNamespace: true,
+		}, "", "")).To(Succeed())
 	})
 
 	It("upgrades an existing release", func() {
@@ -32,15 +32,15 @@ var _ = Describe("prerequisite charts", func() {
 		helm.EXPECT().UpgradeChart(mock.Anything, mock.MatchedBy(func(cfg installer.ChartConfig) bool {
 			return cfg.ReleaseName == "rook-ceph" && cfg.Version == "1.0.0"
 		}), installer.UpgradeChartOptions{}).Return(nil)
-		b := &LocalBootstrapper{ctx: context.Background(), helmClient: helm}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{
-			Name: "rook-ceph", Chart: "rook-ceph", RepoURL: "https://charts.rook.io/release",
-			Namespace: "rook-ceph", TargetRevision: "1.0.0",
-		})).To(Succeed())
+		b := &Bootstrapper{ctx: context.Background(), helmClient: helm}
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{
+			ReleaseName: "rook-ceph", ChartName: "rook-ceph", RepoURL: "https://charts.rook.io/release",
+			Namespace: "rook-ceph", Version: "1.0.0",
+		}, "", "")).To(Succeed())
 	})
 
 	It("requires a Helm client", func() {
-		b := &LocalBootstrapper{}
-		Expect(b.installPrerequisiteChart(prerequisiteChartConfig{Name: "test"})).To(MatchError("helm client is not set"))
+		b := &Bootstrapper{}
+		Expect(b.installPrerequisiteChart(installer.ChartConfig{ReleaseName: "test"}, "", "")).To(MatchError("helm client is not set"))
 	})
 })

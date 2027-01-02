@@ -76,3 +76,41 @@ func RegistryHost(registryURL string) string {
 
 	return host
 }
+
+// PrerequisiteChartRegistry resolves the registry and credentials for charts installed before Argo CD.
+func PrerequisiteChartRegistry(cfg files.RootConfig, vault *files.InstallVault) (string, string, string, error) {
+	server := CodesphereRegistryURL
+	if cfg.Registry != nil && cfg.Registry.Server != "" {
+		server = cfg.Registry.Server
+	}
+
+	username, password := vault.Password(files.SecretRegistryUsername), vault.Password(files.SecretRegistryPassword)
+
+	for _, registry := range cfg.AdditionalRegistries {
+		if registry.Name != files.CodesphereRegistryName {
+			continue
+		}
+
+		var err error
+
+		username, password, err = registry.Credentials(vault)
+		if err != nil {
+			return "", "", "", fmt.Errorf("read prerequisite chart registry credentials: %w", err)
+		}
+
+		server = registry.Registry
+
+		break
+	}
+
+	repository, err := ChartRegistryURL(server)
+	if err != nil {
+		return "", "", "", err
+	}
+
+	if repository == "" {
+		return "", "", "", fmt.Errorf("prerequisite chart registry is required")
+	}
+
+	return repository, username, password, nil
+}

@@ -58,74 +58,120 @@ var _ = Describe("EnsureCodespherePackage", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result).To(Equal(cached))
 	})
-	DescribeTable("handles a completed cached archive through the HTTP downloader", func(status int, contents string, withChecksum, succeeds bool) {
+	Context("with a completed cached archive and the HTTP downloader", func() {
 		const complete = "package contents"
-		if withChecksum {
+
+		var (
+			cached           string
+			downloadRequests int
+			status           int
+		)
+
+		withChecksum := func() {
 			sum := md5.Sum([]byte(complete))
 			build.Artifacts[0].Md5Sum = hex.EncodeToString(sum[:])
 		}
 
-		Expect(os.MkdirAll(workdir, 0755)).To(Succeed())
-		cached := filepath.Join(workdir, build.BuildPackageFilename(artifact))
-		Expect(os.WriteFile(cached, []byte(contents), 0600)).To(Succeed())
+		// ensureCached writes contents as the cached archive and runs
+		// EnsureCodespherePackage against a portal that answers the resumed
+		// download with status.
+		ensureCached := func(contents string) (string, error) {
+			Expect(os.MkdirAll(workdir, 0755)).To(Succeed())
+			cached = filepath.Join(workdir, build.BuildPackageFilename(artifact))
+			Expect(os.WriteFile(cached, []byte(contents), 0600)).To(Succeed())
 
-		downloadRequests := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer GinkgoRecover()
 
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer GinkgoRecover()
+				switch r.URL.Path {
+				case "/health":
+					w.Header().Set("X-Service-Name", "oms-portal")
+					w.WriteHeader(http.StatusOK)
+				case "/packages/codesphere":
+					Expect(json.NewEncoder(w).Encode(portal.Builds{Builds: []portal.Build{build}})).To(Succeed())
+				case "/packages/codesphere/download":
+					downloadRequests++
 
-			switch r.URL.Path {
-			case "/health":
-				w.Header().Set("X-Service-Name", "oms-portal")
-				w.WriteHeader(http.StatusOK)
-			case "/packages/codesphere":
-				Expect(json.NewEncoder(w).Encode(portal.Builds{Builds: []portal.Build{build}})).To(Succeed())
-			case "/packages/codesphere/download":
-				downloadRequests++
+					Expect(r.Header.Get("Range")).To(Equal(fmt.Sprintf("bytes=%d-", len(contents))))
 
-				Expect(r.Header.Get("Range")).To(Equal(fmt.Sprintf("bytes=%d-", len(contents))))
+					if status == http.StatusRequestedRangeNotSatisfiable {
+						w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
+						http.Error(w, "range not satisfiable", status)
 
-				if status == http.StatusRequestedRangeNotSatisfiable {
-					w.Header().Set("Content-Range", fmt.Sprintf("bytes */%d", len(complete)))
-					http.Error(w, "range not satisfiable", status)
-				} else {
+						return
+					}
+
 					w.WriteHeader(status)
+				default:
+					Fail("unexpected portal request: " + r.URL.Path)
 				}
-			default:
-				Fail("unexpected portal request: " + r.URL.Path)
-			}
-		}))
-		defer server.Close()
+			}))
+			DeferCleanup(server.Close)
 
-		GinkgoT().Setenv("OMS_PORTAL_API", server.URL)
-		GinkgoT().Setenv("OMS_PORTAL_API_KEY", "test-key")
+			GinkgoT().Setenv("OMS_PORTAL_API", server.URL)
+			GinkgoT().Setenv("OMS_PORTAL_API_KEY", "test-key")
 
-		client := portal.NewPortalClient(context.Background())
+			client := portal.NewPortalClient(context.Background())
 
-		result, err := portal.EnsureCodespherePackage(context.Background(), client, workdir, version, "", artifact, true)
-		if succeeds {
-			Expect(err).NotTo(HaveOccurred())
-			Expect(result).To(Equal(cached))
-		} else {
-			Expect(err).To(HaveOccurred())
-			Expect(result).To(BeEmpty())
-
-			if withChecksum {
-				Expect(err.Error()).To(ContainSubstring("invalid md5Sum"))
-			}
+			return portal.EnsureCodespherePackage(context.Background(), client, workdir, version, "", artifact, true)
 		}
 
-		Expect(downloadRequests).To(Equal(1))
+		expectCachedUnchanged := func(contents string) {
+			Expect(downloadRequests).To(Equal(1))
 
-		remaining, err := os.ReadFile(cached)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(string(remaining)).To(Equal(contents))
-	},
-		Entry("empty 206 response verifies the complete file", http.StatusPartialContent, "package contents", true, true),
-		Entry("416 response verifies the complete file", http.StatusRequestedRangeNotSatisfiable, "package contents", true, true),
-		Entry("416 response rejects a corrupt file", http.StatusRequestedRangeNotSatisfiable, "corrupt contents", true, false),
-		Entry("416 response cannot accept a file without a checksum", http.StatusRequestedRangeNotSatisfiable, "package contents", false, false),
-	)
+			remaining, err := os.ReadFile(cached)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(remaining)).To(Equal(contents))
+		}
+
+		BeforeEach(func() {
+			downloadRequests = 0
+			status = http.StatusRequestedRangeNotSatisfiable
+		})
+
+		It("verifies the complete file after an empty 206 response", func() {
+			withChecksum()
+
+			status = http.StatusPartialContent
+
+			result, err := ensureCached(complete)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result).To(Equal(cached))
+			expectCachedUnchanged(complete)
+		})
+
+		It("verifies the complete file after a 416 response", func() {
+			withChecksum()
+
+			result, err := ensureCached(complete)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result).To(Equal(cached))
+			expectCachedUnchanged(complete)
+		})
+
+		It("rejects a corrupt file after a 416 response", func() {
+			withChecksum()
+
+			result, err := ensureCached("corrupt contents")
+			Expect(err).To(MatchError(ContainSubstring("invalid md5Sum")))
+			Expect(result).To(BeEmpty())
+			expectCachedUnchanged("corrupt contents")
+		})
+
+		It("accepts a file without a checksum whose size matches the 416 response", func() {
+			result, err := ensureCached(complete)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result).To(Equal(cached))
+			expectCachedUnchanged(complete)
+		})
+
+		It("rejects a file without a checksum whose size differs from the 416 response", func() {
+			result, err := ensureCached("package")
+			Expect(err).To(MatchError(ContainSubstring("but the artifact has %d bytes", len(complete))))
+			Expect(result).To(BeEmpty())
+			expectCachedUnchanged("package")
+		})
+	})
 
 	It("downloads and verifies a missing package", func() {
 		p.EXPECT().GetBuild(portal.CodesphereProduct, version, "").Return(build, nil).Once()

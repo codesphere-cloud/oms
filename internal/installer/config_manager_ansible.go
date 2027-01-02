@@ -1,8 +1,10 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// package installer
 // This file provides functions to read an ansible inventory during config init to fetch host information.
+
+// Package installer installs Codesphere: it manages the install config and vault, the installer
+// package and its dependencies, and the components deployed to the nodes and the cluster.
 package installer
 
 import (
@@ -87,6 +89,17 @@ func parseAnsibleInventory(data []byte) (*ansibleInventory, error) {
 	}
 
 	return inventory, nil
+}
+
+// ParseAnsibleKubernetesHosts parses the ansible inventory data and returns its Kubernetes
+// control plane and worker hosts.
+func ParseAnsibleKubernetesHosts(data []byte) (controlPlanes, workers []files.K8sNode, err error) {
+	inventory, err := parseAnsibleInventory(data)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return inventory.fetchK8sHosts()
 }
 
 // fetchCephHosts extracts Ceph hosts from the ansible inventory.

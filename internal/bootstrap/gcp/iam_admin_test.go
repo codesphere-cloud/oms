@@ -26,25 +26,25 @@ import (
 
 var _ = Describe("IAM & Admin", func() {
 	var (
-		nodeClient *node.MockNodeClient
+		nodeClient *node.MockClient
 		csEnv      *gcp.CodesphereEnvironment
 		ctx        context.Context
 		e          env.Env
 
 		icg              *installer.MockInstallConfigManager
-		gc               *gcp.MockGCPClientManager
+		gc               *gcp.MockClientManager
 		fw               *util.MockFileIO
 		stlog            *bootstrap.StepLogger
 		mockPortalClient *portal.MockPortal
-		mockGitHubClient *github.MockGitHubClient
+		mockGitHubClient *github.MockClient
 
-		bs *gcp.GCPBootstrapper
+		bs *gcp.Bootstrapper
 	)
 
 	JustBeforeEach(func() {
 		var err error
 
-		bs, err = gcp.NewGCPBootstrapper(
+		bs, err = gcp.NewBootstrapper(
 			ctx,
 			e,
 			stlog,
@@ -61,14 +61,14 @@ var _ = Describe("IAM & Admin", func() {
 	})
 
 	BeforeEach(func() {
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		ctx = context.Background()
 		e = env.NewEnv()
 		icg = installer.NewMockInstallConfigManager(GinkgoT())
-		gc = gcp.NewMockGCPClientManager(GinkgoT())
+		gc = gcp.NewMockClientManager(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		mockPortalClient = portal.NewMockPortal(GinkgoT())
-		mockGitHubClient = github.NewMockGitHubClient(GinkgoT())
+		mockGitHubClient = github.NewMockClient(GinkgoT())
 		stlog = bootstrap.NewStepLogger(false)
 
 		csEnv = &gcp.CodesphereEnvironment{

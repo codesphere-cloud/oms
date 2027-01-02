@@ -38,7 +38,7 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 			Expect(secrets.IsDataCenterScopedSecret(name)).To(Equal(expected))
 		},
 		Entry("cluster ingress CA key", files.SecretSelfSignedCaKeyPem, true),
-		Entry("cephadm ssh key", files.SecretCephSshPrivateKey, true),
+		Entry("cephadm ssh key", files.SecretCephSSHPrivateKey, true),
 		Entry("kubeconfig", files.SecretKubeConfig, true),
 		Entry("acme EAB mac key", files.SecretAcmeEabMacKey, true),
 		Entry("nix signing key", files.SecretPrivNixSigningKey, true),
@@ -57,7 +57,7 @@ var _ = Describe("IsDataCenterScopedSecret", func() {
 		Entry("mounter hmac", files.SecretMounterHmacSecret, false),
 		Entry("managed service password encryption key", files.SecretMongoDbPasswordEncryptionKey, false),
 		Entry("registry password", files.SecretRegistryPassword, false),
-		Entry("ssh workspace proxy host key", files.SecretSshWorkspaceProxyHostKey, false),
+		Entry("ssh workspace proxy host key", files.SecretSSHWorkspaceProxyHostKey, false),
 	)
 })
 
@@ -66,7 +66,7 @@ var _ = Describe("DeriveDataCenterVault", func() {
 
 	BeforeEach(func() {
 		primary = newVault()
-		Expect(secrets.EnsureSecrets(primary, primaryConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(primary, primaryConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 		// Simulate the ceph and kubernetes install steps writing their credentials back.
 		primary.SetSecret(files.SecretEntry{Name: "cephFsId", Fields: &files.SecretFields{Password: "fsid-1"}})
 		primary.SetSecret(files.SecretEntry{Name: "csiRbdNode", Fields: &files.SecretFields{Password: "csi-1"}})
@@ -89,7 +89,7 @@ var _ = Describe("DeriveDataCenterVault", func() {
 			files.SecretDomainAuthPublicKey,
 			files.SecretMounterHmacSecret,
 			files.SecretMongoDbPasswordEncryptionKey,
-			files.SecretSshWorkspaceProxyHostKey,
+			files.SecretSSHWorkspaceProxyHostKey,
 		}
 		for _, name := range shared {
 			original := primary.GetSecret(name)
@@ -118,7 +118,7 @@ var _ = Describe("DeriveDataCenterVault", func() {
 
 		for _, name := range []string{
 			files.SecretSelfSignedCaKeyPem,
-			files.SecretCephSshPrivateKey,
+			files.SecretCephSSHPrivateKey,
 			files.SecretKubeConfig,
 			"cephFsId",
 			"csiRbdNode",
@@ -206,7 +206,7 @@ var _ = Describe("secondary data center secret generation", func() {
 	It("shares the database and auth secrets and regenerates the per-cluster ones", func() {
 		primaryVault := newVault()
 		primaryCfg := primaryConfig()
-		Expect(secrets.EnsureSecrets(primaryVault, primaryCfg)).To(Succeed())
+		Expect(secrets.EnsureSecrets(primaryVault, primaryCfg, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		secondaryVault := secrets.DeriveDataCenterVault(primaryVault)
 		secondaryCfg, err := secrets.DeriveDataCenterConfig(primaryCfg)
@@ -218,7 +218,7 @@ var _ = Describe("secondary data center secret generation", func() {
 			ServerAddress: "10.10.0.5",
 			CACertPem:     primaryCfg.Postgres.CACertPem,
 		}
-		Expect(secrets.EnsureSecrets(secondaryVault, secondaryCfg)).To(Succeed())
+		Expect(secrets.EnsureSecrets(secondaryVault, secondaryCfg, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		By("keeping the shared postgres and auth credentials byte-identical")
 		Expect(secondaryVault.GetSecret(files.SecretPostgresPassword).Fields.Password).
@@ -232,9 +232,9 @@ var _ = Describe("secondary data center secret generation", func() {
 		Expect(secondaryVault.GetSecret(files.SecretSelfSignedCaKeyPem)).ToNot(BeNil())
 		Expect(secondaryVault.GetSecret(files.SecretSelfSignedCaKeyPem).File.Content).
 			ToNot(Equal(primaryVault.GetSecret(files.SecretSelfSignedCaKeyPem).File.Content))
-		Expect(secondaryVault.GetSecret(files.SecretCephSshPrivateKey)).ToNot(BeNil())
-		Expect(secondaryVault.GetSecret(files.SecretCephSshPrivateKey).File.Content).
-			ToNot(Equal(primaryVault.GetSecret(files.SecretCephSshPrivateKey).File.Content))
+		Expect(secondaryVault.GetSecret(files.SecretCephSSHPrivateKey)).ToNot(BeNil())
+		Expect(secondaryVault.GetSecret(files.SecretCephSSHPrivateKey).File.Content).
+			ToNot(Equal(primaryVault.GetSecret(files.SecretCephSSHPrivateKey).File.Content))
 
 		By("rewriting the config fields paired with the regenerated secrets")
 		Expect(secondaryCfg.Cluster.Certificates.CA.CertPem).ToNot(BeEmpty())

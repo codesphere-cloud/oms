@@ -41,7 +41,7 @@ $ oms install codesphere -p codesphere-v1.2.3-installer-lite.tar.gz -k <path-to-
       --codesphere-only[=true|false]         Install only Codesphere without dependencies
       --codesphere-via-argocd[=true|false]   Deploy Codesphere through the cs-applications ArgoCD app of apps instead of Helm
   -c, --config stringArray                   Path to a Codesphere Private Cloud configuration file (yaml). Can be specified multiple times and merged in order
-      --direct-connection[=true|false]       Use direct connection for installation, requires having access to the cluster nodes from your machine
+      --direct-connection[=true|false]       Run shared installer steps on this machine, which must be able to reach the cluster nodes (default true)
   -f, --force[=true|false]                   Enforce package extraction
   -h, --help[=true|false]                    help for codesphere
       --local-components[=true|false]        Run selected install components on the local host

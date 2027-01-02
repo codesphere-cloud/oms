@@ -26,7 +26,7 @@ var _ = Describe("local bootstrap install config version", func() {
 
 			fw := util.NewMockFileIO(GinkgoT())
 			fw.EXPECT().Exists("config.yaml").Return(false)
-			bootstrapper := &LocalBootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
+			bootstrapper := &Bootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
 				Profile: "minimal", InstallConfigPath: "config.yaml", InstallVersion: version, InstallHash: hash, InstallLocal: local,
 			}}
 			Expect(bootstrapper.EnsureInstallConfig()).To(Succeed())
@@ -50,7 +50,7 @@ var _ = Describe("local bootstrap install config version", func() {
 
 		fw := util.NewMockFileIO(GinkgoT())
 		fw.EXPECT().Exists("config.yaml").Return(false)
-		bootstrapper := &LocalBootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
+		bootstrapper := &Bootstrapper{icg: manager, fw: fw, Env: &CodesphereEnvironment{
 			Profile: "minimal", InstallConfigPath: "config.yaml", InstallVersion: "1.111.0", InstallHash: hash,
 		}}
 		Expect(bootstrapper.EnsureInstallConfig()).To(Succeed())
@@ -98,12 +98,12 @@ var _ = Describe("local bootstrap install config", func() {
 		manager, err := installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			fw:  util.NewFilesystemWriter(),
 			icg: manager,
 			Env: &CodesphereEnvironment{
 				BaseDomain:        "cs.local",
-				Profile:           installer.PROFILE_DEV,
+				Profile:           installer.ProfileDev,
 				InstallConfigPath: configPath,
 				SecretsFilePath:   filepath.Join(dir, "prod.vault.yaml"),
 			},
@@ -159,9 +159,9 @@ cluster:
 		manager, err := installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		b := &LocalBootstrapper{
+		b := &Bootstrapper{
 			fw: util.NewFilesystemWriter(), icg: manager,
-			Env: &CodesphereEnvironment{BaseDomain: "cs.local", Profile: installer.PROFILE_DEV, InstallConfigPath: configPath, SecretsFilePath: vaultPath},
+			Env: &CodesphereEnvironment{BaseDomain: "cs.local", Profile: installer.ProfileDev, InstallConfigPath: configPath, SecretsFilePath: vaultPath},
 		}
 		Expect(b.EnsureInstallConfig()).To(Succeed())
 		Expect(b.EnsureSecrets()).To(Succeed())
@@ -219,29 +219,33 @@ cluster:
 		Entry("unrelated flags", []string{"other"}, map[string]bool{"other": true}, map[string]bool{"other": true}, false),
 		Entry("virtual machines absent", nil, nil, nil, false),
 	)
-})
 
-var _ = Describe("local bootstrap cluster components", func() {
-	It("with the minimal profile and OpenFGA deployed, setting the local cluster components passes the pgOperator validation", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
+	DescribeTable("configures helm integration apps", func(internal []string, preview map[string]bool, installVersion, installLocal string, enabled bool) {
+		config := files.NewRootConfig()
+		config.Codesphere.Internal = internal
+		config.Codesphere.Preview = preview
+		config.PcApps = files.ChartValues{
+			"applications": map[string]any{
+				"other-app": map[string]any{"enabled": true},
+			},
+		}
 
-		setLocalClusterComponents(manager.GetInstallConfig())
+		configureHelmIntegrationApps(&config, installVersion, installLocal)
 
-		Expect(manager.GetInstallConfig().Cluster.PgOperator.Enabled).To(BeFalse())
-		Expect(manager.ValidateInstallConfig()).NotTo(ContainElement(ContainSubstring("pgOperator")))
-	})
+		apps := config.PcApps["applications"].(map[string]any)
+		Expect(apps["other-app"].(map[string]any)["enabled"]).To(BeTrue())
 
-	It("with the minimal profile, setting the local cluster components keeps the profile's barman plugin", func() {
-		manager, err := installer.NewInstallConfigManager("plain", "")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(manager.ApplyProfile(installer.PROFILE_MINIMAL)).To(Succeed())
-		profileBarman := *manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin
-
-		setLocalClusterComponents(manager.GetInstallConfig())
-
-		Expect(manager.GetInstallConfig().ManagedServiceBackends.BarmanCloudPlugin).To(Equal(&profileBarman))
-		Expect(profileBarman.Enabled).To(BeTrue())
-	})
+		if enabled {
+			Expect(apps).To(HaveKeyWithValue("flux2", HaveKeyWithValue("enabled", true)))
+		} else {
+			Expect(apps).NotTo(HaveKey("flux2"))
+		}
+	},
+		Entry("internal flag", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.118.0", "", true),
+		Entry("preview flag", nil, map[string]bool{"vcluster-helm-integration": true}, "codesphere-v1.119.0", "", true),
+		Entry("local package", []string{"vcluster-helm-integration"}, nil, "", "./installer.tar.gz", true),
+		Entry("release before v1.118.0", []string{"vcluster-helm-integration"}, nil, "codesphere-v1.117.0", "", false),
+		Entry("flag disabled", nil, map[string]bool{"vcluster-helm-integration": false}, "codesphere-v1.119.0", "", false),
+		Entry("flag absent", []string{"vcluster"}, nil, "codesphere-v1.119.0", "", false),
+	)
 })

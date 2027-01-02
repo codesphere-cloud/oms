@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+package k0s
 
 import (
 	"fmt"
@@ -17,9 +17,9 @@ const K0sPackageBinaryPath = "/etc/codesphere/deps/kubernetes/files/k0s"
 // is not torn down by the reboot itself.
 const K0sRebootCommand = "systemctl reboot --no-block"
 
-// K0sCleanupNodeIPs returns the unique IPs of all control plane and worker nodes of the
+// CleanupNodeIPs returns the unique IPs of all control plane and worker nodes of the
 // install-config, control planes first.
-func K0sCleanupNodeIPs(installConfig *files.RootConfig) []string {
+func CleanupNodeIPs(installConfig *files.RootConfig) []string {
 	var ips []string
 
 	nodes := append(slices.Clone(installConfig.Kubernetes.ControlPlanes), installConfig.Kubernetes.Workers...)
@@ -32,7 +32,7 @@ func K0sCleanupNodeIPs(installConfig *files.RootConfig) []string {
 	return ips
 }
 
-// K0sCleanupScript returns a shell script that removes k0s from a node: it stops and disables
+// CleanupScript returns a shell script that removes k0s from a node: it stops and disables
 // the k0s services, runs k0s reset and deletes the k0s service units, data and config.
 // Controllers (also with --enable-worker) run k0scontroller, dedicated workers run k0sworker,
 // so both are handled. Missing services, binaries or files are tolerated, so the script also
@@ -52,7 +52,7 @@ func K0sCleanupNodeIPs(installConfig *files.RootConfig) []string {
 // the script fails at the end so the failed reset is reported. k0s reset is only run while
 // /var/lib/k0s has contents, so a rerun after the deletion succeeds. A reboot is required
 // afterwards, see K0sRebootCommand.
-func K0sCleanupScript() string {
+func CleanupScript() string {
 	return fmt.Sprintf(`for svc in k0sworker k0scontroller; do
   systemctl stop "$svc.service" 2>/dev/null || true
   systemctl disable "$svc.service" 2>/dev/null || true

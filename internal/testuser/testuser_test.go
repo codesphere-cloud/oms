@@ -52,7 +52,7 @@ var _ = Describe("generateAPIToken", func() {
 var _ = Describe("WriteResultToFile", func() {
 	It("writes a valid JSON file to the given directory", func() {
 		dir := GinkgoT().TempDir()
-		result := &TestUserResult{
+		result := &Result{
 			Email:             "test@example.com",
 			PlaintextPassword: "secret123",
 			PlaintextAPIToken: "CS_abc123",
@@ -65,7 +65,7 @@ var _ = Describe("WriteResultToFile", func() {
 		data, err := os.ReadFile(filePath)
 		Expect(err).NotTo(HaveOccurred())
 
-		var loaded TestUserResult
+		var loaded Result
 
 		err = json.Unmarshal(data, &loaded)
 		Expect(err).NotTo(HaveOccurred())
@@ -76,7 +76,7 @@ var _ = Describe("WriteResultToFile", func() {
 
 	It("creates the directory if it does not exist", func() {
 		dir := filepath.Join(GinkgoT().TempDir(), "nested", "subdir")
-		result := &TestUserResult{
+		result := &Result{
 			Email:             "user@example.com",
 			PlaintextPassword: "pass",
 			PlaintextAPIToken: "CS_token",
@@ -89,7 +89,7 @@ var _ = Describe("WriteResultToFile", func() {
 
 	It("sets restrictive file permissions (0600)", func() {
 		dir := GinkgoT().TempDir()
-		result := &TestUserResult{
+		result := &Result{
 			Email:             "user@example.com",
 			PlaintextPassword: "pass",
 			PlaintextAPIToken: "CS_token",
@@ -152,7 +152,7 @@ var _ = Describe("createInDB", func() {
 		// Expect: commit
 		m.ExpectCommit()
 
-		result, err := (&TestUserCreator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
+		result, err := (&Creator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.Email).To(Equal(TestEmail))
 		Expect(m.ExpectationsWereMet()).NotTo(HaveOccurred())
@@ -168,7 +168,7 @@ var _ = Describe("createInDB", func() {
 			WithArgs(TestEmail).
 			WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
 
-		_, err = (&TestUserCreator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
+		_, err = (&Creator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("already exists"))
 		Expect(m.ExpectationsWereMet()).NotTo(HaveOccurred())
@@ -190,7 +190,7 @@ var _ = Describe("createInDB", func() {
 			WillReturnError(fmt.Errorf("unique_violation"))
 		m.ExpectRollback()
 
-		_, err = (&TestUserCreator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
+		_, err = (&Creator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("failed to insert credentials"))
 		Expect(m.ExpectationsWereMet()).NotTo(HaveOccurred())
@@ -218,7 +218,7 @@ var _ = Describe("createInDB", func() {
 			WillReturnError(fmt.Errorf("db error"))
 		m.ExpectRollback()
 
-		_, err = (&TestUserCreator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
+		_, err = (&Creator{opts: CreateTestUserOpts{Host: "test", Password: "test"}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("failed to insert team"))
 		Expect(m.ExpectationsWereMet()).NotTo(HaveOccurred())
@@ -255,7 +255,7 @@ var _ = Describe("createInDB", func() {
 			WillReturnResult(sqlmock.NewResult(1, 1))
 		m.ExpectCommit()
 
-		result, err := (&TestUserCreator{opts: CreateTestUserOpts{Host: "test", Password: "test", DatacenterID: 77, SeedAuthz: true}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
+		result, err := (&Creator{opts: CreateTestUserOpts{Host: "test", Password: "test", DatacenterID: 77, SeedAuthz: true}, db: sqlDB, email: TestEmail}).createInDB(hashedPassword, hashedToken)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.Email).To(Equal(TestEmail))
 		Expect(m.ExpectationsWereMet()).NotTo(HaveOccurred())

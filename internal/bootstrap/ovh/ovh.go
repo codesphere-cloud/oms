@@ -1,15 +1,18 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package ovh will bootstrap Codesphere environments on OVHcloud. It is not implemented yet.
 package ovh
 
 import "log"
 
-type OVHBootstrapper struct {
+// Bootstrapper is a placeholder for the OVHcloud bootstrapper.
+type Bootstrapper struct {
 	// Implementation details would go here
 }
 
-func NewOVHBootstrapper() *OVHBootstrapper {
+// NewBootstrapper logs that the OVH bootstrapper is not implemented and returns an empty Bootstrapper.
+func NewBootstrapper() *Bootstrapper {
 	log.Println("OVH Bootstrapper not yet implemented")
-	return &OVHBootstrapper{}
+	return &Bootstrapper{}
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -49,6 +50,61 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Entry("new version clears previous hash default", files.CodespherePackageConfig{Version: "1.111.0", Hash: "abc123"}, "1.112.0\n\n", files.CodespherePackageConfig{Version: "1.112.0"}),
 			Entry("leave optional selection empty", files.CodespherePackageConfig{}, "\n", files.CodespherePackageConfig{}),
 		)
+		It("asks for Rook storage without collecting classic database and Ceph host settings", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			config := manager.GetInstallConfig()
+			config.Postgres = files.PostgresConfig{}
+			config.Ceph = files.CephConfig{}
+			input := "\nin-cluster\nrook-ceph\n^/dev/sdb$\n/var/lib/k0s/kubelet\nworkspace-rwx\nshared-rwo\ndb-rwo\nmetrics-rwo\n" +
+				strings.Repeat("\n", 6) + "10.244.0.0/16\n10.96.0.0/12\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Deployment).To(Equal(&files.DeploymentConfig{
+				Mode: files.DeploymentInCluster, Storage: files.DeploymentStorageConfig{
+					Engine: files.StorageRookCeph, RookDevicePathFilter: "^/dev/sdb$", KubeletDir: "/var/lib/k0s/kubelet",
+					WorkspaceStorageClass: "workspace-rwx", RWOStorageClass: "shared-rwo",
+					PostgresStorageClass: "db-rwo", PrometheusStorageClass: "metrics-rwo",
+				},
+			}))
+			Expect(config.Postgres.Mode).To(Equal(files.PostgresModeInCluster))
+			Expect(config.Postgres.Primary).To(BeNil())
+			Expect(config.Ceph.Hosts).To(BeEmpty())
+			Expect(config.Kubernetes.ManagedByCodesphere).To(BeFalse())
+			Expect(config.Kubernetes.PodCIDR).To(Equal("10.244.0.0/16"))
+			Expect(config.Kubernetes.ServiceCIDR).To(Equal("10.96.0.0/12"))
+			Expect(config.Kubernetes.NeedsKubeConfig).To(BeTrue())
+		})
+		It("offers external PostgreSQL for in-cluster deployments", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
+			manager.GetInstallConfig().Secrets.BaseDir = "/existing/secrets"
+
+			input := "\nin-cluster\nexisting-csi\n" + strings.Repeat("\n", 9) + "external\npostgres.example.net\n"
+			inputPath := filepath.Join(GinkgoT().TempDir(), "stdin")
+			Expect(os.WriteFile(inputPath, []byte(input), 0600)).To(Succeed())
+			stdin, err := os.Open(inputPath)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+
+			Expect(manager.GetInstallConfig().Postgres.Mode).To(Equal("external"))
+			Expect(manager.GetInstallConfig().Postgres.ServerAddress).To(Equal("postgres.example.net"))
+			Expect(manager.GetInstallConfig().Secrets.BaseDir).To(Equal("/existing/secrets"))
+		})
 		It("should collect configuration after applying profile", func() {
 			err := manager.ApplyProfile("dev")
 			Expect(err).ToNot(HaveOccurred())
@@ -61,8 +117,45 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 			Expect(config.Datacenter.Name).ToNot(BeEmpty())
 		})
 
+		It("defaults the workspace base domain to a subdomain of the main domain", func() {
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+			config := manager.GetInstallConfig()
+			config.Codesphere.Domain = "platform.example.net"
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.platform.example.net"))
+		})
+
+		It("preserves an explicitly configured ws.local workspace domain", func() {
+			config := manager.GetInstallConfig()
+			config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
+
+			Expect(manager.ApplyProfile("dev")).To(Succeed())
+
+			config.Codesphere.Domain = "platform.example.net"
+
+			stdin, err := os.Open(os.DevNull)
+			Expect(err).NotTo(HaveOccurred())
+
+			oldStdin := os.Stdin
+			os.Stdin = stdin
+
+			DeferCleanup(func() { os.Stdin = oldStdin; Expect(stdin.Close()).To(Succeed()) })
+
+			Expect(manager.CollectInteractively(context.Background())).To(Succeed())
+			Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.local"))
+		})
+
 		It("should preserve existing MetalLB pools as prompt defaults", func() {
-			err := manager.ApplyProfile(installer.PROFILE_DEV)
+			err := manager.ApplyProfile(installer.ProfileDev)
 			Expect(err).ToNot(HaveOccurred())
 
 			config := manager.GetInstallConfig()
@@ -95,7 +188,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should default the SSH workspace proxy service to a LoadBalancer", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 			// An empty stdin resolves every prompt to its default value.
 			stdin, err := os.Open(os.DevNull)
@@ -111,7 +204,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve an existing SSH workspace proxy load balancer IP as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			// The node port only applies to NodePort services and is dropped for a LoadBalancer.
 			manager.GetInstallConfig().Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{
 				Service: &files.SSHWorkspaceProxyServiceConfig{Type: "LoadBalancer", NodePort: 31022, LoadBalancerIP: "203.0.113.22"},
@@ -131,7 +224,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve an existing SSH workspace proxy node port as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			manager.GetInstallConfig().Codesphere.SSHWorkspaceProxy = &files.SSHWorkspaceProxyConfig{
 				Service: &files.SSHWorkspaceProxyServiceConfig{Type: "NodePort", NodePort: 31022},
 			}
@@ -150,7 +243,7 @@ var _ = Describe("ConfigGeneratorCollector", func() {
 		})
 
 		It("should preserve the existing Codesphere public IP as prompt default", func() {
-			Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+			Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 			manager.GetInstallConfig().Codesphere.PublicIP = "203.0.113.10"
 
 			// An empty stdin resolves every prompt to its default value.

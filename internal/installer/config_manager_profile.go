@@ -9,12 +9,13 @@ import (
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 )
 
+// ProfileDev, ProfileDevelopment, ProfileProd, ProfileProduction and ProfileMinimal are the profiles that ApplyProfile accepts.
 const (
-	PROFILE_DEV         = "dev"
-	PROFILE_DEVELOPMENT = "development"
-	PROFILE_PROD        = "prod"
-	PROFILE_PRODUCTION  = "production"
-	PROFILE_MINIMAL     = "minimal"
+	ProfileDev         = "dev"
+	ProfileDevelopment = "development"
+	ProfileProd        = "prod"
+	ProfileProduction  = "production"
+	ProfileMinimal     = "minimal"
 )
 
 func (g *InstallConfig) applyCommonProperties() {
@@ -65,7 +66,7 @@ func (g *InstallConfig) applyCommonProperties() {
 		g.Config.Postgres.Mode = "install"
 	}
 
-	if g.Config.Postgres.Primary == nil {
+	if g.Config.Postgres.Primary == nil && g.Config.Postgres.Mode != files.PostgresModeInCluster {
 		g.Config.Postgres.Primary = &files.PostgresPrimaryConfig{
 			IP:       "127.0.0.1",
 			Hostname: "localhost",
@@ -122,13 +123,10 @@ func (g *InstallConfig) applyCommonProperties() {
 		g.Config.Codesphere.Domain = "codesphere.local"
 	}
 
-	if g.Config.Codesphere.WorkspaceHostingBaseDomain == "" {
-		g.Config.Codesphere.WorkspaceHostingBaseDomain = "ws.local"
-	}
-
 	if g.Config.Codesphere.PublicIP == "" {
 		g.Config.Codesphere.PublicIP = "127.0.0.1"
 	}
+
 	if g.Config.Codesphere.CustomDomains.CNameBaseDomain == "" {
 		g.Config.Codesphere.CustomDomains.CNameBaseDomain = "custom.local"
 	}

@@ -20,10 +20,10 @@ import (
 
 var _ = Describe("Single VM configuration", func() {
 	var (
-		b              *GCPBootstrapper
+		b              *Bootstrapper
 		manager        installer.InstallConfigManager
-		client         *MockGCPClientManager
-		nodeClient     *node.MockNodeClient
+		client         *MockClientManager
+		nodeClient     *node.MockClient
 		fw             *util.MockFileIO
 		n              *node.Node
 		uploadedConfig files.RootConfig
@@ -36,14 +36,14 @@ var _ = Describe("Single VM configuration", func() {
 		manager, err = installer.NewInstallConfigManager("plain", "")
 		Expect(err).NotTo(HaveOccurred())
 
-		client = NewMockGCPClientManager(GinkgoT())
-		nodeClient = node.NewMockNodeClient(GinkgoT())
+		client = NewMockClientManager(GinkgoT())
+		nodeClient = node.NewMockClient(GinkgoT())
 		fw = util.NewMockFileIO(GinkgoT())
 		n = &node.Node{NodeClient: nodeClient, ExternalIP: "192.0.2.13"}
-		b = &GCPBootstrapper{
+		b = &Bootstrapper{
 			Env: &CodesphereEnvironment{
 				BaseDomain: "example.com", ProjectID: "project", DNSProjectID: "dns-project", OmsWorkdir: "/work", Jumpbox: n, GoogleACMEIssuer: true,
-				CodesphereRegistry: DefaultCodesphereRegistry, CodesphereRegistryPassword: "portal-api-key",
+				CodesphereRegistry: installer.CodesphereRegistryURL, CodesphereRegistryPassword: "portal-api-key",
 			},
 			GCPClient: client, icg: manager, fw: fw,
 		}
@@ -83,7 +83,7 @@ var _ = Describe("Single VM configuration", func() {
 		expectConfigUpload()
 		Expect(b.provideSingleVMConfig()).To(Succeed())
 		manager.SetInstallConfig(&uploadedConfig)
-		Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+		Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 
 		issuer := uploadedConfig.Codesphere.CertIssuer
 		Expect(issuer).NotTo(BeNil())
@@ -120,7 +120,7 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.provideSingleVMConfig()).To(Succeed())
 		Expect(uploadedConfig.AdditionalRegistries).To(ContainElement(files.AdditionalRegistryConfig{
 			Name:     CodesphereRegistryName,
-			Registry: DefaultCodesphereRegistry,
+			Registry: installer.CodesphereRegistryURL,
 		}))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryUsernameSecret(CodesphereRegistryName)).Fields.Password).To(Equal(CodesphereRegistryUsername))
 		Expect(uploadedVault.GetSecret(files.AdditionalRegistryPasswordSecret(CodesphereRegistryName)).Fields.Password).To(Equal("portal-api-key"))
@@ -224,7 +224,7 @@ var _ = Describe("Single VM configuration", func() {
 		config = files.NewRootConfig()
 		Expect(config.Unmarshal(data)).To(Succeed())
 		manager.SetInstallConfig(&config)
-		Expect(manager.ApplyProfile(installer.PROFILE_DEV)).To(Succeed())
+		Expect(manager.ApplyProfile(installer.ProfileDev)).To(Succeed())
 		Expect(config.Codesphere.Domain).To(Equal("cs.example.com"))
 		Expect(config.Codesphere.WorkspaceHostingBaseDomain).To(Equal("ws.example.com"))
 		Expect(config.Codesphere.PublicIP).To(Equal("192.0.2.13"))
@@ -277,7 +277,16 @@ var _ = Describe("Single VM configuration", func() {
 		Expect(b.ensureSingleVMPackage()).To(Succeed())
 	})
 
-	It("installs single-node k0s", func() {
+	It("forwards a custom pod limit to the remote installer", func() {
+		b.Env.MaxPods = 200
+
+		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single --max-pods=200").Return(nil).Once()
+		Expect(b.installSingleVMK0s()).To(Succeed())
+	})
+
+	It("installs single-node k0s with the default pod limit", func() {
+		b.Env.MaxPods = 110
+
 		nodeClient.EXPECT().RunCommand(n, "root", "oms install k0s --single").Return(nil).Once()
 		Expect(b.installSingleVMK0s()).To(Succeed())
 	})

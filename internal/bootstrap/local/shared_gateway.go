@@ -55,7 +55,7 @@ func configureSharedExposure(config *files.RootConfig) {
 
 // ExposeSharedGateway creates an Envoy data plane that binds the host's
 // 80, 443, and 2222 ports. TLS is forwarded to the existing Envoys unchanged.
-func (b *LocalBootstrapper) ExposeSharedGateway() error {
+func (b *Bootstrapper) ExposeSharedGateway() error {
 	domain := b.Env.InstallConfig.Codesphere.Domain
 	if domain == "" || strings.ContainsAny(domain, " \t\n\r\"'/:*") {
 		return fmt.Errorf("invalid Codesphere domain for shared gateway: %q", domain)
@@ -118,7 +118,7 @@ func (b *LocalBootstrapper) ExposeSharedGateway() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) createEdgeEnvoyProxy() error {
+func (b *Bootstrapper) createEdgeEnvoyProxy() error {
 	proxy := &unstructured.Unstructured{}
 	proxy.SetGroupVersionKind(schema.GroupVersionKind{Group: "gateway.envoyproxy.io", Version: "v1alpha1", Kind: "EnvoyProxy"})
 	proxy.SetName(edgeName + "-config")
@@ -167,7 +167,7 @@ func edgeEnvoyProxySpec() map[string]any {
 	}
 }
 
-func (b *LocalBootstrapper) createEdgeGatewayClass() error {
+func (b *Bootstrapper) createEdgeGatewayClass() error {
 	class := &gwv1.GatewayClass{ObjectMeta: metav1.ObjectMeta{Name: edgeName}}
 
 	_, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, class, func() error {
@@ -188,7 +188,7 @@ func (b *LocalBootstrapper) createEdgeGatewayClass() error {
 	return nil
 }
 
-func (b *LocalBootstrapper) createEdgeGateway() error {
+func (b *Bootstrapper) createEdgeGateway() error {
 	gateway := &gwv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: edgeName, Namespace: codesphereNamespace}}
 
 	_, err := controllerutil.CreateOrUpdate(b.ctx, b.kubeClient, gateway, func() error {

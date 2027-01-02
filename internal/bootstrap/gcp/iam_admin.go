@@ -23,7 +23,7 @@ const (
 )
 
 // EnsureProject creates or updates an existing GCP project with labels
-func (b *GCPBootstrapper) EnsureProject() error {
+func (b *Bootstrapper) EnsureProject() error {
 	parent := ""
 	if b.Env.FolderID != "" {
 		parent = fmt.Sprintf("folders/%s", b.Env.FolderID)
@@ -50,14 +50,14 @@ func (b *GCPBootstrapper) EnsureProject() error {
 	}
 
 	if err.Error() == fmt.Sprintf("project not found: %s", b.Env.ProjectName) {
-		projectId := b.GCPClient.CreateProjectID(b.Env.ProjectName)
+		projectID := b.GCPClient.CreateProjectID(b.Env.ProjectName)
 
-		_, err = b.GCPClient.CreateProject(parent, projectId, b.Env.ProjectName, labels)
+		_, err = b.GCPClient.CreateProject(parent, projectID, b.Env.ProjectName, labels)
 		if err != nil {
 			return fmt.Errorf("failed to create project: %w", err)
 		}
 
-		b.Env.ProjectID = projectId
+		b.Env.ProjectID = projectID
 
 		return nil
 	}
@@ -67,7 +67,7 @@ func (b *GCPBootstrapper) EnsureProject() error {
 
 // generateProjectLabels creates a map of GCP project labels
 // returns an error if "delete-after" label can not be generated
-func (b *GCPBootstrapper) generateProjectLabels() (map[string]string, error) {
+func (b *Bootstrapper) generateProjectLabels() (map[string]string, error) {
 	labels := make(map[string]string)
 	labels[OMSManagedLabel] = "true"
 
@@ -142,7 +142,7 @@ func calculateProjectExpiryLabel(projectTTLStr string) (string, error) {
 
 // EnsureBilling connects the GCP project with an existing billing account.
 // Doesn't change anything if billing account is already connected.
-func (b *GCPBootstrapper) EnsureBilling() error {
+func (b *Bootstrapper) EnsureBilling() error {
 	bi, err := b.GCPClient.GetBillingInfo(b.Env.ProjectID)
 	if err != nil {
 		return fmt.Errorf("failed to get billing info: %w", err)
@@ -163,7 +163,7 @@ func (b *GCPBootstrapper) EnsureBilling() error {
 
 // EnsureAPIsEnabled enables all required GCP APIs.
 // Doesn't change anything if API's already enabled in the project.
-func (b *GCPBootstrapper) EnsureAPIsEnabled() error {
+func (b *Bootstrapper) EnsureAPIsEnabled() error {
 	apis := []string{
 		"compute.googleapis.com",
 		"serviceusage.googleapis.com",
@@ -184,10 +184,10 @@ func (b *GCPBootstrapper) EnsureAPIsEnabled() error {
 }
 
 // EnsureServiceAccounts creates the required service account and keys.
-func (b *GCPBootstrapper) EnsureServiceAccounts() error {
+func (b *Bootstrapper) EnsureServiceAccounts() error {
 	_, _, err := b.GCPClient.CreateServiceAccount(b.Env.ProjectID, "cloud-controller", "cloud-controller")
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to ensure cloud-controller service account: %w", err)
 	}
 
 	// Dedicated service account for OpenFGA database backups. Its storage role is
@@ -199,7 +199,7 @@ func (b *GCPBootstrapper) EnsureServiceAccounts() error {
 	if b.Env.RegistryType == RegistryTypeArtifactRegistry {
 		sa, newSa, err := b.GCPClient.CreateServiceAccount(b.Env.ProjectID, "artifact-registry-writer", "artifact-registry-writer")
 		if err != nil {
-			return err
+			return fmt.Errorf("failed to ensure artifact-registry-writer service account: %w", err)
 		}
 
 		existingRegPwd := ""
@@ -236,7 +236,7 @@ func (b *GCPBootstrapper) EnsureServiceAccounts() error {
 }
 
 // EnsureIAMRoles assigns all required IAM roles to the previously created SA's
-func (b *GCPBootstrapper) EnsureIAMRoles() error {
+func (b *Bootstrapper) EnsureIAMRoles() error {
 	err := b.ensureIAMRoleWithRetry(b.Env.ProjectID, "cloud-controller", b.Env.ProjectID, []string{"roles/compute.admin"})
 	if err != nil {
 		return fmt.Errorf("failed to ensure cloud-controller role bindings: %w", err)
@@ -266,7 +266,7 @@ func (b *GCPBootstrapper) EnsureIAMRoles() error {
 
 // ensureIAMRoleWithRetry assigns a list of roles to an existing service account.
 // Will try to assign the role up to 5 times before failing to cover expected Google API delays.
-func (b *GCPBootstrapper) ensureIAMRoleWithRetry(projectID string, serviceAccount string, serviceAccountProjectID string, roles []string) error {
+func (b *Bootstrapper) ensureIAMRoleWithRetry(projectID string, serviceAccount string, serviceAccountProjectID string, roles []string) error {
 	var err error
 	for retries := range 5 {
 		err = b.GCPClient.AssignIAMRole(projectID, serviceAccount, serviceAccountProjectID, roles)

@@ -22,57 +22,57 @@ import (
 	"github.com/codesphere-cloud/oms/internal/codesphere/teststeps"
 )
 
-func mockFullTestRun(mockClient *intcs.MockClient, teamId, planId, workspaceId int) {
+func mockFullTestRun(mockClient *intcs.MockClient, teamID, planID, workspaceID int) {
 	// Expect the rest of the steps to run with the fetched plan ID
 	mockClient.EXPECT().CreateWorkspace(
-		teamId,
-		planId,                        // fetched planID
+		teamID,
+		planID,                        // fetched planID
 		mock.AnythingOfType("string"), // workspace name is timestamped
 		(*string)(nil),                // empty workspace
-	).Return(workspaceId, nil).Once()
+	).Return(workspaceID, nil).Once()
 
-	mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+	mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 	mockClient.EXPECT().SetEnvVar(
-		workspaceId,
+		workspaceID,
 		"TEST_VAR",
 		"smoketest",
 	).Return(nil).Once()
 
 	mockClient.EXPECT().ExecuteCommand(
-		workspaceId,
+		workspaceID,
 		mock.MatchedBy(func(cmd string) bool {
 			return strings.Contains(cmd, "> ci.yml")
 		}),
 	).Return(nil).Once()
 
 	mockClient.EXPECT().ExecuteCommand(
-		workspaceId,
+		workspaceID,
 		mock.MatchedBy(func(cmd string) bool {
 			return strings.Contains(cmd, "> index.html")
 		}),
 	).Return(nil).Once()
 
 	mockClient.EXPECT().SyncLandscape(
-		workspaceId,
+		workspaceID,
 		"ci.yml",
 	).Return(nil).Once()
 
 	mockClient.EXPECT().StartPipeline(
-		workspaceId,
+		workspaceID,
 		"ci.yml",
 		"run",
 	).Return(nil).Once()
 
 	mockClient.EXPECT().GetPipelineState(
-		workspaceId,
+		workspaceID,
 		"run",
 	).Return([]api.PipelineStatus{
 		{State: "running", Server: "customer-server", Replica: "replica-0"},
 	}, nil).Once()
 
 	mockClient.EXPECT().DeleteWorkspace(
-		workspaceId,
+		workspaceID,
 	).Return(nil).Once()
 }
 
@@ -81,28 +81,28 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 		mockClient  *intcs.MockClient
 		c           codesphere.SmoketestCodesphereCmd
 		opts        *teststeps.SmoketestCodesphereOpts
-		planId      string
-		teamId      string
-		planIdInt   int
-		teamIdInt   int
-		workspaceId int
+		planID      string
+		teamID      string
+		planIDInt   int
+		teamIDInt   int
+		workspaceID int
 	)
 
 	BeforeEach(func() {
-		planId = "456"
-		teamId = "123"
-		workspaceId = 789
+		planID = "456"
+		teamID = "123"
+		workspaceID = 789
 	})
 
 	JustBeforeEach(func() {
-		planIdInt, _ = strconv.Atoi(planId)
-		teamIdInt, _ = strconv.Atoi(teamId)
+		planIDInt, _ = strconv.Atoi(planID)
+		teamIDInt, _ = strconv.Atoi(teamID)
 		mockClient = intcs.NewMockClient(GinkgoT())
 		opts = &teststeps.SmoketestCodesphereOpts{
 			BaseURL: "https://test.codesphere.com/api",
 			Token:   "test-token",
-			TeamID:  teamId,
-			PlanID:  planId,
+			TeamID:  teamID,
+			PlanID:  planID,
 			Verbose: false, // Suppress log output in tests
 			Timeout: 10 * time.Minute,
 			Profile: "ci.yml",
@@ -119,9 +119,9 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 	})
 
 	Context("RunSmoketest", func() {
-		Context("when no teamId is provided", func() {
+		Context("when no teamID is provided", func() {
 			BeforeEach(func() {
-				teamId = ""
+				teamID = ""
 			})
 			Context("when no teams are returned by the API", func() {
 				It("returns an error indicating no teams are available", func() {
@@ -159,9 +159,9 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 				Expect(err).To(BeNil())
 			})
 		})
-		Context("when no planId is provided", func() {
+		Context("when no planID is provided", func() {
 			BeforeEach(func() {
-				planId = ""
+				planID = ""
 			})
 			Context("when no plans are returned by the API", func() {
 				It("returns an error indicating no workspace plans are available", func() {
@@ -177,14 +177,14 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 					{Id: 1000, Title: "big"},
 				}, nil).Once()
 
-				mockFullTestRun(mockClient, teamIdInt, 42, 789)
+				mockFullTestRun(mockClient, teamIDInt, 42, 789)
 
 				err := c.RunSmoketest(context.Background())
 				Expect(err).To(BeNil())
 			})
 		})
 		It("completes successfully with all steps", func() {
-			mockFullTestRun(mockClient, teamIdInt, planIdInt, 789)
+			mockFullTestRun(mockClient, teamIDInt, planIDInt, 789)
 
 			err := c.RunSmoketest(context.Background())
 			Expect(err).To(BeNil())
@@ -192,8 +192,8 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace even on CreateWorkspace failure", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
 			).Return(0, fmt.Errorf("create failed")).Once()
@@ -206,8 +206,8 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 			workspaceID := 789
 
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
 			).Return(workspaceID, nil).Once()
@@ -230,30 +230,30 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace on ExecuteCommand failure", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			// Create ci.yml fails
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
 			).Return(fmt.Errorf("exec failed")).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -262,23 +262,23 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace on SyncLandscape failure", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			// Create ci.yml
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
@@ -286,19 +286,19 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 			// Create index.html
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(fmt.Errorf("sync failed")).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -307,23 +307,23 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace on StartPipeline failure", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			// Create ci.yml
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
@@ -331,25 +331,25 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 			// Create index.html
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(fmt.Errorf("pipeline failed")).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -358,54 +358,54 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace when run stage reaches failure state", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().GetPipelineState(
-				workspaceId,
+				workspaceID,
 				"run",
 			).Return([]api.PipelineStatus{
 				{State: "failure", Server: "customer-server", Replica: "replica-0"},
 			}, nil).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -414,54 +414,54 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("deletes workspace when run stage reaches aborted state", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().GetPipelineState(
-				workspaceId,
+				workspaceID,
 				"run",
 			).Return([]api.PipelineStatus{
 				{State: "aborted", Server: "customer-server", Replica: "replica-0"},
 			}, nil).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -470,52 +470,52 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("retries GetPipelineState on error and times out including the last error", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().GetPipelineState(
-				workspaceId,
+				workspaceID,
 				"run",
 			).Return(nil, fmt.Errorf("connection refused")).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			opts.Timeout = 100 * time.Millisecond
@@ -526,55 +526,55 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("does not return success when only IDE server is in running state", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil),
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(nil).Once()
 
 			// Only IDE server running — must NOT be treated as success
 			mockClient.EXPECT().GetPipelineState(
-				workspaceId,
+				workspaceID,
 				"run",
 			).Return([]api.PipelineStatus{
 				{State: "running", Server: "codesphere-ide", Replica: "replica-0"},
 			}, nil).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(nil).Once()
 
 			opts.Timeout = 100 * time.Millisecond
@@ -584,23 +584,23 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 		It("returns cleanup error when DeleteWorkspace fails", func() {
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil), // empty workspace
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()
 
 			// Create ci.yml
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> ci.yml")
 				}),
@@ -608,32 +608,32 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 
 			// Create index.html
 			mockClient.EXPECT().ExecuteCommand(
-				workspaceId,
+				workspaceID,
 				mock.MatchedBy(func(cmd string) bool {
 					return strings.Contains(cmd, "> index.html")
 				}),
 			).Return(nil).Once()
 
 			mockClient.EXPECT().SyncLandscape(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().StartPipeline(
-				workspaceId,
+				workspaceID,
 				"ci.yml",
 				"run",
 			).Return(nil).Once()
 
 			mockClient.EXPECT().GetPipelineState(
-				workspaceId,
+				workspaceID,
 				"run",
 			).Return([]api.PipelineStatus{
 				{State: "running", Server: "customer-server", Replica: "replica-0"},
 			}, nil).Once()
 
 			mockClient.EXPECT().DeleteWorkspace(
-				workspaceId,
+				workspaceID,
 			).Return(fmt.Errorf("delete failed")).Once()
 
 			err := c.RunSmoketest(context.Background())
@@ -645,15 +645,15 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 			defer cancel()
 
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil),
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Run(func(int) { cancel() }).Return(false, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Run(func(int) { cancel() }).Return(false, nil).Once()
 
-			mockClient.EXPECT().DeleteWorkspace(workspaceId).Return(nil).Once()
+			mockClient.EXPECT().DeleteWorkspace(workspaceID).Return(nil).Once()
 
 			err := c.RunSmoketest(ctx)
 			Expect(err).To(MatchError(ContainSubstring("stopped waiting for workspace 789 to be running")))
@@ -665,15 +665,15 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 			defer cancel()
 
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil),
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Run(func(int) { cancel() }).Return(false, fmt.Errorf("connection refused")).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Run(func(int) { cancel() }).Return(false, fmt.Errorf("connection refused")).Once()
 
-			mockClient.EXPECT().DeleteWorkspace(workspaceId).Return(nil).Once()
+			mockClient.EXPECT().DeleteWorkspace(workspaceID).Return(nil).Once()
 
 			err := c.RunSmoketest(ctx)
 			Expect(err).To(MatchError(context.Canceled))
@@ -685,8 +685,8 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 			defer cancel()
 
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil),
 			).Run(func(int, int, string, *string) { cancel() }).Return(0, fmt.Errorf("error 503: unavailable")).Once()
@@ -700,16 +700,16 @@ var _ = Describe("SmoketestCodesphereCmd", func() {
 			opts.Steps = []string{"createWorkspace", "setEnvVar"}
 
 			mockClient.EXPECT().CreateWorkspace(
-				teamIdInt,
-				planIdInt,
+				teamIDInt,
+				planIDInt,
 				mock.AnythingOfType("string"),
 				(*string)(nil),
-			).Return(workspaceId, nil).Once()
+			).Return(workspaceID, nil).Once()
 
-			mockClient.EXPECT().WorkspaceRunning(workspaceId).Return(true, nil).Once()
+			mockClient.EXPECT().WorkspaceRunning(workspaceID).Return(true, nil).Once()
 
 			mockClient.EXPECT().SetEnvVar(
-				workspaceId,
+				workspaceID,
 				"TEST_VAR",
 				"smoketest",
 			).Return(nil).Once()

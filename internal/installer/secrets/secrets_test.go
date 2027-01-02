@@ -4,7 +4,9 @@
 package secrets_test
 
 import (
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -21,9 +23,9 @@ func newVault() *files.InstallVault {
 }
 
 var _ = Describe("EnsureAuthKeys", func() {
-	It("writes RSA token key pair and EC domain-auth key pair to vault", func() {
+	It("writes ES384 token key pair by default and EC domain-auth key pair to vault", func() {
 		vault := newVault()
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 
 		assertFileSecret(vault, "tokenPrivateKey", "PRIVATE KEY")
 		assertFileSecret(vault, "tokenPublicKey", "PUBLIC KEY")
@@ -33,7 +35,7 @@ var _ = Describe("EnsureAuthKeys", func() {
 
 	It("sets the correct file names", func() {
 		vault := newVault()
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 
 		Expect(vault.GetSecret("tokenPrivateKey").File.Name).To(Equal("key.pem"))
 		Expect(vault.GetSecret("tokenPublicKey").File.Name).To(Equal("key.pub"))
@@ -43,31 +45,81 @@ var _ = Describe("EnsureAuthKeys", func() {
 
 	It("is idempotent — does not replace existing keys", func() {
 		vault := newVault()
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 		originalTokenKey := vault.GetSecret("tokenPrivateKey").File.Content
 		originalDomainKey := vault.GetSecret("domainAuthPrivateKey").File.Content
 
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 		Expect(vault.GetSecret("tokenPrivateKey").File.Content).To(Equal(originalTokenKey))
 		Expect(vault.GetSecret("domainAuthPrivateKey").File.Content).To(Equal(originalDomainKey))
 	})
 
 	It("generates domain auth keys independently when only token key is pre-populated", func() {
 		vault := newVault()
-		vault.SetSecret(files.SecretEntry{Name: "tokenPrivateKey", File: &files.SecretFile{Name: "key.pem", Content: "existing"}})
-		vault.SetSecret(files.SecretEntry{Name: "tokenPublicKey", File: &files.SecretFile{Name: "key.pub", Content: "existing-pub"}})
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
+		existing := vault.GetSecret("tokenPrivateKey").File.Content
+		vault.RemoveSecret("domainAuthPrivateKey")
+		vault.RemoveSecret("domainAuthPublicKey")
 
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 
-		Expect(vault.GetSecret("tokenPrivateKey").File.Content).To(Equal("existing"))
+		Expect(vault.GetSecret("tokenPrivateKey").File.Content).To(Equal(existing))
 		assertFileSecret(vault, "domainAuthPrivateKey", "EC PRIVATE KEY")
 		assertFileSecret(vault, "domainAuthPublicKey", "PUBLIC KEY")
 	})
 
+	verifySigning := func(algorithm string) {
+		GinkgoHelper()
+
+		vault := newVault()
+		cfg := &files.RootConfig{}
+		cfg.Codesphere.TokenAlgorithm = algorithm
+		Expect(secrets.EnsureAuthKeys(vault, cfg)).To(Succeed())
+		Expect(secrets.ResolveTokenAlgorithm(vault, &files.RootConfig{})).To(Equal(algorithm))
+		Expect(secrets.EnsureServiceAccountTokens(vault)).To(Succeed())
+		block, _ := pem.Decode([]byte(vault.GetSecret(files.SecretTokenPublicKey).File.Content))
+		Expect(block).NotTo(BeNil())
+		publicKey, err := x509.ParsePKIXPublicKey(block.Bytes)
+		Expect(err).NotTo(HaveOccurred())
+		token, err := jwt.Parse(vault.Password("teamServiceUserToken"), func(*jwt.Token) (any, error) { return publicKey, nil }, jwt.WithValidMethods([]string{algorithm}))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(token.Valid).To(BeTrue())
+	}
+
+	It("signs verifiable ES256 tokens", func() { verifySigning("ES256") })
+	It("signs verifiable ES384 tokens", func() { verifySigning("ES384") })
+	It("signs verifiable ES512 tokens", func() { verifySigning("ES512") })
+	It("infers RS512 from existing RSA keys", func() { verifySigning("RS512") })
+
+	It("uses the Helm algorithm override for new keys", func() {
+		cfg := &files.RootConfig{}
+		cfg.Codesphere.Override = map[string]any{"global": map[string]any{"authentication": map[string]any{"tokenAlgorithm": "ES256"}}}
+		vault := newVault()
+		Expect(secrets.EnsureAuthKeys(vault, cfg)).To(Succeed())
+		Expect(secrets.ResolveTokenAlgorithm(vault, &files.RootConfig{})).To(Equal("ES256"))
+	})
+
+	It("rejects inconsistent chart overrides", func() {
+		cfg := &files.RootConfig{}
+		cfg.Codesphere.TokenAlgorithm = "ES256"
+		cfg.CsApps = map[string]any{"global": map[string]any{"authentication": map[string]any{"tokenAlgorithm": "RS512"}}}
+		_, err := secrets.ResolveTokenAlgorithm(newVault(), cfg)
+		Expect(err).To(MatchError(ContainSubstring("conflicting token algorithm")))
+	})
+
+	It("rejects a configured algorithm that conflicts with an existing key", func() {
+		vault := newVault()
+		cfg := &files.RootConfig{}
+		cfg.Codesphere.TokenAlgorithm = "ES384"
+		Expect(secrets.EnsureAuthKeys(vault, cfg)).To(Succeed())
+		cfg.Codesphere.TokenAlgorithm = "ES256"
+		Expect(secrets.EnsureAuthKeys(vault, cfg)).To(MatchError(ContainSubstring("does not match")))
+	})
+
 	It("generates distinct keys on each fresh invocation", func() {
 		vault1, vault2 := newVault(), newVault()
-		Expect(secrets.EnsureAuthKeys(vault1)).To(Succeed())
-		Expect(secrets.EnsureAuthKeys(vault2)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault1, &files.RootConfig{})).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault2, &files.RootConfig{})).To(Succeed())
 
 		Expect(vault1.GetSecret("tokenPrivateKey").File.Content).NotTo(
 			Equal(vault2.GetSecret("tokenPrivateKey").File.Content))
@@ -160,7 +212,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 	It("generates the key in a data center that deploys OpenFGA", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{})).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, &files.RootConfig{}, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey)).NotTo(BeNil())
 	})
@@ -168,7 +220,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 	It("does not generate the key in a data center that uses another data center's OpenFGA", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey)).To(BeNil())
 	})
@@ -180,7 +232,7 @@ var _ = Describe("EnsureSecrets and the OpenFGA preshared key", func() {
 			Fields: &files.SecretFields{Password: "copied-from-data-center-1"},
 		})
 
-		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig())).To(Succeed())
+		Expect(secrets.EnsureSecrets(vault, remoteOpenFgaConfig(), secrets.DefaultSSHKeyType)).To(Succeed())
 
 		Expect(vault.GetSecret(files.SecretOpenFgaPresharedKey).Fields.Password).To(Equal("copied-from-data-center-1"))
 	})
@@ -381,43 +433,72 @@ var _ = Describe("EnsureCephSSHKeys", func() {
 		vault := newVault()
 		ceph := &files.CephConfig{}
 
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		privKey := vault.GetSecret("cephSshPrivateKey")
 		Expect(privKey).NotTo(BeNil())
-		Expect(privKey.File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
-		Expect(ceph.CephAdmSSHKey.PublicKey).To(ContainSubstring("ssh-rsa"))
+		Expect(privKey.File.Content).To(ContainSubstring("BEGIN OPENSSH PRIVATE KEY"))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ecdsa-sha2-nistp384 "))
+	})
+
+	It("generates RSA keys when requested", func() {
+		vault := newVault()
+		ceph := &files.CephConfig{}
+
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ssh-rsa "))
+	})
+
+	It("keeps an existing RSA key when ECDSA is requested", func() {
+		vault := newVault()
+		ceph := &files.CephConfig{}
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		origKey := vault.GetSecret("cephSshPrivateKey").File.Content
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.SSHKeyTypeECDSA)).To(Succeed())
+		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(Equal(origKey))
+		Expect(ceph.CephAdmSSHKey.PublicKey).To(HavePrefix("ssh-rsa "))
 	})
 
 	It("is idempotent", func() {
 		vault := newVault()
 		ceph := &files.CephConfig{}
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		origKey := vault.GetSecret("cephSshPrivateKey").File.Content
-		Expect(secrets.EnsureCephSSHKeys(vault, ceph)).To(Succeed())
+		Expect(secrets.EnsureCephSSHKeys(vault, ceph, secrets.DefaultSSHKeyType)).To(Succeed())
 		Expect(vault.GetSecret("cephSshPrivateKey").File.Content).To(Equal(origKey))
 	})
 })
 
-var _ = Describe("EnsureSshWorkspaceProxyHostKey", func() {
+var _ = Describe("EnsureSSHWorkspaceProxyHostKey", func() {
 	It("writes the host private key to vault", func() {
 		vault := newVault()
 
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		hostKey := vault.GetSecret("sshWorkspaceProxyHostKey")
 		Expect(hostKey).NotTo(BeNil())
 		Expect(hostKey.File.Name).To(Equal("key.pem"))
-		Expect(hostKey.File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
+		Expect(hostKey.File.Content).To(ContainSubstring("BEGIN OPENSSH PRIVATE KEY"))
+	})
+
+	It("generates an RSA host key when requested", func() {
+		vault := newVault()
+
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.SSHKeyTypeRSA)).To(Succeed())
+
+		Expect(vault.GetSecret("sshWorkspaceProxyHostKey").File.Content).To(ContainSubstring("BEGIN RSA PRIVATE KEY"))
 	})
 
 	It("is idempotent", func() {
 		vault := newVault()
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 
 		origKey := vault.GetSecret("sshWorkspaceProxyHostKey").File.Content
-		Expect(secrets.EnsureSshWorkspaceProxyHostKey(vault)).To(Succeed())
+		Expect(secrets.EnsureSSHWorkspaceProxyHostKey(vault, secrets.DefaultSSHKeyType)).To(Succeed())
 		Expect(vault.GetSecret("sshWorkspaceProxyHostKey").File.Content).To(Equal(origKey))
 	})
 })
@@ -537,7 +618,7 @@ var _ = Describe("EnsureServiceAccountTokens", func() {
 
 	BeforeEach(func() {
 		vault = newVault()
-		Expect(secrets.EnsureAuthKeys(vault)).To(Succeed())
+		Expect(secrets.EnsureAuthKeys(vault, &files.RootConfig{})).To(Succeed())
 	})
 
 	It("writes a token for every service account", func() {
@@ -563,14 +644,14 @@ var _ = Describe("EnsureServiceAccountTokens", func() {
 		}
 	})
 
-	It("tokens are valid RS512 JWTs with correct claims", func() {
+	It("default tokens are ES384 JWTs with correct claims", func() {
 		Expect(secrets.EnsureServiceAccountTokens(vault)).To(Succeed())
 
 		tokenStr := vault.GetSecret("authServiceUserToken").Fields.Password
 		// Parse without verification to inspect claims.
 		tok, _, err := new(jwt.Parser).ParseUnverified(tokenStr, jwt.MapClaims{})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(tok.Method.Alg()).To(Equal("RS512"))
+		Expect(tok.Method.Alg()).To(Equal("ES384"))
 
 		claims, ok := tok.Claims.(jwt.MapClaims)
 		Expect(ok).To(BeTrue())
@@ -578,6 +659,14 @@ var _ = Describe("EnsureServiceAccountTokens", func() {
 		Expect(claims["authenticationMethod"]).To(Equal("service"))
 		Expect(claims["email"]).To(Equal("auth.service@codesphere.com"))
 		Expect(claims["userId"]).To(BeNumerically("==", -1))
+	})
+
+	It("renews tokens on every call", func() {
+		Expect(secrets.EnsureServiceAccountTokens(vault)).To(Succeed())
+		original := vault.GetSecret("authServiceUserToken").Fields.Password
+		Expect(secrets.EnsureServiceAccountTokens(vault)).To(Succeed())
+		Expect(vault.GetSecret("authServiceUserToken").Fields.Password).NotTo(Equal(original))
+		Expect(vault.GetSecret("paymentServiceUserToken")).NotTo(BeNil())
 	})
 
 	It("returns an error when tokenPrivateKey is absent", func() {

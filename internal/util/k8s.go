@@ -71,6 +71,7 @@ func NewClients() (kubernetes.Interface, dynamic.Interface, error) {
 	return NewClientsFromRESTConfig(cfg)
 }
 
+// NewClientsFromRESTConfig creates typed and dynamic Kubernetes clients from a copy of cfg.
 func NewClientsFromRESTConfig(cfg *rest.Config) (kubernetes.Interface, dynamic.Interface, error) {
 	if cfg == nil {
 		return nil, nil, fmt.Errorf("rest config is required")

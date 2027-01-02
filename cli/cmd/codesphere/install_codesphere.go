@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package codesphere implements the OMS commands to install Codesphere and to smoke test an installation.
 package codesphere
 
 import (
@@ -19,6 +20,7 @@ import (
 	"github.com/codesphere-cloud/oms/internal/env"
 	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
+	"github.com/codesphere-cloud/oms/internal/installer/postgres"
 	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/portal"
 	intutil "github.com/codesphere-cloud/oms/internal/util"
@@ -39,6 +41,7 @@ type InstallCodesphereCmd struct {
 	Env  env.Env
 }
 
+// InstallCodesphereOpts holds the flags shared by the install codesphere command and its phase subcommands.
 type InstallCodesphereOpts struct {
 	*util.GlobalOptions
 	Package          string
@@ -115,13 +118,13 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 		return installCodespherePlatform(ctx, effectiveOpts, cfg, c.Env)
 	}
 
-	if infraInstaller.HasExecutableSteps(cfg) {
+	if !cfg.InCluster() && infraInstaller.HasExecutableSteps(cfg) {
 		if err := installCodesphereInfra(ctx, effectiveOpts, c.Env); err != nil {
 			return err
 		}
 	}
 
-	if dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
+	if shouldProvisionMasterdata(cfg) || dependenciesInstaller.HasExecutableSteps(cfg) || !installer.IsStepSkipped(cfg, c.Opts.SkipSteps, installer.ArgoCDStep) {
 		if err := installCodesphereDepencies(ctx, laterOpts, cfg, c.Env); err != nil {
 			return err
 		}
@@ -134,6 +137,7 @@ func (c *InstallCodesphereCmd) Run(ctx context.Context) error {
 	return installCodespherePlatform(ctx, laterOpts, cfg, c.Env)
 }
 
+// AddInstallCmd adds the install codesphere command and its subcommands to the given install command.
 func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	codesphere := InstallCodesphereCmd{
 		cmd: &cobra.Command{
@@ -165,7 +169,7 @@ func AddInstallCmd(install *cobra.Command, opts *util.GlobalOptions) {
 	codesphere.cmd.PersistentFlags().StringVar(&codesphere.Opts.Vault, "vault", "", "Path to the prod.vault.yaml file used for config templating")
 	codesphere.cmd.PersistentFlags().StringVarP(&codesphere.Opts.PrivKey, "priv-key", "k", "", "Path to the age private key (required for sops unless an age key environment variable is set)")
 	codesphere.cmd.PersistentFlags().StringSliceVarP(&codesphere.Opts.SkipSteps, "skip-steps", "s", []string{}, "Steps to be skipped. E.g. copy-dependencies, extract-dependencies, load-container-images, ceph, postgres, kubernetes, docker, argocd")
-	codesphere.cmd.PersistentFlags().BoolVar(&codesphere.Opts.DirectConnection, "direct-connection", false, "Use direct connection for installation, requires having access to the cluster nodes from your machine")
+	codesphere.cmd.PersistentFlags().BoolVar(&codesphere.Opts.DirectConnection, "direct-connection", true, "Run shared installer steps on this machine, which must be able to reach the cluster nodes")
 	codesphere.cmd.PersistentFlags().BoolVar(&codesphere.Opts.AutoApprove, "auto-approve", true, "Auto approve confirmation prompts with default values")
 	codesphere.cmd.PersistentFlags().BoolVar(&codesphere.Opts.StepTimer, util.TimerFlag, false, util.ShowStepDurationHelp)
 	codesphere.cmd.PersistentFlags().BoolVar(&codesphere.Opts.LocalComponents, "local-components", false, "Run selected install components on the local host")
@@ -252,7 +256,7 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("no config.yaml input provided: at least one config file is required")
 	}
 
-	var store *vault.VaultTemplatingSecretStore
+	var store *vault.TemplatingSecretStore
 
 	if opts.Vault != "" {
 		if err := checkNoCodesphereSecretRefs(configFiles); err != nil {
@@ -379,10 +383,36 @@ func prepareInstallConfig(opts *InstallCodesphereOpts, cm installer.ConfigManage
 		return nil, files.RootConfig{}, func() {}, fmt.Errorf("failed to parse merged config.yaml: %w", err)
 	}
 
+	if err := postgres.PrepareConfig(mergedPath, merged, &cfg); err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("prepare PostgreSQL configuration: %w", err)
+	}
+
 	effectiveOpts := *opts
 	effectiveOpts.ConfigPath = mergedPath
 
 	effectiveOpts.Configs = append([]string(nil), configFiles...)
+
+	err = cfg.Deployment.Validate()
+	if err != nil {
+		cleanup()
+		return nil, files.RootConfig{}, func() {}, fmt.Errorf("validate deployment config: %w", err)
+	}
+
+	if cfg.InCluster() {
+		vaultPath, err := installer.ResolveVaultPath(effectiveOpts.Vault, cfg)
+		if err != nil {
+			cleanup()
+			return nil, files.RootConfig{}, func() {}, fmt.Errorf("resolve in-cluster vault path: %w", err)
+		}
+
+		effectiveOpts.Vault = vaultPath
+
+		effectiveOpts.LocalComponents = true
+		if effectiveOpts.LocalConfigDir == "" {
+			effectiveOpts.LocalConfigDir = filepath.Join(mergedDir, "components")
+		}
+	}
 
 	return &effectiveOpts, cfg, cleanup, nil
 }

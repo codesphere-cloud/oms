@@ -27,6 +27,7 @@ type ManifestEntry struct {
 	Annotations map[string]string `json:"annotations,omitempty"` // Use omitempty just in case, though usually present
 }
 
+// ParseOCIImageConfig reads the index.json next to filePath into the index.
 func (o *OCIImageIndex) ParseOCIImageConfig(filePath string) error {
 	indexfile := filepath.Join(filepath.Dir(filePath), "index.json")
 

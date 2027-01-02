@@ -7,18 +7,34 @@ name: Bootstrap GCP Trigger Nightly
 
 on:
   schedule:
-    - cron: "0 2 * * *"
+    - cron: "0 6 * * 1-5"
 
 jobs:
-  bootstrap-gcp:
+  bootstrap-gcp-nightly-airgapped-rhel:
     uses: ./.github/workflows/bootstrap-gcp-build.yml
     secrets: inherit
     permissions:
       contents: read
       id-token: write
     with:
-      name: nightly
+      name: nightly-airgapped-rhel
       oms-version: latest
       airgapped: true
       os: rhel-9
       notify: true
+      keep-on-failure: true
+      ttl: 6h
+  
+  bootstrap-gcp-nightly-airgapped:
+    uses: ./.github/workflows/bootstrap-gcp-build.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      name: nightly-airgapped
+      oms-version: latest
+      airgapped: true
+      notify: true
+      keep-on-failure: true
+      ttl: 6h

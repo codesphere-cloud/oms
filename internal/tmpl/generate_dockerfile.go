@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package tmpl holds embedded templates and texts, such as the agent Dockerfile, LICENSE and NOTICE.
 package tmpl
 
 import (

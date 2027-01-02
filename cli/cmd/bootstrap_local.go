@@ -102,7 +102,7 @@ func AddBootstrapLocalCmd(parent *cobra.Command, opts *util.GlobalOptions) {
 	_ = flags.MarkDeprecated("experiments", "use --internal-flags instead")
 	flags.StringArrayVar(&bootstrapLocalCmd.CodesphereEnv.PreviewFlags, "preview-flags", gcp.DefaultPreviewFlags, "Preview flags to enable in Codesphere installation (optional)")
 	flags.StringArrayVar(&bootstrapLocalCmd.CodesphereEnv.FeatureFlags, "feature-flags", gcp.DefaultFeatureFlags, "Feature flags to enable in Codesphere installation (optional)")
-	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.Profile, "profile", installer.PROFILE_DEV, "Profile to apply to the install config like resources (supported: dev, minimal, prod)")
+	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.Profile, "profile", installer.ProfileDev, "Profile to apply to the install config like resources (supported: dev, minimal, prod)")
 	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.StorageEngine, "storage-engine", local.StorageEngineRookCeph, "Storage engine (supported: rook-ceph, local)")
 	flags.BoolVar(&bootstrapLocalCmd.CodesphereEnv.K0s, "k0s", false, "Use k0s-specific configuration (required to deploy to k0s clusters)")
 	flags.BoolVar(&bootstrapLocalCmd.CodesphereEnv.CodesphereViaArgoCD, "codesphere-via-argocd", false, "Deploy Codesphere through the cs-applications ArgoCD app of apps instead of Helm")
@@ -118,7 +118,7 @@ func AddBootstrapLocalCmd(parent *cobra.Command, opts *util.GlobalOptions) {
 	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.AgeKey, "age-key", "", "Path to the age private key (required for sops unless SOPS_AGE_KEY or SOPS_AGE_KEY_FILE is set)")
 	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.CephDeviceFilter, "ceph-device-filter", "", "Regular expression selecting Ceph block devices by name")
 	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.CephDevicePathFilter, "ceph-device-path-filter", "", "Regular expression selecting Ceph block devices by path")
-	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.RegistryURL, "registry-url", local.DefaultRegistryURL, "Registry host with optional port and repository path, without a scheme; Helm charts are pulled from <registry-url>/codesphere-cloud/charts")
+	flags.StringVar(&bootstrapLocalCmd.CodesphereEnv.RegistryURL, "registry-url", local.DefaultRegistryURL, "Registry host with optional port and repository path, without a scheme; prerequisite charts use this registry unless additionalRegistries configures the codesphere registry")
 	bootstrapLocalCmd.cmd.RunE = bootstrapLocalCmd.RunE
 
 	util.MarkFlagRequired(bootstrapLocalCmd.cmd, "registry-user")
@@ -194,7 +194,8 @@ func (c *BootstrapLocalCmd) BootstrapLocal() error {
 		return fmt.Errorf("failed to initialize Helm client: %w", err)
 	}
 
-	bs := local.NewLocalBootstrapper(ctx, stlog, kubeClient, restConfig, fw, icg, helmClient, c.CodesphereEnv, c.Opts.Verbose)
+	c.CodesphereEnv.StorageEngineExplicit = c.cmd.Flags().Changed("storage-engine")
+	bs := local.NewBootstrapper(ctx, stlog, kubeClient, restConfig, fw, icg, helmClient, c.CodesphereEnv, c.Opts.Verbose)
 
 	if err := bs.Bootstrap(); err != nil {
 		return fmt.Errorf("failed to bootstrap local cluster: %w", err)

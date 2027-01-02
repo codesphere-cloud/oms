@@ -33,6 +33,10 @@ on:
         description: Keep the GCP project after the run for debugging.
         type: boolean
         default: false
+      keep-on-failure:
+        description: Keep the GCP project only when the run fails, for debugging.
+        type: boolean
+        default: false
       ttl:
         description: Project TTL; expired projects are deleted by the monorepo's cleanup cron.
         type: string
@@ -89,6 +93,7 @@ jobs:
       airgapped: ${{ inputs.airgapped }}
       os: ${{ inputs.os }}
       prevent-destroy: ${{ inputs.prevent-destroy }}
+      keep-on-failure: ${{ inputs.keep-on-failure }}
       ttl: ${{ inputs.ttl }}
       datacenter-name: oms-main
       github-team-org: codesphere-cloud

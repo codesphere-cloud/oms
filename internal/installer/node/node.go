@@ -24,6 +24,7 @@ import (
 	"golang.org/x/term"
 )
 
+// Node is a machine of the installation that OMS reaches over SSH, optionally through a jumpbox.
 type Node struct {
 	FileIO util.FileIO `json:"-"`
 	// If connecting via the Jumpbox
@@ -37,14 +38,16 @@ type Node struct {
 	cachedSigner ssh.Signer `json:"-"`
 	sshQuiet     bool       `json:"-"`
 
-	NodeClient NodeClient `json:"-"`
+	NodeClient Client `json:"-"`
 	// SSH client cache: map[username]*ssh.Client
 	clientCache map[string]*ssh.Client
 	clientMu    sync.Mutex
 }
 
+// Client runs commands and transfers files on a Node.
+//
 //mockery:generate: true
-type NodeClient interface {
+type Client interface {
 	RunCommand(n *Node, username string, command string) error
 	CopyFile(n *Node, src string, dst string) error
 	DownloadFile(n *Node, src string, dst string) error
@@ -52,6 +55,7 @@ type NodeClient interface {
 	HasFile(n *Node, filePath string) bool
 }
 
+// SSHNodeClient is the Client that connects to nodes over SSH.
 type SSHNodeClient struct {
 	Quiet            bool
 	RegistryPassword string
@@ -77,6 +81,7 @@ func NewSSHNodeClient(ctx context.Context, quiet bool) *SSHNodeClient {
 	}
 }
 
+// RunCommand runs command on the node as username and streams its output.
 func (r *SSHNodeClient) RunCommand(n *Node, username string, command string) error {
 	if err := r.context().Err(); err != nil {
 		return fmt.Errorf("not running remote command: %w", err)
@@ -187,7 +192,6 @@ func WaitForSession(ctx context.Context, session RemoteSession) error {
 
 const jumpboxUser = "ubuntu"
 
-// NewNode creates a new Node with the given File
 // CreateSubNode creates a Node object representing a node behind a jumpbox
 func (n *Node) CreateSubNode(name string, externalIP string, internalIP string) *Node {
 	return &Node{
@@ -228,19 +232,20 @@ func (n *Node) GetName() string {
 	return n.Name
 }
 
-func (c *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
+// WaitReady waits until the node accepts SSH connections or timeout passes.
+func (r *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
 	start := time.Now()
 	jumpboxIP := ""
 
-	nodeIp := node.ExternalIP
+	nodeIP := node.ExternalIP
 	if node.Jumpbox != nil {
 		jumpboxIP = node.Jumpbox.ExternalIP
-		nodeIp = node.InternalIP
+		nodeIP = node.InternalIP
 	}
 
 	for {
 		// Try to get or create a cached client
-		_, err := node.getOrCreateClient(jumpboxIP, nodeIp, jumpboxUser)
+		_, err := node.getOrCreateClient(jumpboxIP, nodeIP, jumpboxUser)
 		if err == nil {
 			// Connection successful and cached
 			return nil
@@ -258,7 +263,7 @@ func (c *SSHNodeClient) WaitReady(node *Node, timeout time.Duration) error {
 // If quiet is true, command output is not printed to stdout/stderr.
 // The SSH client connection is cached and reused for subsequent commands.
 func (n *Node) RunSSHCommand(username string, command string) error {
-	return n.NodeClient.RunCommand(n, username, command)
+	return n.NodeClient.RunCommand(n, username, command) //nolint:wrapcheck // Callers add the node and step to the error.
 }
 
 // HasCommand checks if a command exists on the remote node via SSH
@@ -393,6 +398,7 @@ func (n *Node) EnableRootLogin() error {
 	return nil
 }
 
+// HasInotifyWatchesConfigured reports whether the node's inotify watch and instance limits are configured and active.
 func (n *Node) HasInotifyWatchesConfigured() bool {
 	return n.hasSysctlLine("fs.inotify.max_user_watches=1048576") &&
 		n.isSysctlActive("fs.inotify.max_user_watches", "1048576") &&
@@ -400,6 +406,7 @@ func (n *Node) HasInotifyWatchesConfigured() bool {
 		n.isSysctlActive("fs.inotify.max_user_instances", "8192")
 }
 
+// ConfigureInotifyWatches persists and applies the inotify watch and instance limits on the node.
 func (n *Node) ConfigureInotifyWatches() error {
 	lines := []string{
 		"fs.inotify.max_user_watches=1048576",
@@ -409,10 +416,12 @@ func (n *Node) ConfigureInotifyWatches() error {
 	return n.configureSysctlLines(lines)
 }
 
+// HasMemoryMapConfigured reports whether vm.max_map_count is configured and active on the node.
 func (n *Node) HasMemoryMapConfigured() bool {
 	return n.hasSysctlLine("vm.max_map_count=262144") && n.isSysctlActive("vm.max_map_count", "262144")
 }
 
+// ConfigureMemoryMap persists and applies vm.max_map_count on the node.
 func (n *Node) ConfigureMemoryMap() error {
 	return n.configureSysctlLines([]string{"vm.max_map_count=262144"})
 }
@@ -432,7 +441,7 @@ func (n *Node) ConfigureUnprivilegedGatewayPorts() error {
 }
 
 // HasFile checks if a file exists on the remote node via SSH
-func (c *SSHNodeClient) HasFile(n *Node, filePath string) bool {
+func (r *SSHNodeClient) HasFile(n *Node, filePath string) bool {
 	checkCommand := fmt.Sprintf("test -f '%s'", filePath)
 
 	err := n.RunSSHCommand("ubuntu", checkCommand)
@@ -445,7 +454,7 @@ func (c *SSHNodeClient) HasFile(n *Node, filePath string) bool {
 }
 
 // CopyFile copies a file from the local system to the remote node via SFTP
-func (c *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
+func (r *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
 	jumpBoxIP := ""
 
 	nodeIP := n.ExternalIP
@@ -463,7 +472,7 @@ func (c *SSHNodeClient) CopyFile(n *Node, src string, dst string) error {
 }
 
 // DownloadFile downloads a file from the remote node to the local system via SFTP
-func (c *SSHNodeClient) DownloadFile(n *Node, src, dst string) error {
+func (r *SSHNodeClient) DownloadFile(n *Node, src, dst string) error {
 	jumpBoxIP := ""
 
 	nodeIP := n.ExternalIP

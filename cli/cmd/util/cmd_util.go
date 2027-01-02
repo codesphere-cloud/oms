@@ -1,6 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+// Package util provides helpers shared by the OMS Cobra commands.
 package util
 
 import "github.com/spf13/cobra"
@@ -15,6 +16,7 @@ func AddCmd(parent *cobra.Command, cmd *cobra.Command) {
 	parent.AddCommand(cmd)
 }
 
+// GlobalOptions holds the options shared by all commands.
 type GlobalOptions struct {
 	Verbose bool
 }

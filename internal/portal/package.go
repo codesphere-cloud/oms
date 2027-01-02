@@ -9,10 +9,12 @@ import (
 	"time"
 )
 
+// Builds is the list of builds the OMS portal returns.
 type Builds struct {
 	Builds []Build `json:"builds"`
 }
 
+// Build is a build of a product in the OMS portal, with its downloadable artifacts.
 type Build struct {
 	Version   string     `json:"version"`
 	Date      time.Time  `json:"date"`
@@ -21,12 +23,14 @@ type Build struct {
 	Internal  bool       `json:"internal"`
 }
 
+// Artifact is a downloadable file of a Build.
 type Artifact struct {
 	Md5Sum   string `json:"md5sum"`
 	Filename string `json:"filename"`
 	Name     string `json:"name"`
 }
 
+// GetBuildForDownload returns a copy of the build that contains only the artifact with the given filename.
 func (b *Build) GetBuildForDownload(filename string) (Build, error) {
 	for _, a := range b.Artifacts {
 		if a.Filename != filename {

@@ -20,7 +20,7 @@ import (
 
 var _ = Describe("Shared GCP install inputs", func() {
 	var (
-		b       *gcp.GCPBootstrapper
+		b       *gcp.Bootstrapper
 		manager *installer.InstallConfig
 		fw      *util.MockFileIO
 		loader  *gcp.MockInstallVaultLoader
@@ -34,7 +34,7 @@ var _ = Describe("Shared GCP install inputs", func() {
 
 		manager = configManager.(*installer.InstallConfig)
 		manager.SetFileIO(fw)
-		b, err = gcp.NewGCPBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
+		b, err = gcp.NewBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
 			&gcp.CodesphereEnvironment{InstallConfigPath: "/out/config.yaml", SecretsFilePath: "/out/vault.yaml"},
 			manager, nil, fw, nil, nil, nil, nil)
 		Expect(err).NotTo(HaveOccurred())
@@ -194,18 +194,18 @@ var _ = Describe("GCP machine type overrides", func() {
 
 var _ = Describe("Shared remote OMS installation", func() {
 	var (
-		b      *gcp.GCPBootstrapper
-		client *node.MockNodeClient
+		b      *gcp.Bootstrapper
+		client *node.MockClient
 		host   *node.Node
 	)
 
 	BeforeEach(func() {
-		client = node.NewMockNodeClient(GinkgoT())
+		client = node.NewMockClient(GinkgoT())
 		host = &node.Node{NodeClient: client}
 
 		var err error
 
-		b, err = gcp.NewGCPBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
+		b, err = gcp.NewBootstrapper(context.Background(), nil, bootstrap.NewStepLogger(true),
 			&gcp.CodesphereEnvironment{SingleVM: true, Jumpbox: host}, nil, nil, nil, client, nil, nil, nil)
 		Expect(err).NotTo(HaveOccurred())
 	})

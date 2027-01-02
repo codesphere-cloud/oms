@@ -6,6 +6,7 @@ Install Codesphere cluster dependencies (Phase 2)
 
 Install cluster dependencies for a Codesphere instance (Phase 2).
 Runs ArgoCD install, vault secret sync, and pc-apps deployment first, then steps: set-up-cluster, ms-backends.
+With postgres.mode in-cluster, provisions the CloudNativePG masterdata cluster after the dependency steps.
 Requires the infrastructure phase to have completed successfully.
 Pass --skip-steps argocd or add argocd to operations.skip to skip the ArgoCD pre-step.
 
@@ -44,7 +45,7 @@ $ oms install codesphere dependencies -p codesphere-v1.2.3-installer-lite.tar.gz
       --argo-version string                 Upstream ArgoCD Helm chart version; overrides the packaged chart
       --auto-approve[=true|false]           Auto approve confirmation prompts with default values (default true)
   -c, --config stringArray                  Path to a Codesphere Private Cloud configuration file (yaml). Can be specified multiple times and merged in order
-      --direct-connection[=true|false]      Use direct connection for installation, requires having access to the cluster nodes from your machine
+      --direct-connection[=true|false]      Run shared installer steps on this machine, which must be able to reach the cluster nodes (default true)
   -f, --force[=true|false]                  Enforce package extraction
       --local-components[=true|false]       Run selected install components on the local host
       --local-config-dir string             Config directory for local install components

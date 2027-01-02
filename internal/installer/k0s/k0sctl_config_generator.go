@@ -1,7 +1,7 @@
 // Copyright (c) Codesphere Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package installer
+package k0s
 
 import (
 	"fmt"
@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/env"
+	"github.com/codesphere-cloud/oms/internal/installer"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
 	"github.com/codesphere-cloud/oms/internal/prompt"
 	"github.com/codesphere-cloud/oms/internal/util"
@@ -58,7 +59,7 @@ type K0sctlConfigGenerator struct {
 
 // Generate writes the k0sctl config to outputPath, or to the OMS workdir when outputPath
 // is empty, and returns its path.
-func (g *K0sctlConfigGenerator) Generate(pm PackageManager, k0s K0sManager, outputPath string) (string, error) {
+func (g *K0sctlConfigGenerator) Generate(pm installer.PackageManager, k0s Manager, outputPath string) (string, error) {
 	if g.Opts.NoDownload && g.Opts.Airgap {
 		return "", fmt.Errorf("--no-download cannot be combined with --airgapped, as the nodes would download k0s from the internet")
 	}
@@ -122,7 +123,7 @@ func (g *K0sctlConfigGenerator) confirmOverwrite(path string) error {
 
 // ResolveK0sVersion returns the requested k0s version, or the latest version when
 // none was requested, and logs the version that is used.
-func ResolveK0sVersion(k0s K0sManager, version string) (string, error) {
+func ResolveK0sVersion(k0s Manager, version string) (string, error) {
 	if version == "" {
 		latestVersion, err := k0s.GetLatestVersion()
 		if err != nil {
@@ -214,12 +215,12 @@ func (g *K0sctlConfigGenerator) readAnsibleKubernetesHosts() (controlPlanes, wor
 		return nil, nil, fmt.Errorf("failed to read file: %w", err)
 	}
 
-	inventory, err := parseAnsibleInventory(data)
+	controlPlanes, workers, err = installer.ParseAnsibleKubernetesHosts(data)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("failed to parse Kubernetes hosts: %w", err)
 	}
 
-	return inventory.fetchK8sHosts()
+	return controlPlanes, workers, nil
 }
 
 // applyFlags replaces the values of the config with the ones set in the options.
@@ -257,7 +258,7 @@ func k8sNodesFromIPs(addresses []string) []files.K8sNode {
 // addresses. Without nodes, target is kept.
 func replaceK8sNodes(target *[]files.K8sNode, nodes []files.K8sNode, source string) error {
 	for _, node := range nodes {
-		if !IsValidIP(node.IPAddress) {
+		if !installer.IsValidIP(node.IPAddress) {
 			return fmt.Errorf("invalid %s: invalid IP address %q", source, node.IPAddress)
 		}
 	}
@@ -286,7 +287,7 @@ func normalizeK8sNodeIPs(config *files.RootConfig) {
 // LoadManagedInstallConfig loads the install-config and ensures its Kubernetes is managed by
 // Codesphere, as only then OMS handles k0s on its nodes.
 func LoadManagedInstallConfig(path string) (*files.RootConfig, error) {
-	config, err := NewConfig().ParseConfigYaml(path)
+	config, err := installer.NewConfig().ParseConfigYaml(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load install-config: %w", err)
 	}
@@ -308,7 +309,7 @@ func (g *K0sctlConfigGenerator) downloadOptions() DownloadOptions {
 	return DownloadOptions{Force: g.Opts.Force}
 }
 
-func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm PackageManager, k0s K0sManager, k0sVersion string) (string, error) {
+func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm installer.PackageManager, k0s Manager, k0sVersion string) (string, error) {
 	if g.Opts.NoDownload {
 		return "", nil
 	}
@@ -321,23 +322,23 @@ func (g *K0sctlConfigGenerator) getK0sBinaryPath(pm PackageManager, k0s K0sManag
 		return pm.GetDependencyPath(defaultK0sPath), nil
 	}
 
-	k0sBinaryPath, err := k0s.Download(k0sVersion, g.downloadOptions())
+	k0sBinary, err := k0s.Download(k0sVersion, g.downloadOptions())
 	if err != nil {
 		return "", fmt.Errorf("failed to get k0s binary: %w", err)
 	}
 
-	return k0sBinaryPath, nil
+	return k0sBinary.Path, nil
 }
 
 // getAirgapBundlePath returns the local airgap image bundle that k0sctl uploads to the
 // worker nodes. It is empty for installations with internet access.
-func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s K0sManager, k0sVersion string) (string, error) {
+func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s Manager, k0sVersion string) (string, error) {
 	if !g.Opts.Airgap {
 		return "", nil
 	}
 
 	if g.Opts.AirgapBundlePath != "" {
-		bundlePath, err := absolutePath(g.Opts.AirgapBundlePath)
+		bundlePath, err := localFilePath(g.Opts.AirgapBundlePath)
 		if err != nil {
 			return "", fmt.Errorf("failed to resolve airgap bundle path: %w", err)
 		}
@@ -349,12 +350,12 @@ func (g *K0sctlConfigGenerator) getAirgapBundlePath(k0s K0sManager, k0sVersion s
 		return bundlePath, nil
 	}
 
-	bundlePath, err := k0s.DownloadAirgapBundle(k0sVersion, "", g.downloadOptions())
+	bundle, err := k0s.DownloadAirgapBundle(k0sVersion, "", g.downloadOptions())
 	if err != nil {
 		return "", fmt.Errorf("failed to get k0s airgap bundle: %w", err)
 	}
 
-	return bundlePath, nil
+	return bundle.Path, nil
 }
 
 // absolutePath makes a path absolute, so that the k0sctl config works independent of the
@@ -371,6 +372,12 @@ func absolutePath(path string) (string, error) {
 	}
 
 	return absPath, nil
+}
+
+// localFilePath makes the path of a file that oms checks on this host absolute. Unlike
+// absolutePath, it expands a leading '~/', as the existence check does not.
+func localFilePath(path string) (string, error) {
+	return absolutePath(util.ExpandPath(path))
 }
 
 func (g *K0sctlConfigGenerator) writeK0sctlConfig(config *files.RootConfig, options K0sctlOptions, path string) (string, error) {
