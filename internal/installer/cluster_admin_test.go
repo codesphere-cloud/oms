@@ -76,37 +76,6 @@ func vaultWithKubeConfig() *files.InstallVault {
 	}
 }
 
-var _ = Describe("ResolveVaultPath", func() {
-	It("returns the explicit vault path when set", func() {
-		path, err := installer.ResolveVaultPath("/some/vault.yaml", files.RootConfig{
-			Secrets: files.SecretsConfig{BaseDir: "/ignored"},
-		})
-		Expect(err).ToNot(HaveOccurred())
-		Expect(path).To(Equal("/some/vault.yaml"))
-	})
-
-	It("falls back to prod.vault.yaml in the config secrets baseDir", func() {
-		path, err := installer.ResolveVaultPath("", files.RootConfig{
-			Secrets: files.SecretsConfig{BaseDir: "/base"},
-		})
-		Expect(err).ToNot(HaveOccurred())
-		Expect(path).To(Equal(filepath.Join("/base", "prod.vault.yaml")))
-	})
-
-	It("treats a whitespace-only vault path as unset", func() {
-		path, err := installer.ResolveVaultPath("   ", files.RootConfig{
-			Secrets: files.SecretsConfig{BaseDir: "/base"},
-		})
-		Expect(err).ToNot(HaveOccurred())
-		Expect(path).To(Equal(filepath.Join("/base", "prod.vault.yaml")))
-	})
-
-	It("fails when neither vault path nor secrets baseDir is set", func() {
-		_, err := installer.ResolveVaultPath("", files.RootConfig{})
-		Expect(err).To(MatchError(ContainSubstring("vault path is not set")))
-	})
-})
-
 var _ = Describe("VaultAndRESTConfig", func() {
 	It("loads the vault and builds a REST config from the kubeconfig secret", func() {
 		vaultPath, ageKeyPath := writeVaultFile(GinkgoT().TempDir(), vaultWithKubeConfig())

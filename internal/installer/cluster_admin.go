@@ -6,51 +6,14 @@ package installer
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/codesphere-cloud/oms/internal/clusteradmin"
 	"github.com/codesphere-cloud/oms/internal/installer/files"
-	"github.com/codesphere-cloud/oms/internal/installer/vault"
 	"github.com/codesphere-cloud/oms/internal/util"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
-
-// ResolveVaultPath returns the explicit vault path or falls back to
-// prod.vault.yaml in the config's secrets baseDir.
-func ResolveVaultPath(vaultPath string, config files.RootConfig) (string, error) {
-	if strings.TrimSpace(vaultPath) != "" {
-		return vaultPath, nil
-	}
-
-	if strings.TrimSpace(config.Secrets.BaseDir) == "" {
-		return "", fmt.Errorf("vault path is not set and config.yaml secrets.baseDir is empty")
-	}
-
-	return filepath.Join(config.Secrets.BaseDir, "prod.vault.yaml"), nil
-}
-
-// LoadInstallVault loads the selected vault implementation from vaultPath, or from
-// prod.vault.yaml below config.yaml's secrets.baseDir when vaultPath is empty.
-func LoadInstallVault(vaultPath, privKey, vaultType string, cfg files.RootConfig) (*files.InstallVault, error) {
-	resolvedPath, err := ResolveVaultPath(vaultPath, cfg)
-	if err != nil {
-		return nil, err
-	}
-
-	store, err := vault.NewFromString(vaultType, vault.Options{Path: resolvedPath, AgeKey: privKey})
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize vault backend: %w", err)
-	}
-
-	data, err := store.Load()
-	if err != nil {
-		return nil, fmt.Errorf("failed to load vault %s: %w", resolvedPath, err)
-	}
-
-	return data, nil
-}
 
 // VaultAndRESTConfig loads the selected vault implementation and builds
 // a Kubernetes REST config from its kubeconfig secret.
